@@ -245,6 +245,26 @@ private:
   void chemStep(double T, const std::vector<double>& Y,
                 double rho_kg, double cellVol, ChemStepResult& res);
 
+  struct subcycleResult {
+    double T{0.0};
+    double engSrc{0.0};
+    std::vector<double> Y;
+    std::vector<double> massSrc;
+    double dtChemMin{0.0};
+    int    iworstAtMin{-1};
+
+    // scratch reused across calls
+    ChemStepResult result1, result2;
+    std::vector<double> Yorig, Ypred, Yheun;
+  };
+
+  void subcycleChemistry(const double Tstart,
+                         const std::vector<double>& Ystart,
+                         const double rho_kg,
+                         const double cellVol,
+                         const double dtSI,
+                         const IntVector& c,
+                         subcycleResult& res);
   // Fetch the tracked mass fractions from the DW form requested by the
   // caloric EOS hooks (see FluidsBasedModel::YForm)
   void gatherMassFractions(std::vector<constCCVariable<double> >& Y,

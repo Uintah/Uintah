@@ -743,6 +743,158 @@ void gasCombustion::chemStep(double T,
 
 //______________________________________________________________________
 //
+// subcycleChemisty. Integrates from the begining to the end of the advective
+// timestep. Used in computeModelSources to find the species mass fraction
+// sources and internal energy source
+//
+void gasCombustion::subcycleChemistry(const double Tstart,
+                                      const std::vector<double>& Ystart,
+                                      const double rho_kg,
+                                      const double cellVol,
+                                      const double dtSI,
+                                      const IntVector& c,
+                                      subcycleResult& res)
+
+{
+  // ------------------------------------------------------------
+  // Constant-Volume ODE Integration t -> t + dt_advection using Heun's Method
+  // ------------------------------------------------------------
+  res.T = Tstart;
+  res.Y = Ystart;
+  res.engSrc = 0.0;
+  res.massSrc.assign(d_nTracked, 0.0);
+  res.dtChemMin   = dtSI;
+  res.iworstAtMin = -1;
+
+  // short names for the reusable scratch
+  ChemStepResult& result1 = res.result1;
+  ChemStepResult& result2 = res.result2;
+  std::vector<double>& Yorig = res.Yorig;
+  std::vector<double>& Ypred = res.Ypred;
+  std::vector<double>& Yheun = res.Yheun;
+  Ypred = Ystart;
+  Yheun = Ystart;
+
+  double dtChem = dtSI;
+  double t      = 0.0;
+  double Torig;
+  double Tpred;              // 1st-order Euler predictor (embedded error estimate)
+  double Theun;              // 2nd-order Heun solution
+  double Ysum;
+
+  double errNorm     = 1.0;   // weighted-RMS error over full state (normalized: accept if <= 1)
+  int    iworst      = -1;    // variable limiting the current trial (all-species index, or nAll = T)
+
+  if (d_doChemistry) while (t < dtSI){
+
+    // Change timestep if needed to end exactly at dt_advection
+    if ((t + dtChem) > dtSI){
+      dtChem = dtSI - t;
+      if (dtChem <= 1e-15) break;  // avoid machine-precision steps at end of interval
+    }
+
+    Torig = res.T;
+    Yorig = res.Y;
+    bool accepted = false;
+
+    // Evaluate RHS once per outer step -- reused on every trial step size
+    chemStep(Torig, Yorig, rho_kg, cellVol, result1);
+
+    while (!accepted && dtChem > 1e-15){
+      // Heun-Euler embedded pair (RK2(1)):
+      //   predictor  y* = y0 + dt*k1            (1st order, error estimate)
+      //   corrector  y1 = y0 + dt/2*(k1 + k2)   (2nd order, carried solution)
+      // with k2 = f(y*). Same two RHS evals per trial as step doubling.
+
+      // Euler predictor (full dtChem, reuses result1 on every retry)
+      Ysum = 0.0;
+      for (int j = 0; j < d_nAll; j++){
+        if (j == d_closure) continue;
+        int k = d_mech.allToTracked(j);
+        Ypred[j] = Yorig[j] + result1.rhsMass[k] * dtChem;
+        Ysum += Ypred[j];
+      }
+      Ypred[d_closure] = 1.0 - Ysum;
+      Tpred = Torig + dtChem * result1.rhsEnergy;
+
+      // Heun corrector: second RHS eval at the predictor state
+      chemStep(Tpred, Ypred, rho_kg, cellVol, result2);
+      Ysum = 0.0;
+      for (int j = 0; j < d_nAll; j++){
+        if (j == d_closure) continue;
+        int k = d_mech.allToTracked(j);
+        Yheun[j] = Yorig[j] + 0.5 * dtChem * (result1.rhsMass[k] + result2.rhsMass[k]);
+        Ysum += Yheun[j];
+      }
+      Yheun[d_closure] = 1.0 - Ysum;
+      Theun = Torig + 0.5 * dtChem * (result1.rhsEnergy + result2.rhsEnergy);
+
+      // ----------------------------------------------------------
+      // Weighted-RMS error over the WHOLE integrated state.
+      // Embedded estimate: e = y_heun - y_pred = dt/2*(k2 - k1), the local
+      // error of the 1st-order (Euler) member; the 2nd-order Heun solution
+      // is what gets carried (local extrapolation).
+      // Per-variable scale sc = rtol*|y| + atol: the atol floor stops a trace
+      // radical near zero from blowing up the relative error and forcing
+      // spurious rejections, while still watching every species.
+      // ----------------------------------------------------------
+      errNorm = 0.0;
+      double worst = 0.0;
+      iworst = -1;
+      int nNorm = 0;
+      for (int j = 0; j < d_nAll; j++){
+        if (j == d_closure) continue;          // closure species: set by difference, not integrated
+        double e  = Yheun[j] - Ypred[j];
+        double sc = d_rtol * std::abs(Yheun[j]) + d_atol_Y;
+        double r  = e / sc;
+        errNorm  += r * r;
+        if (std::abs(r) > worst){ worst = std::abs(r); iworst = j; }
+        nNorm++;
+      }
+      {                                        // temperature term, separate Kelvin floor
+        double e  = Theun - Tpred;
+        double sc = d_rtol * std::abs(Theun) + d_atol_T;
+        double r  = e / sc;
+        errNorm  += r * r;
+        if (std::abs(r) > worst){ worst = std::abs(r); iworst = d_nAll; } // nAll flags T
+        nNorm++;
+      }
+      errNorm = std::sqrt(errNorm / nNorm);
+      // Stricter per-component guarantee instead of RMS: replace line above with  errNorm = worst;
+
+      // h_new = safety * h * errNorm^(-1/(p+1)); estimate is for the
+      // 1st-order member, so p=1 -> exponent -1/2
+      double fac = d_safety * std::pow(std::max(errNorm, 1e-300), -0.5);
+      fac        = std::min(d_max_grow, std::max(d_max_shrink, fac));
+
+      if (errNorm <= 1.0){ // accept Heun solution
+        for (int j = 0; j < d_nTracked; j++){
+          res.massSrc[j] += 0.5 * dtChem * (result1.rhsMass[j] + result2.rhsMass[j]);
+        }
+        res.Y       = Yheun;
+        res.engSrc += 0.5 * dtChem * (result1.engSrc + result2.engSrc);
+        res.T       = Theun;
+        if (dtChem < res.dtChemMin){ res.dtChemMin = dtChem; res.iworstAtMin = iworst; }
+        t          += dtChem;
+        dtChem     *= fac;
+        accepted    = true;
+      } else { // reject: shrink and retry from the same start state (result1 still valid)
+        dtChem     *= fac;
+      }
+    } // adaptive time stepping
+
+    // Throw error if never converges
+    if (!accepted){
+      std::ostringstream warn;
+      warn << "Chemistry integration never converged! At cell " << c;
+      throw InvalidValue(warn.str(), __FILE__, __LINE__);
+    }
+  } // dt_advection time integration
+}
+
+
+//______________________________________________________________________
+//
 void gasCombustion::computeModelSources(const ProcessorGroup  *,
                                         const PatchSubset     * patches,
                                         const MaterialSubset  * matls,
@@ -806,10 +958,8 @@ void gasCombustion::computeModelSources(const ProcessorGroup  *,
       // Per-cell state and integrator workspace, hoisted out of the
       // cell loop so vector assignments reuse capacity (no per-cell
       // heap traffic)
-      std::vector<double> Y(d_nAll), Ystart(d_nAll), Yorig(d_nAll);
-      std::vector<double> Ypred(d_nAll), Yheun(d_nAll);
-      std::vector<double> massSrcTemp(d_nTracked);
-      ChemStepResult result1, result2;
+      std::vector<double> Y(d_nAll);
+      subcycleResult result;
 
       //__________________________________
       //
@@ -884,138 +1034,16 @@ void gasCombustion::computeModelSources(const ProcessorGroup  *,
         // ------------------------------------------------------------
         //  Step 2: Constant-Volume ODE Integration t -> t + dt_advection
         // ------------------------------------------------------------
-        double dtChem     = dtSI;
-        double t          = 0.0;
-        double dtChem_min = dtSI;
-        double engSrcTemp = 0.0;
-        std::fill(massSrcTemp.begin(), massSrcTemp.end(), 0.0);
-        const double Tstart = T;   // cell state entering the chemistry integration
-        Ystart = Y;
-        double Torig = T;
-        Yorig  = Y;
-        double Tpred;              // 1st-order Euler predictor (embedded error estimate)
-        double Theun;              // 2nd-order Heun solution
-        Ypred  = Y;
-        Yheun  = Y;
-
-        double errNorm     = 1.0;   // weighted-RMS error over full state (normalized: accept if <= 1)
-        int    iworst      = -1;    // variable limiting the current trial (all-species index, or nAll = T)
-        int    iworstAtMin = -1;    // worst offender at the smallest accepted substep (diagnostic)
-
-        if (d_doChemistry) while (t < dtSI){
-
-          // Change timestep if needed to end exactly at dt_advection
-          if ((t + dtChem) > dtSI){
-            dtChem = dtSI - t;
-            if (dtChem <= 1e-15) break;  // avoid machine-precision steps at end of interval
-          }
-
-          Torig = T;
-          Yorig = Y;
-          bool accepted = false;
-
-          // Evaluate RHS once per outer step -- reused on every trial step size
-          chemStep(Torig, Yorig, rho_kg, cellVol, result1);
-
-          while (!accepted && dtChem > 1e-15){
-            // Heun-Euler embedded pair (RK2(1)):
-            //   predictor  y* = y0 + dt*k1            (1st order, error estimate)
-            //   corrector  y1 = y0 + dt/2*(k1 + k2)   (2nd order, carried solution)
-            // with k2 = f(y*). Same two RHS evals per trial as step doubling.
-
-            // Euler predictor (full dtChem, reuses result1 on every retry)
-            Ysum = 0.0;
-            for (int j = 0; j < d_nAll; j++){
-              if (j == d_closure) continue;
-              int k = d_mech.allToTracked(j);
-              Ypred[j] = Yorig[j] + result1.rhsMass[k] * dtChem;
-              Ysum += Ypred[j];
-            }
-            Ypred[d_closure] = 1.0 - Ysum;
-            Tpred = Torig + dtChem * result1.rhsEnergy;
-
-            // Heun corrector: second RHS eval at the predictor state
-            chemStep(Tpred, Ypred, rho_kg, cellVol, result2);
-            Ysum = 0.0;
-            for (int j = 0; j < d_nAll; j++){
-              if (j == d_closure) continue;
-              int k = d_mech.allToTracked(j);
-              Yheun[j] = Yorig[j] + 0.5 * dtChem * (result1.rhsMass[k] + result2.rhsMass[k]);
-              Ysum += Yheun[j];
-            }
-            Yheun[d_closure] = 1.0 - Ysum;
-            Theun = Torig + 0.5 * dtChem * (result1.rhsEnergy + result2.rhsEnergy);
-
-            // ----------------------------------------------------------
-            // Weighted-RMS error over the WHOLE integrated state.
-            // Embedded estimate: e = y_heun - y_pred = dt/2*(k2 - k1), the local
-            // error of the 1st-order (Euler) member; the 2nd-order Heun solution
-            // is what gets carried (local extrapolation).
-            // Per-variable scale sc = rtol*|y| + atol: the atol floor stops a trace
-            // radical near zero from blowing up the relative error and forcing
-            // spurious rejections, while still watching every species.
-            // ----------------------------------------------------------
-            errNorm = 0.0;
-            double worst = 0.0;
-            iworst = -1;
-            int nNorm = 0;
-            for (int j = 0; j < d_nAll; j++){
-              if (j == d_closure) continue;          // closure species: set by difference, not integrated
-              double e  = Yheun[j] - Ypred[j];
-              double sc = d_rtol * std::abs(Yheun[j]) + d_atol_Y;
-              double r  = e / sc;
-              errNorm  += r * r;
-              if (std::abs(r) > worst){ worst = std::abs(r); iworst = j; }
-              nNorm++;
-            }
-            {                                        // temperature term, separate Kelvin floor
-              double e  = Theun - Tpred;
-              double sc = d_rtol * std::abs(Theun) + d_atol_T;
-              double r  = e / sc;
-              errNorm  += r * r;
-              if (std::abs(r) > worst){ worst = std::abs(r); iworst = d_nAll; } // nAll flags T
-              nNorm++;
-            }
-            errNorm = std::sqrt(errNorm / nNorm);
-            // Stricter per-component guarantee instead of RMS: replace line above with  errNorm = worst;
-
-            // h_new = safety * h * errNorm^(-1/(p+1)); estimate is for the
-            // 1st-order member, so p=1 -> exponent -1/2
-            double fac = d_safety * std::pow(std::max(errNorm, 1e-300), -0.5);
-            fac        = std::min(d_max_grow, std::max(d_max_shrink, fac));
-
-            if (errNorm <= 1.0){ // accept Heun solution
-              for (int j = 0; j < d_nTracked; j++){
-                massSrcTemp[j] += 0.5 * dtChem * (result1.rhsMass[j] + result2.rhsMass[j]);
-              }
-              Y           = Yheun;
-              engSrcTemp += 0.5 * dtChem * (result1.engSrc + result2.engSrc);
-              T           = Theun;
-              if (dtChem < dtChem_min){ dtChem_min = dtChem; iworstAtMin = iworst; }
-              t          += dtChem;
-              dtChem     *= fac;
-              accepted    = true;
-            } else { // reject: shrink and retry from the same start state (result1 still valid)
-              dtChem     *= fac;
-            }
-          } // adaptive time stepping
-
-          // Throw error if never converges
-          if (!accepted){
-            std::ostringstream warn;
-            warn << "Chemistry integration never converged! At cell " << c;
-            throw InvalidValue(warn.str(), __FILE__, __LINE__);
-          }
-        } // dt_advection time integration
+        subcycleChemistry(T, Y, rho_kg, cellVol, dtSI, c, result);
 
         // ---------------------------------------------
         // Step 3: Write Source terms
         // ---------------------------------------------
-        dtChem_cc[c]        = dtChem_min / d_timeConv; // back to user time units
-        dtChemLimiter_cc[c] = iworstAtMin;
+        dtChem_cc[c]        = result.dtChemMin / d_timeConv; // back to user time units
+        dtChemLimiter_cc[c] = result.iworstAtMin;
 
         for (int j = 0; j < d_nTracked; j++){
-          Ysrc[j][c] += massSrcTemp[j];         // []
+          Ysrc[j][c] += result.massSrc[j];         // []
         }
 
         // Chemistry energy source as an exact state-function difference of the
@@ -1024,10 +1052,10 @@ void gasCombustion::computeModelSources(const ProcessorGroup  *,
         // A path integral of q_dot dt only captures the cv dT part.  ICE adds
         // this to the e_s(T_old,Y_old) carrier, giving e_s(T,Y) exactly.
         eng_src[c] += rho_kg * cellVol *
-                      ( d_mech.sensibleEnergy(T, Y) - d_mech.sensibleEnergy(Tstart, Ystart) )
+                      ( d_mech.sensibleEnergy(result.T, result.Y) - d_mech.sensibleEnergy(T, Y) )
                       / d_engConv;                              // user energy units
 
-        hrr[c]      = engSrcTemp / (cellVol * dtSI) / d_hrrConv; // user W/m³
+        hrr[c]      = result.engSrc / (cellVol * dtSI) / d_hrrConv; // user W/m³
       }   // cell iterator
 
       if (d_doDiffusion) {
