@@ -181,9 +181,10 @@ void gasCombustion::outputProblemSpec(ProblemSpecP& ps)
   gc_ps->appendElement("closureSpecies", d_closureName);
   gc_ps->appendElement("Y_init",         d_Yinit_bg);
 
-  gc_ps->appendElement("doChemistry", d_doChemistry);
-  gc_ps->appendElement("doDiffusion", d_doDiffusion);
-  gc_ps->appendElement("debug",       d_debug);
+  gc_ps->appendElement("doChemistry",     d_doChemistry);
+  gc_ps->appendElement("doDiffusion",     d_doDiffusion);
+  gc_ps->appendElement("chemistryMethod", d_chemistryMethod);
+  gc_ps->appendElement("debug",           d_debug);
 
   gc_ps->appendElement("rtol",   d_rtol);
   gc_ps->appendElement("atol_Y", d_atol_Y);
@@ -262,20 +263,29 @@ void gasCombustion::problemSetup(GridP&, const bool)
 
   //__________________________________
   // Solver controls / flags
-  gc_ps->getWithDefault("doChemistry", d_doChemistry, true);
-  gc_ps->getWithDefault("doDiffusion", d_doDiffusion, true);
-  gc_ps->getWithDefault("debug",       d_debug,       false);
-  gc_ps->getWithDefault("rtol",        d_rtol,   1e-12);
-  gc_ps->getWithDefault("atol_Y",      d_atol_Y, 1e-12);
-  gc_ps->getWithDefault("atol_T",      d_atol_T, 1e-12);
-  gc_ps->getWithDefault("safety",      d_safety, 0.9);
-  gc_ps->getWithDefault("max_grow",    d_max_grow, 2.0);
-  gc_ps->getWithDefault("max_shrink",  d_max_shrink, 0.1);
-  gc_ps->getWithDefault("negativeY_tol", d_negYTol,     1e-15);
-  gc_ps->getWithDefault("dtCap_growth",  d_dtCapGrowth, 1.2);
+  gc_ps->getWithDefault("doChemistry",     d_doChemistry, true);
+  gc_ps->getWithDefault("doDiffusion",     d_doDiffusion, true);
+  gc_ps->getWithDefault("chemistryMethod", d_chemistryMethod, std::string("heun"));
+  gc_ps->getWithDefault("debug",           d_debug,       false);
+  gc_ps->getWithDefault("rtol",            d_rtol,   1e-12);
+  gc_ps->getWithDefault("atol_Y",          d_atol_Y, 1e-12);
+  gc_ps->getWithDefault("atol_T",          d_atol_T, 1e-12);
+  gc_ps->getWithDefault("safety",          d_safety, 0.9);
+  gc_ps->getWithDefault("max_grow",        d_max_grow, 2.0);
+  gc_ps->getWithDefault("max_shrink",      d_max_shrink, 0.1);
+  gc_ps->getWithDefault("negativeY_tol",   d_negYTol,     1e-15);
+  gc_ps->getWithDefault("dtCap_growth",    d_dtCapGrowth, 1.2);
   if (d_negYTol < 0.0 || d_dtCapGrowth < 1.0) {
     throw ProblemSetupException("gasCombustion: negativeY_tol must be >= 0 and dtCap_growth >= 1",
                                 __FILE__, __LINE__);
+  }
+  if (d_chemistryMethod == "heun") {
+    d_integrator.reset(new heunIntegrator());
+  } else {
+    throw ProblemSetupException(
+      "gasCombustion: unknown chemistryMethod '" +
+      d_chemistryMethod + "'. Supported method: heun.",
+      __FILE__, __LINE__);
   }
 
   //__________________________________
@@ -756,13 +766,25 @@ void gasCombustion::subcycleChemistry(const double Tstart,
                                       subcycleResult& res)
 
 {
+  d_integrator->subcycleChemistry(*this, Tstart, Ystart, rho_kg, cellVol, dtSI, c, res);
+}
+// heunIntegrator uses the 2nd order explicit Heuns method to subcycle the chemistry
+void gasCombustion::heunIntegrator::subcycleChemistry(gasCombustion& model,
+                                                      const double Tstart,
+                                                      const std::vector<double>& Ystart,
+                                                      const double rho_kg,
+                                                      const double cellVol,
+                                                      const double dtSI,
+                                                      const IntVector& c,
+                                                      subcycleResult& res) const
+{
   // ------------------------------------------------------------
   // Constant-Volume ODE Integration t -> t + dt_advection using Heun's Method
   // ------------------------------------------------------------
   res.T = Tstart;
   res.Y = Ystart;
   res.engSrc = 0.0;
-  res.massSrc.assign(d_nTracked, 0.0);
+  res.massSrc.assign(model.d_nTracked, 0.0);
   res.dtChemMin   = dtSI;
   res.iworstAtMin = -1;
 
@@ -785,7 +807,7 @@ void gasCombustion::subcycleChemistry(const double Tstart,
   double errNorm     = 1.0;   // weighted-RMS error over full state (normalized: accept if <= 1)
   int    iworst      = -1;    // variable limiting the current trial (all-species index, or nAll = T)
 
-  if (d_doChemistry) while (t < dtSI){
+  if (model.d_doChemistry) while (t < dtSI){
 
     // Change timestep if needed to end exactly at dt_advection
     if ((t + dtChem) > dtSI){
@@ -798,7 +820,7 @@ void gasCombustion::subcycleChemistry(const double Tstart,
     bool accepted = false;
 
     // Evaluate RHS once per outer step -- reused on every trial step size
-    chemStep(Torig, Yorig, rho_kg, cellVol, result1);
+    model.chemStep(Torig, Yorig, rho_kg, cellVol, result1);
 
     while (!accepted && dtChem > 1e-15){
       // Heun-Euler embedded pair (RK2(1)):
@@ -808,25 +830,25 @@ void gasCombustion::subcycleChemistry(const double Tstart,
 
       // Euler predictor (full dtChem, reuses result1 on every retry)
       Ysum = 0.0;
-      for (int j = 0; j < d_nAll; j++){
-        if (j == d_closure) continue;
-        int k = d_mech.allToTracked(j);
+      for (int j = 0; j < model.d_nAll; j++){
+        if (j == model.d_closure) continue;
+        int k = model.d_mech.allToTracked(j);
         Ypred[j] = Yorig[j] + result1.rhsMass[k] * dtChem;
         Ysum += Ypred[j];
       }
-      Ypred[d_closure] = 1.0 - Ysum;
+      Ypred[model.d_closure] = 1.0 - Ysum;
       Tpred = Torig + dtChem * result1.rhsEnergy;
 
       // Heun corrector: second RHS eval at the predictor state
-      chemStep(Tpred, Ypred, rho_kg, cellVol, result2);
+      model.chemStep(Tpred, Ypred, rho_kg, cellVol, result2);
       Ysum = 0.0;
-      for (int j = 0; j < d_nAll; j++){
-        if (j == d_closure) continue;
-        int k = d_mech.allToTracked(j);
+      for (int j = 0; j < model.d_nAll; j++){
+        if (j == model.d_closure) continue;
+        int k = model.d_mech.allToTracked(j);
         Yheun[j] = Yorig[j] + 0.5 * dtChem * (result1.rhsMass[k] + result2.rhsMass[k]);
         Ysum += Yheun[j];
       }
-      Yheun[d_closure] = 1.0 - Ysum;
+      Yheun[model.d_closure] = 1.0 - Ysum;
       Theun = Torig + 0.5 * dtChem * (result1.rhsEnergy + result2.rhsEnergy);
 
       // ----------------------------------------------------------
@@ -842,10 +864,10 @@ void gasCombustion::subcycleChemistry(const double Tstart,
       double worst = 0.0;
       iworst = -1;
       int nNorm = 0;
-      for (int j = 0; j < d_nAll; j++){
-        if (j == d_closure) continue;          // closure species: set by difference, not integrated
+      for (int j = 0; j < model.d_nAll; j++){
+        if (j == model.d_closure) continue;          // closure species: set by difference, not integrated
         double e  = Yheun[j] - Ypred[j];
-        double sc = d_rtol * std::abs(Yheun[j]) + d_atol_Y;
+        double sc = model.d_rtol * std::abs(Yheun[j]) + model.d_atol_Y;
         double r  = e / sc;
         errNorm  += r * r;
         if (std::abs(r) > worst){ worst = std::abs(r); iworst = j; }
@@ -853,10 +875,10 @@ void gasCombustion::subcycleChemistry(const double Tstart,
       }
       {                                        // temperature term, separate Kelvin floor
         double e  = Theun - Tpred;
-        double sc = d_rtol * std::abs(Theun) + d_atol_T;
+        double sc = model.d_rtol * std::abs(Theun) + model.d_atol_T;
         double r  = e / sc;
         errNorm  += r * r;
-        if (std::abs(r) > worst){ worst = std::abs(r); iworst = d_nAll; } // nAll flags T
+        if (std::abs(r) > worst){ worst = std::abs(r); iworst = model.d_nAll; } // nAll flags T
         nNorm++;
       }
       errNorm = std::sqrt(errNorm / nNorm);
@@ -864,11 +886,11 @@ void gasCombustion::subcycleChemistry(const double Tstart,
 
       // h_new = safety * h * errNorm^(-1/(p+1)); estimate is for the
       // 1st-order member, so p=1 -> exponent -1/2
-      double fac = d_safety * std::pow(std::max(errNorm, 1e-300), -0.5);
-      fac        = std::min(d_max_grow, std::max(d_max_shrink, fac));
+      double fac = model.d_safety * std::pow(std::max(errNorm, 1e-300), -0.5);
+      fac        = std::min(model.d_max_grow, std::max(model.d_max_shrink, fac));
 
       if (errNorm <= 1.0){ // accept Heun solution
-        for (int j = 0; j < d_nTracked; j++){
+        for (int j = 0; j < model.d_nTracked; j++){
           res.massSrc[j] += 0.5 * dtChem * (result1.rhsMass[j] + result2.rhsMass[j]);
         }
         res.Y       = Yheun;

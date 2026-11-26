@@ -258,6 +258,35 @@ private:
     std::vector<double> Yorig, Ypred, Yheun;
   };
 
+  class chemistryIntegrator {
+  public:
+    virtual ~chemistryIntegrator() = default;
+
+    virtual void subcycleChemistry(gasCombustion& model,
+                                   const double Tstart,
+                                   const std::vector<double>& Ystart,
+                                   const double rho_kg,
+                                   const double cellVol,
+                                   const double dtSI,
+                                   const IntVector& c,
+                                   subcycleResult& res) const = 0;
+  };
+
+  class heunIntegrator final : public chemistryIntegrator {
+  public:
+    void subcycleChemistry(gasCombustion& model,
+                           const double Tstart,
+                           const std::vector<double>& Ystart,
+                           const double rho_kg,
+                           const double cellVol,
+                           const double dtSI,
+                           const IntVector& c,
+                           subcycleResult& res) const override;
+  };
+
+  std::unique_ptr<chemistryIntegrator> d_integrator;
+  std::string d_chemistryMethod{"heun"};
+
   void subcycleChemistry(const double Tstart,
                          const std::vector<double>& Ystart,
                          const double rho_kg,
@@ -265,6 +294,7 @@ private:
                          const double dtSI,
                          const IntVector& c,
                          subcycleResult& res);
+
   // Fetch the tracked mass fractions from the DW form requested by the
   // caloric EOS hooks (see FluidsBasedModel::YForm)
   void gatherMassFractions(std::vector<constCCVariable<double> >& Y,
