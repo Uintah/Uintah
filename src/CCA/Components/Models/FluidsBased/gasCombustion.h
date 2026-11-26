@@ -28,12 +28,14 @@
 #include <CCA/Components/Models/FluidsBased/FluidsBasedModel.h>
 #include <CCA/Components/Models/FluidsBased/gasCombustionMechanism.h>
 #include <CCA/Components/Models/FluidsBased/gasCombustionInitialization.h>
+#include <CCA/Components/Models/FluidsBased/gasCombustionPhi.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <Core/Grid/Variables/CCVariable.h>
 #include <Core/Grid/Variables/VarLabel.h>
 #include <Core/ProblemSpec/ProblemSpecP.h>
 #include <Core/GeometryPiece/GeometryPiece.h>
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -256,6 +258,13 @@ private:
     // scratch reused across calls
     ChemStepResult result1, result2;
     std::vector<double> Yorig, Ypred, Yheun;
+
+    // expRB32 scratch.  Matrices are flat row-major N x N, N = nTracked + 1,
+    // row/col 0 = T, row/col i >= 1 = tracked species i-1
+    std::vector<double> du, DnY;              // length N, N-1
+    std::vector<double> fJac;                 // RHS returned by the Jacobian library
+    std::vector<double> J, stepJ, phi1, phi3;
+    PhiWorkspace        phiWs;                // scratch for evaluatePhi13
   };
 
   class chemistryIntegrator {
@@ -284,8 +293,50 @@ private:
                            subcycleResult& res) const override;
   };
 
+  class expRB32Integrator final : public chemistryIntegrator {
+  public:
+    // Loads the mech2jac.py Jacobian library and checks that it was
+    // generated for this mechanism and closure species
+    expRB32Integrator(const std::string& libPath, const ReactionMech& mech);
+    ~expRB32Integrator() override;
+
+    expRB32Integrator(const expRB32Integrator&) = delete;
+    expRB32Integrator& operator=(const expRB32Integrator&) = delete;
+
+    void subcycleChemistry(gasCombustion& model,
+                           const double Tstart,
+                           const std::vector<double>& Ystart,
+                           const double rho_kg,
+                           const double cellVol,
+                           const double dtSI,
+                           const IntVector& c,
+                           subcycleResult& res) const override;
+
+  private:
+    // True if any species (closure included) is below -d_negYTol
+    bool hasNegativeY(const gasCombustion& model,
+                      const std::vector<double>& Y) const;
+
+    // Analytical Jacobian (and the library's own RHS) at (T, Y, rho)
+    void evaluateJacobian(double T, const std::vector<double>& Y, double rho,
+                          std::vector<double>& fJac, std::vector<double>& J) const;
+
+    // One-time check that the library's RHS matches chemStep (result)
+    void checkLibraryRHS(const gasCombustion& model, const ChemStepResult& result,
+                         const std::vector<double>& fJac, const IntVector& c) const;
+
+    // uintahJac_eval(T, Y_all, rho, f, J) from the generated library
+    using JacEvalFn = void (*)(double, const double*, double, double*, double*);
+
+    std::string d_libPath;
+    void*       d_lib{nullptr};
+    JacEvalFn   d_jacEval{nullptr};
+    mutable std::atomic<bool> d_rhsChecked{false};
+  };
+
   std::unique_ptr<chemistryIntegrator> d_integrator;
   std::string d_chemistryMethod{"heun"};
+  std::string d_jacobianLib;     // mech2jac.py library, required for expRB32
 
   void subcycleChemistry(const double Tstart,
                          const std::vector<double>& Ystart,
