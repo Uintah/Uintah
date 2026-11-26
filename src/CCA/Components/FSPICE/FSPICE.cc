@@ -906,6 +906,10 @@ void FSPICE::pitchFrozenSolidRequires( Task* t )
 //  straddle 1/2.  Face-aligned wall: 0 in the gas-side cell, 1 in the first
 //  wall cell; a surface receding by d is placed within ~0.07 cell.
 //
+//  solidInteriorP_CC (1 = inside the solid) marks cells whose 8 nodes all
+//  hold r >= 0.05: surface nodes (1/2) and corner nodes (1/8) count, the GIMP
+//  spill one node row outside a surface (r ~ 1e-6) does not.
+//
 //  Particle boxes (center +- F*pSize/2, the first version) were dropped:
 //  MPM's deformation gradient drifts from the particle spacing, so the boxes
 //  opened holes inside a stretched solid (T2t, 0.000 two cells in) and
@@ -922,7 +926,6 @@ void FSPICE::scheduleComputeSolidVolFracP( SchedulerP           & sched,
                         this, &FSPICE::computeSolidVolFracP);
 
   t->requiresVar( Task::NewDW, Mlb->gVolumeLabel,    mpm_matls,          Ghost::AroundCells, 1 );
-  t->requiresVar( Task::NewDW, Mlb->gMassLabel,      mpm_matls,          Ghost::AroundCells, 1 );
   t->requiresVar( Task::OldDW, Mlb->NC_CCweightLabel, d_ice->d_press_matl, Ghost::AroundCells, 1 );
 
   t->computesVar( Slb->solidVolFracP_CCLabel,  ice_matls );
@@ -953,39 +956,6 @@ void FSPICE::computeSolidVolFracP( const ProcessorGroup *,
     new_dw->allocateAndPut( solidFrac, Slb->solidVolFracP_CCLabel,  iceIndx, patch );
     new_dw->allocateAndPut( interior,  Slb->solidInteriorP_CCLabel, iceIndx, patch );
     solidFrac.initialize( 0.0 );
-
-    //  interior: all 8 nodes carry MPM mass (summed over MPM matls)
-    {
-      NCVariable<double> gMassAll;
-      new_dw->allocateTemporary( gMassAll, patch, Ghost::AroundCells, 1 );
-      gMassAll.initialize( 0.0 );
-      for(unsigned int m = 0; m < numMPM; m++){
-        const int indx = m_materialManager->getMaterial( "MPM", m )->getDWIndex();
-        constNCVariable<double> gMass;
-        new_dw->get( gMass, Mlb->gMassLabel, indx, patch, Ghost::AroundCells, 1 );
-        for( NodeIterator it = patch->getExtraNodeIterator(1); !it.done(); it++ ){
-          const IntVector n = *it;
-          if( n.x() >= gMass.getLowIndex().x() && n.y() >= gMass.getLowIndex().y() && n.z() >= gMass.getLowIndex().z() &&
-              n.x() <  gMass.getHighIndex().x() && n.y() <  gMass.getHighIndex().y() && n.z() <  gMass.getHighIndex().z() ){
-            gMassAll[n] += gMass[n];
-          }
-        }
-      }
-      const double tinyMass = d_TINY_RHO*cellVol;
-      IntVector nodeIdx[8];
-      for( CellIterator iter = patch->getExtraCellIterator(); !iter.done(); iter++ ){
-        const IntVector& c = *iter;
-        patch->findNodesFromCell( c, nodeIdx );
-        bool all = true;
-        for( int in = 0; in < 8; in++ ){
-          if( gMassAll[nodeIdx[in]] <= tinyMass ){
-            all = false;
-          }
-        }
-        interior[c] = all ? 1.0 : 0.0;
-      }
-    }
-
 
     //  nodal solid volume fraction
     NCVariable<double> rNode;
@@ -1034,6 +1004,19 @@ void FSPICE::computeSolidVolFracP( const ProcessorGroup *,
 
     //  fraction of each cell where the trilinear interpolant exceeds 1/2
     const double iso = 0.5;
+
+    //  interior (inside the solid): all 8 nodes at least rInterior solid.
+    //  At a face-aligned surface the surface nodes hold r = 1/2 and the next
+    //  node row out only the GIMP spill of the outer particles, r ~ 1e-8 to
+    //  1e-6 as the wall vibrates (rdeWallSlice2D); a convex 3D corner node
+    //  holds 1/8, a solid thinner than a cell ~ t/dx, a stretched solid ~ 1.
+    //  (Until 2026-11-20 any node mass above TINY_RHO*V_cell counted, so the
+    //  spill flagged the first gas layer above a wall as interior whenever the
+    //  wall moved toward it: InterfaceScalarExch::particleFree gave it weight 0
+    //  and the stock lock held its gas to the wall in every direction; in
+    //  3dRDE the y- inflow piled into that layer and burned there.)
+    const double rInterior = 0.05;
+
     for( CellIterator iter = patch->getExtraCellIterator(); !iter.done(); iter++ ){
       const IntVector c = *iter;
       double r[2][2][2];
@@ -1047,6 +1030,8 @@ void FSPICE::computeSolidVolFracP( const ProcessorGroup *,
           }
         }
       }
+      interior[c] = ( rMin >= rInterior ) ? 1.0 : 0.0;
+
       if( rMin > iso ){
         solidFrac[c] = 1.0;
         continue;
@@ -2627,11 +2612,12 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
 
       //__________________________________
       //  Placeholder trace gas.  Trace gas (vol_frac < traceVolFrac) in a cell
-      //  inside the solid (all 8 nodes carry MPM mass) is not gas the flow can
-      //  reach: no-penetration transport keeps gas out of such cells.  The
-      //  node test: under strong stretch MPM's particle volumes lag the
-      //  particle spacing (21% by the held face in T2t) while the solid is
-      //  still continuous.  It must not take part in
+      //  inside the solid (solidInteriorP_CC: all 8 nodes at least 5% solid)
+      //  is not gas the flow can reach: no-penetration transport keeps gas out
+      //  of such cells.  The node test, not the solid fraction: under strong
+      //  stretch MPM's particle volumes lag the particle spacing (21% by the
+      //  held face in T2t) while the solid is still continuous, which leaves r
+      //  well above the 5% threshold.  It must not take part in
       //  finding the cell pressure, and its volume must not follow its EOS:
       //  where a solid in tension drives the cell pressure to the clamp
       //  (1e-12), the ideal-gas volume m R T/P inflated 1e-12 -> 4e-6 in T2t,

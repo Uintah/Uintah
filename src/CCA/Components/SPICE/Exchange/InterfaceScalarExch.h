@@ -48,7 +48,8 @@ namespace ExchangeModels{
    setParticleAware (<interfaceExchange> particles/conduction)
        no gas-MPM HEAT exchange in a cell without particles (sharp particle
        solid fraction solidVolFracP_CC below particleExchMin and not inside
-       the solid by the node test), and no gas-MPM FACE momentum exchange
+       the solid by the node test solidInteriorP_CC, all 8 nodes at least
+       5% solid), and no gas-MPM FACE momentum exchange
        between two particle-free cells.  Heat moves at the material
        interface; a cell without particles holds only the node-averaged
        smear of the solid's mass, and the stock 1e15 lock there cooled the

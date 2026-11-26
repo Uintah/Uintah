@@ -1972,7 +1972,7 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
       constSFCZVariable<double> openZ;
       constCCVariable<double>   volFrac;        // gas (the single ICE matl), from EqPress
       constCCVariable<double>   solidP;         // solid fraction from the particles (sharp)
-      constCCVariable<double>   interiorP;      // 1 inside the solid (all 8 nodes carry MPM mass)
+      constCCVariable<double>   interiorP;      // 1 inside the solid (all 8 nodes at least 5% solid)
       SFCXVariable<double>      gasFracX;
       SFCYVariable<double>      gasFracY;
       SFCZVariable<double>      gasFracZ;
@@ -2090,7 +2090,7 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
       //      early: a 3D periodic run left its 1D twin by 4e-2 in gas vol_frac
       //      (verification C2, 2026-10-28).
       //   0) Trace gas does not move between two trace-gas cells inside the
-      //      solid (all 8 nodes carry MPM mass): it is a placeholder.
+      //      solid (all 8 nodes at least 5% solid): it is a placeholder.
       //      Gas left in a cell the solid moves back over still leaves toward
       //      a neighbor that holds real gas.
       //   3) Donor: at most half its gas leaves per step (all faces), and
@@ -3493,7 +3493,7 @@ void SPICE::accumulateEnergySourceSinks(const ProcessorGroup  *,
     //__________________________________
     //  <interfaceExchange> particles/conduction: placeholder trace gas books no
     //  pressure work.  Trace gas inside the solid (vol_frac below 1e-3 where
-    //  all 8 nodes carry MPM mass; weighted 1 -> 0 up to 1e-2 as in FSPICE
+    //  all 8 nodes are at least 5% solid; weighted 1 -> 0 up to 1e-2 as in FSPICE
     //  EqPress) deforms with its host, whose cell pressure (~1 MPa in a shocked
     //  wall) is ~150x its own: host work at that pressure heated it to 4000 K
     //  inside the T5s wall (heat exchange 0).  Its energy has no meaning, and
