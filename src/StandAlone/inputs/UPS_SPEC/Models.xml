@@ -570,6 +570,9 @@
         <Y_init spec="REQUIRED MULTIPLE_DOUBLES"/>
         <doChemistry spec="OPTIONAL BOOLEAN"/>
         <doDiffusion spec="OPTIONAL BOOLEAN"/>
+        <chemistryMethod spec="OPTIONAL STRING 'heun, expRB32'"/>
+        <!-- expRB32 only: analytical Jacobian library from RX_MODELS/mech2jac.py -->
+        <jacobianLibrary spec="OPTIONAL STRING"/>
         <debug spec="OPTIONAL BOOLEAN"/>
         <rtol spec="OPTIONAL DOUBLE"/>
         <atol_T spec="OPTIONAL DOUBLE"/>

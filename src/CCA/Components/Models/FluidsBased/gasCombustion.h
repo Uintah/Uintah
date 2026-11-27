@@ -28,6 +28,7 @@
 #include <CCA/Components/Models/FluidsBased/FluidsBasedModel.h>
 #include <CCA/Components/Models/FluidsBased/gasCombustionMechanism.h>
 #include <CCA/Components/Models/FluidsBased/gasCombustionInitialization.h>
+#include <CCA/Components/Models/FluidsBased/gasCombustionPhi.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <Core/Grid/Variables/CCVariable.h>
 #include <Core/Grid/Variables/VarLabel.h>
