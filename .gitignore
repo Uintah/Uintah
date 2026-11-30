@@ -1,0 +1,14 @@
+# Compiled Object files
+*.o
+*_jac.so
+
+# Dependency files
+*.d
+
+
+
+# Opt/ build
+opt/
+
+# Pycache
+__pycache__/

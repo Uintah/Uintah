@@ -4,6 +4,7 @@ from sys import argv, exit
 from os import environ, system
 from helpers.runSusTests_git import runSusTests, ignorePerformanceTests, getInputsDir
 from helpers.modUPS import modUPS, modUPS2
+from glob import glob
 
 
 the_dir = "%s/%s" % ( getInputsDir(),"SPICE" )
