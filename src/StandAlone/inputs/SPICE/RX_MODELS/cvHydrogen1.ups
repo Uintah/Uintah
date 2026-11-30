@@ -138,6 +138,12 @@
         <material>source</material>
         <closureSpecies> N2 </closureSpecies>
         <mechanismFile> inputs/SPICE/RX_MODELS/Burke2012Modified.xml </mechanismFile>
+        <chemistryMethod> expRB32 </chemistryMethod>
+        <jacobianLibrary> inputs/SPICE/RX_MODELS/Burke2012Modified_N2_jac.so </jacobianLibrary>
+        <rtol>   1e-6  </rtol>
+        <atol_Y> 1e-10 </atol_Y>
+        <atol_T> 1e-5  </atol_T>
+
       </gasCombustion>
     </Model>
   </Models>
