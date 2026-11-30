@@ -261,10 +261,10 @@ private:
 
     // expRB32 scratch.  Matrices are flat row-major N x N, N = nTracked + 1,
     // row/col 0 = T, row/col i >= 1 = tracked species i-1
-    std::vector<double> du, DnY;              // length N, N-1
+    std::vector<double> fvec, du, Dn, phiV;   // length N, packed [T, tracked]
     std::vector<double> fJac;                 // RHS returned by the Jacobian library
-    std::vector<double> J, stepJ, phi1, phi3;
-    PhiWorkspace        phiWs;                // scratch for evaluatePhi13
+    std::vector<double> J, stepJ;
+    PhiWorkspace        phiWs;                // scratch for phiPrepare / phiAction
   };
 
   class chemistryIntegrator {

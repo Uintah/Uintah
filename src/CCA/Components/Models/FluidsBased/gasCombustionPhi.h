@@ -47,6 +47,11 @@
 //      (4 matrix products per doubling)
 // Cost (m - 1 + 4s) N x N matrix products, no linear solves, no LAPACK.
 //
+// The integrator only needs phi1(Z) f and phi3(Z) D_n, so it uses the
+// vector form phiPrepare + phiAction (bottom of this file): the same
+// scaling and squaring, but only e^Z is squared as a matrix, cost
+// (m - 1 + s - 1) products.  evaluatePhi13 is kept as the test reference.
+//
 // Matrices are flat row-major N x N.
 //
 // Written by James Karr November 2026
@@ -62,6 +67,16 @@ struct PhiWorkspace {
   std::vector<double> phi2;
   std::vector<double> P;      // current power Z_s^j
   std::vector<double> tmp;
+
+  // phiPrepare / phiAction state
+  std::vector<double> B;      // balanced, scaled B_s = D^-1 Z D / 2^s
+  std::vector<double> Elev;   // e^(B_s 2^l), l = 0..s-1, each N x N
+  std::vector<double> X, Y;   // phi_c(.) v columns, c = 1..k (column-major N x k)
+  std::vector<double> w;      // D^-1 v
+  int  N{0};
+  int  s{0};
+  int  m{0};
+  bool valid{false};
 };
 
 // Parlett-Reinsch balancing (radix 2, as LAPACK dgebal without permutation):
@@ -264,6 +279,210 @@ inline void evaluatePhi13(const std::vector<double>& Z, int N,
       phi1[i * N + j] *= f;
       phi3[i * N + j] *= f;
     }
+  }
+}
+
+//---------------------------------------------------------------
+// phi_k(Z) v without forming phi_k(Z)  (used by the integrator;
+// evaluatePhi13 above is kept as the test reference)
+//
+// Exact block identity (Saad 1992; Al-Mohy & Higham 2011): for
+//   Zt = [[Z, v e1^T], [0, S]],   S = k x k shift (ones on the superdiagonal),
+// column c of the top-right block of e^Zt is phi_c(Z) v.  Scaling and
+// squaring e^(Zt/2^s) is block upper triangular,
+//   [[E, X], [0, T]]^2 = [[E^2, E X + X T], [0, T^2]],
+// which in terms of the columns is the Skaflestad-Wright identity applied to v:
+//   phi_c(2W) v = 2^-c [ e^W phi_c(W) v + sum_{j=1..c} phi_j(W) v / (c-j)! ].
+// Only E = e^(Z/2^l) needs N x N products; the columns need k
+// matrix-vector products per level.
+//
+// phiPrepare(Z) balances and scales Z, and stores E at every level
+// (m - 1 + s - 1 products, none when s = 0).  Then any number of
+// phiAction(k, v) calls for that Z cost O((m + s) k N^2) each: the integrator
+// uses one prepare per trial step for both phi1 f and phi3 D_n.
+//--------------------------------------------------------------
+inline bool phiPrepare(const std::vector<double>& Z, int N, PhiWorkspace& ws)
+{
+  const int NN = N * N;
+  ws.N     = N;
+  ws.valid = false;
+  ws.B     = Z;
+  std::vector<double>& B = ws.B;
+
+  for (int n = 0; n < NN; n++) {
+    if (!std::isfinite(B[n])) {
+      return false;
+    }
+  }
+  phiBalance(B, ws.d, N);
+
+  // 1-norm (max column sum)
+  double norm = 0.0;
+  for (int j = 0; j < N; j++) {
+    double colSum = 0.0;
+    for (int i = 0; i < N; i++) {
+      colSum += std::abs(B[i * N + j]);
+    }
+    norm = std::max(norm, colSum);
+  }
+  if (!std::isfinite(norm)) {
+    return false;
+  }
+
+  // Scaling ||B_s||_1 <= 1 and Taylor degree, as in evaluatePhi13
+  int s = 0;
+  if (norm > 1.0) {
+    s = static_cast<int>(std::ceil(std::log2(norm)));
+  }
+  const double scale = std::ldexp(1.0, -s);
+  const double a     = norm * scale;
+  const double u     = 0.5 * std::numeric_limits<double>::epsilon();
+  const double ea    = std::exp(a);
+  int    m    = 0;
+  double tail = a;
+  while (tail * ea > u && m < 30) {
+    m++;
+    tail *= a / (m + 1);
+  }
+  ws.s = s;
+  ws.m = m;
+
+  for (int n = 0; n < NN; n++) {
+    B[n] *= scale;
+  }
+
+  // e^(B_s) and its squares, needed only when there is squaring to undo
+  if (s > 0) {
+    ws.Elev.resize(static_cast<size_t>(s) * NN);
+    ws.P.resize(NN);
+    ws.tmp.resize(NN);
+    double* E = ws.Elev.data();
+    std::vector<double>& P   = ws.P;
+    std::vector<double>& tmp = ws.tmp;
+
+    for (int n = 0; n < NN; n++) {
+      E[n] = 0.0;
+    }
+    for (int i = 0; i < N; i++) {
+      E[i * N + i] = 1.0;
+    }
+    double invFact = 1.0;
+    for (int j = 1; j <= m; j++) {
+      if (j == 1) {
+        P = B;
+      } else {
+        phiMatMul(P.data(), B.data(), tmp.data(), N);
+        P.swap(tmp);
+      }
+      invFact /= j;
+      for (int n = 0; n < NN; n++) {
+        E[n] += invFact * P[n];
+      }
+    }
+    for (int l = 1; l < s; l++) {
+      phiMatMul(E + (l - 1) * NN, E + (l - 1) * NN, E + l * NN, N);
+    }
+  }
+
+  ws.valid = true;
+  return true;
+}
+
+// out = phi_k(Z) v for the Z of the last phiPrepare (1 <= k <= 3 in practice).
+// NaN if that Z was not finite, so the caller's error test rejects the step.
+inline void phiAction(PhiWorkspace& ws, int k,
+                      const std::vector<double>& v,
+                      std::vector<double>& out)
+{
+  const int N  = ws.N;
+  const int NN = N * N;
+  out.resize(N);
+  if (!ws.valid) {
+    std::fill(out.begin(), out.end(), std::numeric_limits<double>::quiet_NaN());
+    return;
+  }
+  const int s = ws.s;
+  const int m = ws.m;
+  const std::vector<double>& B = ws.B;
+  const std::vector<double>& d = ws.d;
+  std::vector<double>& X = ws.X;
+  std::vector<double>& Y = ws.Y;
+  std::vector<double>& w = ws.w;
+  X.resize(static_cast<size_t>(k) * N);
+  Y.resize(static_cast<size_t>(k) * N);
+  w.resize(N);
+
+  // Balanced vector: phi_k(Z) v = D phi_k(B) D^-1 v
+  for (int i = 0; i < N; i++) {
+    w[i] = v[i] / d[i];
+  }
+
+  // 1. X_c = phi_c(B_s) w = sum_{i=0..m} B_s^i w / (i+c)!, by Horner.
+  //    Same degree m as e^(B_s): c!/(i+c)! <= 1/i!, so the relative tail is
+  //    bounded by the exponential's.
+  double coef[32];
+  for (int c = 1; c <= k; c++) {
+    double f = 1.0;
+    for (int j = 2; j <= c; j++) {
+      f /= j;                         // 1/c!
+    }
+    coef[0] = f;
+    for (int i = 1; i <= m; i++) {
+      coef[i] = coef[i - 1] / (i + c);  // 1/(i+c)!
+    }
+
+    double* x = &X[(c - 1) * N];
+    double* y = &Y[(c - 1) * N];
+    for (int r = 0; r < N; r++) {
+      x[r] = coef[m] * w[r];
+    }
+    for (int i = m - 1; i >= 0; i--) {
+      for (int r = 0; r < N; r++) {
+        double sum = 0.0;
+        for (int q = 0; q < N; q++) {
+          sum += B[r * N + q] * x[q];
+        }
+        y[r] = sum + coef[i] * w[r];
+      }
+      for (int r = 0; r < N; r++) {
+        x[r] = y[r];
+      }
+    }
+  }
+
+  // 2. Undo the scaling one level at a time:
+  //    X_c <- 2^-c [ E_l X_c + sum_{j=1..c} X_j / (c-j)! ]
+  for (int l = 0; l < s; l++) {
+    const double* E = ws.Elev.data() + static_cast<size_t>(l) * NN;
+    for (int c = 1; c <= k; c++) {
+      const double* x = &X[(c - 1) * N];
+      double*       y = &Y[(c - 1) * N];
+      for (int r = 0; r < N; r++) {
+        double sum = 0.0;
+        for (int q = 0; q < N; q++) {
+          sum += E[r * N + q] * x[q];
+        }
+        y[r] = sum;
+      }
+      double invFact = 1.0;               // 1/(c-j)!, j = c down to 1
+      for (int j = c; j >= 1; j--) {
+        const double* xj = &X[(j - 1) * N];
+        for (int r = 0; r < N; r++) {
+          y[r] += invFact * xj[r];
+        }
+        invFact /= (c - j + 1);
+      }
+      const double half = std::ldexp(1.0, -c);
+      for (int r = 0; r < N; r++) {
+        y[r] *= half;
+      }
+    }
+    X.swap(Y);
+  }
+
+  // 3. Undo balancing
+  for (int i = 0; i < N; i++) {
+    out[i] = d[i] * X[(k - 1) * N + i];
   }
 }
 

@@ -1080,8 +1080,9 @@ void gasCombustion::expRB32Integrator::subcycleChemistry(gasCombustion& model,
   res.dtChemMin   = dtSI;
   res.iworstAtMin = -1;
 
-  // State size: temperature + tracked species. J, phi1, phi3 are N x N with
-  // row/column 0 = T and row/column i >= 1 = tracked species i-1.
+  // State size: temperature + tracked species. J is N x N with row/column
+  // 0 = T and row/column i >= 1 = tracked species i-1; the packed vectors
+  // below use the same order.
   // Y is ALL-species ordered: map tracked -> all with trackedToAll().
   const int N = model.d_nTracked + 1;
 
@@ -1094,29 +1095,27 @@ void gasCombustion::expRB32Integrator::subcycleChemistry(gasCombustion& model,
   Ypred = Ystart;
   Ynew  = Ystart;
 
-  std::vector<double>& du    = res.du;     // predictor increment y* - y0, packed [T, tracked]
-  std::vector<double>& Dn_Y  = res.DnY;    // species part of the nonlinear remainder D_n
+  std::vector<double>& fvec  = res.fvec;   // f(y0), packed [T, tracked]
+  std::vector<double>& du    = res.du;     // predictor increment y* - y0, packed
+  std::vector<double>& Dn    = res.Dn;     // nonlinear remainder D_n, packed
+  std::vector<double>& phiV  = res.phiV;   // phi_k(hJ) v, packed
   std::vector<double>& fJac  = res.fJac;   // library RHS (for the one-time chemStep check)
   std::vector<double>& J     = res.J;      // flat row-major N x N
   std::vector<double>& stepJ = res.stepJ;
-  std::vector<double>& phi1  = res.phi1;
-  std::vector<double>& phi3  = res.phi3;
+  fvec.resize(N);
   du.resize(N);
-  Dn_Y.resize(N-1);
+  Dn.resize(N);
+  phiV.resize(N);
   fJac.resize(N);
   J.resize(N*N);
   stepJ.resize(N*N);
-  phi1.resize(N*N);
-  phi3.resize(N*N);
 
   double dtChem = dtSI;
   double t      = 0.0;
   double Torig;
   double Tpred;              // 2nd-order exponential Euler predictor (embedded error estimate)
   double Tnew;               // 3rd-order exprb32 solution
-  double Dn_temp;            // temperature part of D_n
   double Ysum;
-  double f;
 
   double errNorm     = 1.0;   // weighted-RMS error over full state (normalized: accept if <= 1)
   int    iworst      = -1;    // variable limiting the current trial (all-species index, or nAll = T)
@@ -1140,42 +1139,30 @@ void gasCombustion::expRB32Integrator::subcycleChemistry(gasCombustion& model,
     if (!d_rhsChecked.exchange(true)){
       checkLibraryRHS(model, result1, fJac, c);
     }
+    fvec[0] = result1.rhsEnergy;
+    for (int i = 1; i < N; i++){
+      fvec[i] = result1.rhsMass[i-1];
+    }
 
     while (!accepted && dtChem > 1e-15){
 
-      // phi functions depend on h*J, so they must be rebuilt for every trial dtChem
+      // phi functions depend on h*J, so they must be rebuilt for every trial
+      // dtChem.  phiPrepare does the matrix work (balancing, scaling, e^(hJ/2^l));
+      // the two phiAction calls below are matrix-vector only (gasCombustionPhi.h)
       for (int n = 0; n < N*N; n++){
         stepJ[n] = dtChem * J[n];
       }
-      // phi1(hJ), phi3(hJ): scaling + modified squaring (gasCombustionPhi.h)
-      evaluatePhi13(stepJ, N, phi1, phi3, res.phiWs);
+      phiPrepare(stepJ, N, res.phiWs);
 
       // Predictor Step y* = y + dt * phi1(h Jn) fn
-      // Row 0 (temperature): Tpred = T + dt * sum_k phi1(0,k) * f_k
-      Tpred = Torig;
-      for (int k = 0; k < N; k++){
-        if (k == 0){
-          f = result1.rhsEnergy;
-        } else {
-          f = result1.rhsMass[k-1];
-        }
-        Tpred += dtChem * (phi1[k] * f);
-      }
-
-      // Rows 1..N-1 (tracked species i-1): Ypred_i = Y_i + dt * sum_k phi1(i,k) * f_k
+      phiAction(res.phiWs, 1, fvec, phiV);
+      Tpred = Torig + dtChem * phiV[0];
       Ypred = Yorig;
       Ysum  = 0.0;
       for (int i = 1; i < N; i++){
         int a = model.d_mech.trackedToAll(i-1);
-        for (int k = 0; k < N; k++){
-          if (k == 0){
-            f = result1.rhsEnergy;
-          } else {
-            f = result1.rhsMass[k-1];
-          }
-          Ypred[a] += dtChem * (phi1[i*N + k] * f);
-        }
-        Ysum += Ypred[a];
+        Ypred[a] += dtChem * phiV[i];
+        Ysum     += Ypred[a];
       }
       Ypred[model.d_closure] = 1.0 - Ysum;
 
@@ -1198,42 +1185,25 @@ void gasCombustion::expRB32Integrator::subcycleChemistry(gasCombustion& model,
       }
 
       // nonlinear remainder D_n = f(y*) - f(y) - J(y* - y)
-      Dn_temp = result2.rhsEnergy - result1.rhsEnergy;
-      for (int k = 0; k < N; k++) {
-        Dn_temp -= J[k] * du[k];
+      Dn[0] = result2.rhsEnergy - result1.rhsEnergy;
+      for (int i = 1; i < N; i++){
+        Dn[i] = result2.rhsMass[i-1] - result1.rhsMass[i-1];
       }
-
-      for (int j = 0; j < N-1; j++){
-        Dn_Y[j] = result2.rhsMass[j] - result1.rhsMass[j];
+      for (int i = 0; i < N; i++){
         for (int k = 0; k < N; k++){
-          Dn_Y[j] -= J[(j+1)*N + k] * du[k];
+          Dn[i] -= J[i*N + k] * du[k];
         }
       }
 
       // Final update y_n+1 = y* + 2 dt * phi3(h Jn) Dn
-      Tnew = Tpred;
-      for (int k = 0; k < N; k++){
-        if (k == 0){
-          f = Dn_temp;
-        } else {
-          f = Dn_Y[k-1];
-        }
-        Tnew += 2 * dtChem * (phi3[k] * f);
-      }
-
+      phiAction(res.phiWs, 3, Dn, phiV);
+      Tnew = Tpred + 2 * dtChem * phiV[0];
       Ynew = Ypred;
       Ysum = 0.0;
       for (int i = 1; i < N; i++){
         int a = model.d_mech.trackedToAll(i-1);
-        for (int k = 0; k < N; k++){
-          if (k == 0){
-            f = Dn_temp;
-          } else {
-            f = Dn_Y[k-1];
-          }
-          Ynew[a] += 2 * dtChem * (phi3[i*N + k] * f);
-        }
-        Ysum += Ynew[a];
+        Ynew[a] += 2 * dtChem * phiV[i];
+        Ysum    += Ynew[a];
       }
       Ynew[model.d_closure] = 1.0 - Ysum;
 
