@@ -1147,14 +1147,14 @@ DynamicLoadBalancer::problemSetup( ProblemSpecP & pspec, GridP & grid, const Mat
     }
     else if(costAlgo=="Kalman") {
       int timeStepWindow;
-      p->getWithDefault("profileTimeStepWindow",timeStepWindow,10);
+      p->getWithDefault("profileTimestepWindow",timeStepWindow,10);
       d_costForecaster=scinew CostProfiler(d_myworld,ProfileDriver::KALMAN,this);
       d_costForecaster->setTimestepWindow(timeStepWindow);
       d_collectParticles=false;
     }
     else if(costAlgo=="Memory") {
       int timeStepWindow;
-      p->getWithDefault("profileTimeStepWindow",timeStepWindow,10);
+      p->getWithDefault("profileTimestepWindow",timeStepWindow,10);
       d_costForecaster=scinew CostProfiler(d_myworld,ProfileDriver::MEMORY,this);
       d_costForecaster->setTimestepWindow(timeStepWindow);
       d_collectParticles=false;
