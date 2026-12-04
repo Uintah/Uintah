@@ -1888,7 +1888,7 @@ SchedulerCommon::scheduleAndDoDataCopy( const GridP & grid )
           }
 
           std::vector<int> allPatchIDs(pos);  //receive array;
-          Uintah::MPI::Allgatherv(&myPatchIDs[0], counts[d_myworld->myRank()], MPI_INT, &allPatchIDs[0], &counts[0], &displs[0], MPI_INT, d_myworld->getComm());
+          Uintah::MPI::Allgatherv(myPatchIDs.data(), counts[d_myworld->myRank()], MPI_INT, allPatchIDs.data(), &counts[0], &displs[0], MPI_INT, d_myworld->getComm());
 
           // Make refinePatchSets from patch ids.
           std::set<int> allPatchIDset(allPatchIDs.begin(), allPatchIDs.end());

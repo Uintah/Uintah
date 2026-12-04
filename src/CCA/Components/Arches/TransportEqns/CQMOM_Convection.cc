@@ -436,9 +436,10 @@ CQMOM_Convection::solveCQMOMConvection( const ProcessorGroup* pc,
           for ( int i = 0; i < nNodes; i++ ) {
             int tempIndex;
             tempIndex = (wVelIndex > -1 ) ? wVelIndex : 0;
+            // 2D: wVelIndex is -1; tempIndex keeps the w arguments in bounds (wall2D only writes them when wVelIndex > -1)
             _opr->wall2D( c, coord, weights[i], abscissas[i + nNodes*uVelIndex], abscissas[i + nNodes*vVelIndex], abscissas[i + nNodes*tempIndex],
                           volFrac, epW, wallNorm, faceWeights[i], faceAbscissas[i + nNodes*uVelIndex], faceAbscissas[i +nNodes*vVelIndex],
-                          faceAbscissas[i + nNodes*wVelIndex], wVelIndex, epVec, fStick[i]);
+                          faceAbscissas[i + nNodes*tempIndex], wVelIndex, epVec, fStick[i]);
             for (int m = 0; m < M; m++ ) {
               if ( m != uVelIndex && m != vVelIndex && m != wVelIndex ) { //scalar IC
                 faceAbscissas[i + nNodes*m] = _opr->no_bc( c, coord, abscissas[i + nNodes*m], volFrac, epW );
@@ -515,9 +516,10 @@ CQMOM_Convection::solveCQMOMConvection( const ProcessorGroup* pc,
           for ( int i = 0; i < nNodes; i++ ) {
             int tempIndex;
             tempIndex = (wVelIndex > -1 ) ? wVelIndex : 0;
+            // 2D: wVelIndex is -1; tempIndex keeps the w arguments in bounds (wall2D only writes them when wVelIndex > -1)
             _opr->wall2D( c, coord, weights[i], abscissas[i + nNodes*uVelIndex], abscissas[i + nNodes*vVelIndex], abscissas[i + nNodes*tempIndex],
                           volFrac, epW, wallNorm, faceWeights[i], faceAbscissas[i + nNodes*uVelIndex], faceAbscissas[i +nNodes*vVelIndex],
-                          faceAbscissas[i + nNodes*wVelIndex], wVelIndex, epVec, fStick[i] );
+                          faceAbscissas[i + nNodes*tempIndex], wVelIndex, epVec, fStick[i] );
             for (int m = 0; m < M; m++ ) {
               if ( m != uVelIndex && m != vVelIndex && m != wVelIndex ) { //scalar IC
                 faceAbscissas[i + nNodes*m] = _opr->no_bc( c, coord, abscissas[i + nNodes*m], volFrac, epW );
@@ -733,9 +735,10 @@ CQMOM_Convection::solveCQMOMConvection( const ProcessorGroup* pc,
             for ( int i = 0; i < nNodes; i++ ) {
               int tempIndex;
               tempIndex = (wVelIndex > -1 ) ? wVelIndex : 0;
+              // 2D: wVelIndex is -1; tempIndex keeps the w arguments in bounds (wall2D only writes them when wVelIndex > -1)
               _opr->bc_wall2D( c, coord, weights[i], abscissas[i + nNodes*uVelIndex], abscissas[i + nNodes*vVelIndex], abscissas[i + nNodes*tempIndex],
                                volFrac, epW, wallNorm, faceWeights[i], faceAbscissas[i + nNodes*uVelIndex], faceAbscissas[i +nNodes*vVelIndex],
-                               faceAbscissas[i + nNodes*wVelIndex], wVelIndex, epVec, faceIsBoundary, fStick[i]);
+                               faceAbscissas[i + nNodes*tempIndex], wVelIndex, epVec, faceIsBoundary, fStick[i]);
               for (int m = 0; m < M; m++ ) {
                 if ( m != uVelIndex && m != vVelIndex && m != wVelIndex ) { //scalar IC
                   faceAbscissas[i + nNodes*m] = _opr->with_bc( c, coord, abscissas[i + nNodes*m], volFrac, epW, faceIsBoundary );
@@ -809,9 +812,10 @@ CQMOM_Convection::solveCQMOMConvection( const ProcessorGroup* pc,
             for ( int i = 0; i < nNodes; i++ ) {
               int tempIndex;
               tempIndex = (wVelIndex > -1 ) ? wVelIndex : 0;
+              // 2D: wVelIndex is -1; tempIndex keeps the w arguments in bounds (wall2D only writes them when wVelIndex > -1)
               _opr->bc_wall2D( c, coord, weights[i], abscissas[i + nNodes*uVelIndex], abscissas[i + nNodes*vVelIndex], abscissas[i + nNodes*tempIndex],
                               volFrac, epW, wallNorm, faceWeights[i], faceAbscissas[i + nNodes*uVelIndex], faceAbscissas[i +nNodes*vVelIndex],
-                              faceAbscissas[i + nNodes*wVelIndex], wVelIndex, epVec, faceIsBoundary, fStick[i]);
+                              faceAbscissas[i + nNodes*tempIndex], wVelIndex, epVec, faceIsBoundary, fStick[i]);
               for (int m = 0; m < M; m++ ) {
                 if ( m != uVelIndex && m != vVelIndex && m != wVelIndex ) { //scalar IC
                   faceAbscissas[i + nNodes*m] = _opr->with_bc( c, coord, abscissas[i + nNodes*m], volFrac, epW, faceIsBoundary );

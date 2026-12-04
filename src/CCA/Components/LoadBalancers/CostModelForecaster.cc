@@ -187,8 +187,8 @@ void CostModelForecaster::collectPatchInfo(const GridP grid, std::vector<PatchIn
   
   //allgather the patch info
   if(d_myworld->nRanks()>1){
-    Uintah::MPI::Allgatherv(&patchList[0], patchList.size()*sizeof(PatchInfo),  MPI_BYTE,
-                    &patch_info[0], &recvs[0], &displs[0], MPI_BYTE,
+    Uintah::MPI::Allgatherv(patchList.data(), patchList.size()*sizeof(PatchInfo),  MPI_BYTE,
+                    patch_info.data(), &recvs[0], &displs[0], MPI_BYTE,
                     d_myworld->getComm());
   }
   else

@@ -70,11 +70,15 @@ fi
 BOOST_LIBRARY=$3
 BOOST_INCLUDE=$4
 
-if test $5 != "no"; then
+if [[ "$5" != "no" ]]; then
   DEBUG="-DCMAKE_BUILD_TYPE=Debug"
+  BUILD_TYPE="Debug"
+else
+  DEBUG=""
+  BUILD_TYPE="default"
 fi
 
-if test $6 = "yes"; then
+if [[ "$6" == "yes" ]]; then
   STATIC="-DBoost_USE_STATIC_LIBS=ON"
 else
   STATIC=""
@@ -128,6 +132,29 @@ run()
 }
 
 ############################################################################
+# fetchIfMissing() runs 'git remote update' in the current clone only if the
+# pinned commit is not there already, so a build from existing clones needs
+# no network access.  'git reset --hard <tag>' below only needs the commit to
+# be present locally.
+#   $1 - library name (for the message)
+#   $2 - pinned commit
+
+fetchIfMissing()
+{
+    local name="$1"
+    local tag="$2"
+    local rc
+
+    git cat-file -e "${tag}^{commit}" 2>/dev/null
+    rc=$?
+    if [[ $rc -eq 0 ]]; then
+        echo "$name: commit $tag is already in the local clone - not fetching"
+    else
+        run "git remote update"
+    fi
+}
+
+############################################################################
 # Args 9-11: Compilers and C++ flags.  Build the 3P with the same compilers
 # and C++ standard as Uintah.
 
@@ -154,9 +181,16 @@ fi
 
 COMPILER_FLAGS="-DCMAKE_C_COMPILER=$CC -DCMAKE_CXX_COMPILER=$CXX"
 
+# What a library's .cxx_std stamp must hold for it to be current: the C++
+# standard AND the build type, so that switching between debug and
+# non-debug configures rebuilds the 3P.  (Stamps written before the build
+# type was added hold only the standard, so those libraries rebuild once.)
+BUILD_STAMP="$CXX_STD $BUILD_TYPE"
+
 ############################################################################
-# installed_std() prints the C++ standard a library was installed with
-# (from its .cxx_std stamp file), or nothing if it is not installed.
+# installed_std() prints the C++ standard and build type a library was
+# installed with (from its .cxx_std stamp file), or nothing if it is not
+# installed.
 
 installed_std()
 {
@@ -205,7 +239,7 @@ if test "$BUILD_SPATIALOPS" = "yes"; then
   needsrecompile=true
   if [ -d "SpatialOps" ]; then
       run "cd SpatialOps"
-      run "git remote update"
+      fetchIfMissing SpatialOps "$SPATIAL_OPS_TAG"
       
       LOCAL=$(git rev-parse HEAD)
       #REMOTE=$(git rev-parse origin/master)
@@ -213,16 +247,15 @@ if test "$BUILD_SPATIALOPS" = "yes"; then
       
       INSTALLED_STD=$(installed_std SpatialOps)
 
-      if [ $LOCAL = $REMOTE ]; then
-        if [ "$INSTALLED_STD" = "$CXX_STD" ]; then
+      if [[ "$LOCAL" == "$REMOTE" ]]; then
+        if [[ "$INSTALLED_STD" == "$BUILD_STAMP" ]]; then
           echo "SpatialOps is current - not rebuilding"
           needsrecompile=false
         else
-          echo "SpatialOps is not installed for C++$CXX_STD - rebuilding"
+          echo "SpatialOps is not installed for C++$CXX_STD ($BUILD_TYPE build) - rebuilding"
         fi
       else
         echo "updating SpatialOps..."
-        run "git pull"
       fi
       run "cd .."
   else
@@ -264,7 +297,7 @@ if test "$BUILD_SPATIALOPS" = "yes"; then
       .."
 
     run "make -j4 install"
-    run "echo $CXX_STD > ${INSTALL_HERE}/.cxx_std"
+    run "echo $BUILD_STAMP > ${INSTALL_HERE}/.cxx_std"
 
     if test "$CUDA" != ""; then
 
@@ -294,7 +327,7 @@ if test "$BUILD_EXPRLIB" = "yes"; then
   needsrecompile=true
   if [ -d "ExprLib" ]; then
       run "cd ExprLib"
-      run "git remote update"
+      fetchIfMissing ExprLib "$EXPR_LIB_TAG"
 
       LOCAL=$(git rev-parse HEAD)
       #REMOTE=$(git rev-parse origin/master)
@@ -302,16 +335,15 @@ if test "$BUILD_EXPRLIB" = "yes"; then
 
       INSTALLED_STD=$(installed_std ExprLib)
 
-      if [ $LOCAL = $REMOTE ]; then
-        if [ "$INSTALLED_STD" = "$CXX_STD" ]; then
+      if [[ "$LOCAL" == "$REMOTE" ]]; then
+        if [[ "$INSTALLED_STD" == "$BUILD_STAMP" ]]; then
           echo "ExprLib is current - not rebuilding"
           needsrecompile=false
         else
-          echo "ExprLib is not installed for C++$CXX_STD - rebuilding"
+          echo "ExprLib is not installed for C++$CXX_STD ($BUILD_TYPE build) - rebuilding"
         fi
       else
         echo "updating ExprLib..."
-        run "git pull"
       fi
       run "cd .."
   else
@@ -355,7 +387,7 @@ if test "$BUILD_EXPRLIB" = "yes"; then
       .."
 
     run "make -j4 install"
-    run "echo $CXX_STD > ${INSTALL_HERE}/.cxx_std"
+    run "echo $BUILD_STAMP > ${INSTALL_HERE}/.cxx_std"
   fi
 
   run "cd ../../.."  # back to Wasatch3P
@@ -370,7 +402,7 @@ if test "$BUILD_TABPROPS" = "yes"; then
   needsrecompile=true
   if [ -d "TabProps" ]; then
       run "cd TabProps"
-      run "git remote update"
+      fetchIfMissing TabProps "$TAB_PROPS_TAG"
 
       LOCAL=$(git rev-parse HEAD)
       #REMOTE=$(git rev-parse origin/master)
@@ -378,16 +410,15 @@ if test "$BUILD_TABPROPS" = "yes"; then
 
       INSTALLED_STD=$(installed_std TabProps)
 
-      if [ $LOCAL = $REMOTE ]; then
-        if [ "$INSTALLED_STD" = "$CXX_STD" ]; then
+      if [[ "$LOCAL" == "$REMOTE" ]]; then
+        if [[ "$INSTALLED_STD" == "$BUILD_STAMP" ]]; then
           echo "TabProps is current - not rebuilding"
           needsrecompile=false
         else
-          echo "TabProps is not installed for C++$CXX_STD - rebuilding"
+          echo "TabProps is not installed for C++$CXX_STD ($BUILD_TYPE build) - rebuilding"
         fi
       else
         echo "updating TabProps..."
-        run "git pull"
       fi
       run "cd .."
   else
@@ -422,7 +453,7 @@ if test "$BUILD_TABPROPS" = "yes"; then
       .."
 
     run "make install"
-    run "echo $CXX_STD > ${INSTALL_HERE}/.cxx_std"
+    run "echo $BUILD_STAMP > ${INSTALL_HERE}/.cxx_std"
   fi
 
   run "cd ../../.."  # back to Wasatch3P
@@ -438,7 +469,7 @@ if test "$BUILD_RADPROPS" = "yes"; then
   needsrecompile=true
   if [ -d "RadProps" ]; then
       run "cd RadProps"
-      run "git remote update"
+      fetchIfMissing RadProps "$RAD_PROPS_TAG"
 
       LOCAL=$(git rev-parse HEAD)
       #REMOTE=$(git rev-parse origin/master)
@@ -446,16 +477,15 @@ if test "$BUILD_RADPROPS" = "yes"; then
 
       INSTALLED_STD=$(installed_std RadProps)
 
-      if [ $LOCAL = $REMOTE ]; then
-        if [ "$INSTALLED_STD" = "$CXX_STD" ]; then
+      if [[ "$LOCAL" == "$REMOTE" ]]; then
+        if [[ "$INSTALLED_STD" == "$BUILD_STAMP" ]]; then
           echo "RadProps is current - not rebuilding"
           needsrecompile=false
         else
-          echo "RadProps is not installed for C++$CXX_STD - rebuilding"
+          echo "RadProps is not installed for C++$CXX_STD ($BUILD_TYPE build) - rebuilding"
         fi
       else
         echo "updating RadProps..."
-        run "git pull"
       fi
       run "cd .."
   else
@@ -493,7 +523,7 @@ if test "$BUILD_RADPROPS" = "yes"; then
       .."
 
     run "make -j4 install"
-    run "echo $CXX_STD > ${INSTALL_HERE}/.cxx_std"
+    run "echo $BUILD_STAMP > ${INSTALL_HERE}/.cxx_std"
   fi
 
   run "cd ../../.."  # back to Wasatch3P
@@ -509,7 +539,7 @@ if test "$BUILD_NSCBC" = "yes"; then
   needsrecompile=true
   if [ -d "NSCBC" ]; then
     run "cd NSCBC"
-    run "git remote update"
+    fetchIfMissing NSCBC "$NSCBC_TAG"
 
     LOCAL=$(git rev-parse HEAD)
     #REMOTE=$(git rev-parse origin/master)
@@ -517,16 +547,15 @@ if test "$BUILD_NSCBC" = "yes"; then
 
     INSTALLED_STD=$(installed_std NSCBC)
 
-    if [ $LOCAL = $REMOTE ]; then
-      if [ "$INSTALLED_STD" = "$CXX_STD" ]; then
+    if [[ "$LOCAL" == "$REMOTE" ]]; then
+      if [[ "$INSTALLED_STD" == "$BUILD_STAMP" ]]; then
         echo "NSCBC is current - not rebuilding"
         needsrecompile=false
       else
-        echo "NSCBC is not installed for C++$CXX_STD - rebuilding"
+        echo "NSCBC is not installed for C++$CXX_STD ($BUILD_TYPE build) - rebuilding"
       fi
     else
       echo "updating NSCBC..."
-      run "git pull"
     fi
     run "cd .."
   else
@@ -557,7 +586,7 @@ if test "$BUILD_NSCBC" = "yes"; then
          .."
 
     run "make install"
-    run "echo $CXX_STD > ${INSTALL_HERE}/.cxx_std"
+    run "echo $BUILD_STAMP > ${INSTALL_HERE}/.cxx_std"
   fi
 
   run "cd ../../.."  # back to Wasatch3P

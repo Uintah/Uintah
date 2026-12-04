@@ -734,8 +734,8 @@ OnDemandDataWarehouse::exchangeParticleQuantities(       DetailedTasks * dts
     }
   }
 
-  Uintah::MPI::Waitall( recvrequests.size(), &recvrequests[0], MPI_STATUSES_IGNORE );
-  Uintah::MPI::Waitall( sendrequests.size(), &sendrequests[0], MPI_STATUSES_IGNORE );
+  Uintah::MPI::Waitall( recvrequests.size(), recvrequests.data(), MPI_STATUSES_IGNORE );
+  Uintah::MPI::Waitall( sendrequests.size(), sendrequests.data(), MPI_STATUSES_IGNORE );
 
   // create particle subsets from recvs
   data_index = 0;

@@ -1667,8 +1667,9 @@ Optional Features:
 --enable-static         Build a statically linked version of Uintah. Set to
                           'full' to force full static link.
 --enable-verbose        Turn on verbose configure output
---enable-debug          Turn on debugging (default is -g) or specify your
-                          own. example: --enable-debug='-O0 -g'
+--enable-debug          Turn on debugging (default is -g -Og) or specify
+                          your own. For full debugger visibility use
+                          --enable-debug='-g -O0'
 --enable-optimize       Turn on optimize (default is -O2) or specify your
                           own. example: --enable-optimize='-O3'
 --enable-64bit          Compile in 64 bit mode
@@ -8133,14 +8134,24 @@ $as_echo "no" >&6; }
   DEBUG=no
 elif test "$debug" = "yes"; then
   OGL_ERR_MACRO="#define OGL_DBG 1"
-  extra_cflags="-g ${extra_cflags}"
-  { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes (-g) " >&5
-$as_echo "yes (-g) " >&6; }
+  extra_cflags="-g -Og ${extra_cflags}"
+  { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes (-g -Og) " >&5
+$as_echo "yes (-g -Og) " >&6; }
 else
   OGL_ERR_MACRO="#define OGL_DBG 1"
   extra_cflags="$debug ${extra_cflags}"
   { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes ($debug) " >&5
 $as_echo "yes ($debug) " >&6; }
+fi
+
+# libstdc++ (gcc >= 15 headers, also used by icpx and clang) turns on its own
+# run-time checks (_GLIBCXX_ASSERTIONS: std::vector::operator[] bounds, etc.)
+# only when NOT optimizing, so a -Og debug build would silently lose them.
+# Turn them on for every debug build.  This is a C++ library macro, so it goes
+# in extra_cxxflags (added to CXXFLAGS only), not extra_cflags.
+extra_cxxflags=""
+if test "$debug" != "no"; then
+  extra_cxxflags="-D_GLIBCXX_ASSERTIONS"
 fi
 
 
@@ -8155,12 +8166,11 @@ if test "$optimize" = "no"; then
     { $as_echo "$as_me:${as_lineno-$LINENO}: result: no (default to -O2) " >&5
 $as_echo "no (default to -O2) " >&6; }
   else
-    # Debug mode specified
-    extra_cflags="${no_optimize_flag} ${extra_cflags}"
+    # Debug mode specified: the optimization level comes from --enable-debug
     # extra_fflags WILL ONLY BE USED WITH g77
     extra_fflags="-ffortran-bounds-check"
-    { $as_echo "$as_me:${as_lineno-$LINENO}: result: no (${no_optimize_flag}) " >&5
-$as_echo "no (${no_optimize_flag}) " >&6; }
+    { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
+$as_echo "no" >&6; }
   fi
 elif test "$optimize" = "yes"; then
     extra_cflags="-O2 -DNDEBUG ${extra_cflags}"
@@ -8172,13 +8182,18 @@ else
 $as_echo "yes ($optimize) " >&6; }
 fi
 
+# The Intel compilers (icc/icpc/ifort and the oneAPI icx/icpx/ifx) default to
+# '-fp-model fast', which allows reassociation, reciprocal math and flushing
+# denormals to zero once any optimization is on (including debug -Og).  Use
+# '-fp-model precise' for every build so that results match across
+# optimization levels and other compilers.
+if test "$USING_ICC" = yes; then
+  extra_cflags="-fp-model precise ${extra_cflags}"
+  add_important_warning "FYI: Configure added '-fp-model precise' (Intel compiler)."
+fi
+
 # Check to see if assertions are off but optimize is on... and warn user if so...
 if test "$optimize" != "no"; then
-
-  if test "$USING_ICC" = yes; then
-    extra_cflags="-fp-model precise ${extra_cflags}"
-    add_important_warning "FYI: Configure added '-fp-model precise' to the optimization flags."
-  fi
 
   ASSERTION_LEVEL="$enable_assertion_level"
   if test "$ASSERTION_LEVEL" = ""; then
@@ -9802,6 +9817,11 @@ $as_echo "$as_me: WARNING: Turning off ALC/MCR's fortran underscore compatibilit
     ;;
 esac
 
+# C++-only flags (e.g. -D_GLIBCXX_ASSERTIONS), after the host-specific setup
+if test -n "$extra_cxxflags"; then
+  CXXFLAGS="$CXXFLAGS $extra_cxxflags"
+fi
+
 OBJEXT=$ac_objext
 
 
@@ -10367,19 +10387,6 @@ ac_compile='$CC -c $CFLAGS $CPPFLAGS conftest.$ac_ext >&5'
 ac_link='$CC -o conftest$ac_exeext $CFLAGS $CPPFLAGS $LDFLAGS conftest.$ac_ext $LIBS >&5'
 ac_compiler_gnu=$ac_cv_c_compiler_gnu
 
-
-
-#########################################################################
-##  Set the no_optimize_flag
-##
-
-case $host in
-  *linux*)
-    no_optimize_flag=-O0
-    ;;
-  *)
-    ;;
-esac
 
 
 ##  ----------------------------------------------------------------------
@@ -20003,7 +20010,8 @@ _sci_includes=''
 
 
           ;;
-        *ifort*)
+        *ifort* | *ifx*)
+          # ifx (Intel oneAPI) uses the same runtime library as ifort
 
 ##
 ## SCI_TRY_LINK (F):  fortran libraries (ifort)

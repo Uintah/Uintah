@@ -542,8 +542,8 @@ void ProfileDriver::initializeWeights(const Grid* oldgrid, const Grid* newgrid)
     //gather the regions
     if(d_myworld->nRanks()>1)
     {
-      Uintah::MPI::Allgatherv(&new_regions_partial[0], recvs[d_myworld->myRank()], MPI_BYTE,
-                     &new_regions[0], &recvs[0], &displs[0], MPI_BYTE, d_myworld->getComm());
+      Uintah::MPI::Allgatherv(new_regions_partial.data(), recvs[d_myworld->myRank()], MPI_BYTE,
+                     new_regions.data(), &recvs[0], &displs[0], MPI_BYTE, d_myworld->getComm());
     }
     else
       new_regions.swap(new_regions_partial);

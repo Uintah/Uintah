@@ -78,8 +78,8 @@ void SingleLevelRegridder::problemSetup(const ProblemSpecP& params,
   ProblemSpecP regrid_spec = amr_spec->findBlock("Regridder");
   
   // compute number of cells and the patch size or tile size on all levels
-  d_numCells.reserve( d_maxLevels );
-  d_tileSize.reserve( d_maxLevels );
+  d_numCells.resize( d_maxLevels );     // resize, not reserve: elements are assigned by index below
+  d_tileSize.resize( d_maxLevels );
   
   for(int l=0; l<d_maxLevels; l++){
     LevelP level = oldGrid->getLevel(l);

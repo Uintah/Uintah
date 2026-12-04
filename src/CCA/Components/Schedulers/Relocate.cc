@@ -801,7 +801,7 @@ void Relocate::finalizeCommunication()
   // Wait to make sure that all of the sends completed
   int numsends = (int)m_send_requests.size();
   std::vector<MPI_Status> statii(numsends);
-  Uintah::MPI::Waitall(numsends, &m_send_requests[0], &statii[0]);
+  Uintah::MPI::Waitall(numsends, m_send_requests.data(), statii.data());
 
   // delete the buffers
   for(int i=0;i<(int)m_send_buffers.size();i++){

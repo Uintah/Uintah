@@ -388,7 +388,7 @@ void TiledRegridder::problemSetup(const ProblemSpecP& params,
   
   LevelP level=oldGrid->getLevel(0);
 
-  d_numCells.reserve(d_maxLevels);
+  d_numCells.resize(d_maxLevels);       // resize, not reserve: elements are assigned by index below
   IntVector lowIndex, highIndex;
   level->findInteriorCellIndexRange(lowIndex,highIndex);
   d_numCells[0]=highIndex-lowIndex;
@@ -729,7 +729,7 @@ void TiledRegridder::GatherTiles(vector<IntVector>& mytiles, vector<IntVector> &
     gtiles.resize(pos/sizeof(CompressedIntVector));
 
     //gatherv tiles
-    Uintah::MPI::Allgatherv(&tiles[0],recvcounts[d_myworld->myRank()], MPI_BYTE, &gtiles[0], &recvcounts[0],
+    Uintah::MPI::Allgatherv(tiles.data(),recvcounts[d_myworld->myRank()], MPI_BYTE, gtiles.data(), &recvcounts[0],
                    &displs[0], MPI_BYTE, d_myworld->getComm());
     
     //tiles might not be unique so add them to a set to make them unique

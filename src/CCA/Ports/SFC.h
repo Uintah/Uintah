@@ -803,7 +803,7 @@ void SFC<LOCS>::SerialR(DistributedIndex* orders,std::vector<DistributedIndex> *
   for(b=0;b<BINS;b++)
   {
     size[b]=(unsigned int)bin[b].size();
-    memcpy(&orders[index],&bin[b][0],sizeof(DistributedIndex)*size[b]);
+    memcpy(&orders[index],bin[b].data(),sizeof(DistributedIndex)*size[b]);
     index+=size[b];
   }
 
@@ -913,7 +913,7 @@ void SFC<LOCS>::SerialHR(DistributedIndex* orders, History<BITS>* corders,std::v
   for(b=0;b<BINS;b++)
   {
     size[b]=(unsigned int)bin[b].size();
-    memcpy(&orders[index],&bin[b][0],sizeof(DistributedIndex)*size[b]);
+    memcpy(&orders[index],bin[b].data(),sizeof(DistributedIndex)*size[b]);
     index+=size[b];
   }
 
@@ -1358,7 +1358,7 @@ void SFC<LOCS>::Parallel3()
 #endif
       //wait for histogram communiation to complete
       Uintah::MPI::Wait(&rreq,&status);
-      Uintah::MPI::Waitall(hsreqs.size(),&hsreqs[0],MPI_STATUSES_IGNORE);
+      Uintah::MPI::Waitall(hsreqs.size(),hsreqs.data(),MPI_STATUSES_IGNORE);
       hsreqs.clear();
 
 #ifdef _TIMESFC_
@@ -1702,7 +1702,7 @@ void SFC<LOCS>::Parallel3()
           timer.reset( true );
 #endif
           //testsome on sends
-          Uintah::MPI::Testsome(sreqs.size(),&sreqs[0],&completed,&sindices[0],MPI_STATUSES_IGNORE);
+          Uintah::MPI::Testsome(sreqs.size(),sreqs.data(),&completed,sindices.data(),MPI_STATUSES_IGNORE);
 #ifdef _TIMESFC_
           timer.stop();
           timers[5] += timer().seconds();
@@ -1757,7 +1757,7 @@ void SFC<LOCS>::Parallel3()
           timer.reset( true );
 #endif
           //testsome on recvs
-          Uintah::MPI::Testsome(rreqs.size(),&rreqs[0],&completed,&rindices[0],MPI_STATUSES_IGNORE);
+          Uintah::MPI::Testsome(rreqs.size(),rreqs.data(),&completed,rindices.data(),MPI_STATUSES_IGNORE);
 #ifdef _TIMESFC_
           timer.stop();
           timers[5] += timer().seconds();
@@ -2104,7 +2104,7 @@ void SFC<LOCS>::Parallel2()
 #endif
       //wait for histogram communiation to complete
       Uintah::MPI::Wait(&rreq,&status);
-      Uintah::MPI::Waitall(hsreqs.size(),&hsreqs[0],MPI_STATUSES_IGNORE);
+      Uintah::MPI::Waitall(hsreqs.size(),hsreqs.data(),MPI_STATUSES_IGNORE);
       hsreqs.clear();
 
 #ifdef _TIMESFC_
@@ -2391,7 +2391,7 @@ void SFC<LOCS>::Parallel2()
        timer.reset( true );
 #endif
        //wait any
-       Uintah::MPI::Waitany(rreqs.size(),&rreqs[0],&index,&status);
+       Uintah::MPI::Waitany(rreqs.size(),rreqs.data(),&index,&status);
 #ifdef _TIMESFC_
        timer.stop();
        timers[5] += timer().seconds();
@@ -2422,7 +2422,7 @@ void SFC<LOCS>::Parallel2()
 #endif
         //wait any
         // Uintah::MPI::Waitany(rreqs.size(),&rreqs[0],&index,&status);
-        Uintah::MPI::Waitsome(rreqs.size(),&rreqs[0],&completed,&indices[0],&statuses[0]);
+        Uintah::MPI::Waitsome(rreqs.size(),rreqs.data(),&completed,indices.data(),statuses.data());
 #ifdef _TIMESFC_
         timer.stop();
         timers[5] += timer().seconds();
@@ -2474,7 +2474,7 @@ void SFC<LOCS>::Parallel2()
 
       //wait for sends
       if(sreqs.size()>0)
-        Uintah::MPI::Waitall(sreqs.size(), &sreqs[0], MPI_STATUSES_IGNORE);
+        Uintah::MPI::Waitall(sreqs.size(), sreqs.data(), MPI_STATUSES_IGNORE);
 
 #ifdef _TIMESFC_
       timer.stop();
@@ -2601,7 +2601,9 @@ void SFC<LOCS>::Parallel1()
   */
   //std::cout << rank << ": newn:" << newn << std::endl;
 
-  myhistories.reserve(newn), mergefrom.reserve(newn); mergeto.reserve(newn);
+  // mergefrom is the Alltoallv receive buffer (newn histories), so it needs
+  // newn elements, not just the capacity: resize, not reserve.
+  myhistories.reserve(newn); mergefrom.resize(newn); mergeto.reserve(newn);
 
   //Recieve Keys
 
@@ -2616,7 +2618,7 @@ void SFC<LOCS>::Parallel1()
       recvdisp[p]*=sizeof(History<BITS>);
     }
     //std::cout << rank << ": all to all\n";
-    Uintah::MPI::Alltoallv(&myhistories[0],&sendcounts[0],&senddisp[0],MPI_BYTE,
+    Uintah::MPI::Alltoallv(myhistories.data(),&sendcounts[0],&senddisp[0],MPI_BYTE,
                  &mergefrom[0],&recvcounts[0],&recvdisp[0],MPI_BYTE,Comm);
 #ifdef _TIMESFC_
     timer.stop();
@@ -2755,7 +2757,7 @@ void SFC<LOCS>::Parallel1()
   timers[2] += timer().seconds();
   timer.reset( true );
 #endif
-        Uintah::MPI::Waitany(rreqs.size(),&rreqs[0],&index,&status);
+        Uintah::MPI::Waitany(rreqs.size(),rreqs.data(),&index,&status);
 #ifdef _TIMESFC_
   timer.stop();
   timers[3] += timer().seconds();
@@ -2804,7 +2806,7 @@ void SFC<LOCS>::Parallel1()
   timer.reset( true );
 #endif
         //wait any
-        Uintah::MPI::Waitany(rreqs.size(),&rreqs[0],&index,&status);
+        Uintah::MPI::Waitany(rreqs.size(),rreqs.data(),&index,&status);
 #ifdef _TIMESFC_
   timer.stop();
   timers[3] += timer().seconds();

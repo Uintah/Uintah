@@ -595,7 +595,12 @@ void MinMax::doAnalysis(const ProcessorGroup* pg,
   const std::string levelIndx = to_string( L_indx );
   const std::string path      = "MinMax/L-" + levelIndx;
 
-  // A level could be created on a regrid
+  // A level could be created on a regrid.  d_firstPassThrough was sized in
+  // problemSetup for the levels that existed then, so grow it for new levels.
+  if( L_indx >= (int) d_firstPassThrough.size() ){
+    d_firstPassThrough.resize( L_indx + 1, true );
+  }
+
   if( m_application->wasRegridLastTimeStep() || d_firstPassThrough[L_indx] ){
     createDirectory( 0777, udaPath,  path );
     d_firstPassThrough[L_indx] = false;

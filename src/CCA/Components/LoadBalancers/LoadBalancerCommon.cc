@@ -352,7 +352,7 @@ LoadBalancerCommon::useSFC( const LevelP & level
     std::vector<DistributedIndex> rbuf(level->numPatches());
 
     // Gather curve
-    Uintah::MPI::Allgatherv(&indices[0], recvcounts[d_myworld->myRank()], MPI_BYTE, &rbuf[0],
+    Uintah::MPI::Allgatherv(indices.data(), recvcounts[d_myworld->myRank()], MPI_BYTE, rbuf.data(),
                             &recvcounts[0], &displs[0], MPI_BYTE, d_myworld->getComm());
 
     indices.swap(rbuf);

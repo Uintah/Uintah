@@ -187,7 +187,7 @@ DynamicLoadBalancer::collectParticlesForRegrid( const Grid                     *
       displs[i] = displs[i-1]+recvcounts[i-1];
     }
 
-    Uintah::MPI::Gatherv(&subpatchParticles[0], recvcounts[d_myworld->myRank()], particletype, &recvbuf[0],
+    Uintah::MPI::Gatherv(subpatchParticles.data(), recvcounts[d_myworld->myRank()], particletype, recvbuf.data(),
         &recvcounts[0], &displs[0], particletype, 0, d_myworld->getComm());
 
     if ( d_myworld->myRank() == 0) {
@@ -314,8 +314,8 @@ DynamicLoadBalancer::collectParticles( const Grid                  * grid,
     }
 
 
-    Uintah::MPI::Allgatherv(&particleList[0], particleList.size()*sizeof(PatchInfo),  MPI_BYTE,
-                   &all_particles[0], &recvcounts[0], &displs[0], MPI_BYTE, d_myworld->getComm());
+    Uintah::MPI::Allgatherv(particleList.data(), particleList.size()*sizeof(PatchInfo),  MPI_BYTE,
+                   all_particles.data(), &recvcounts[0], &displs[0], MPI_BYTE, d_myworld->getComm());
         
     if (dbg.active() && d_myworld->myRank() == 0) {
       for (unsigned i = 0; i < all_particles.size(); i++) {

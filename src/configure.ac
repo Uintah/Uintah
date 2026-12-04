@@ -631,8 +631,8 @@ SCI_ARG_ENABLE(verbose,
   
 SCI_ARG_ENABLE(debug,
   AC_HELP_STRING(--enable-debug,
-                 Turn on debugging (default is -g) or specify your own.
-                 example: --enable-debug='-O0 -g'),
+                 Turn on debugging (default is -g -Og) or specify your own.
+                 For full debugger visibility use --enable-debug='-g -O0'),
   [debug="$enableval"],
   [debug="no"])
   
@@ -1283,12 +1283,22 @@ if test "$debug" = "no"; then
   DEBUG=no
 elif test "$debug" = "yes"; then
   OGL_ERR_MACRO="#define OGL_DBG 1"
-  extra_cflags="-g ${extra_cflags}"
-  AC_MSG_RESULT(yes (-g) )
+  extra_cflags="-g -Og ${extra_cflags}"
+  AC_MSG_RESULT(yes (-g -Og) )
 else
   OGL_ERR_MACRO="#define OGL_DBG 1"
   extra_cflags="$debug ${extra_cflags}"
   AC_MSG_RESULT(yes ($debug) )
+fi
+
+# libstdc++ (gcc >= 15 headers, also used by icpx and clang) turns on its own
+# run-time checks (_GLIBCXX_ASSERTIONS: std::vector::operator[] bounds, etc.)
+# only when NOT optimizing, so a -Og debug build would silently lose them.
+# Turn them on for every debug build.  This is a C++ library macro, so it goes
+# in extra_cxxflags (added to CXXFLAGS only), not extra_cflags.
+extra_cxxflags=""
+if test "$debug" != "no"; then
+  extra_cxxflags="-D_GLIBCXX_ASSERTIONS"
 fi
 
 AC_SUBST(DEBUG)
@@ -1301,11 +1311,10 @@ if test "$optimize" = "no"; then
     extra_cflags="-O2 -DNDEBUG ${extra_cflags}"
     AC_MSG_RESULT(no (default to -O2) )
   else
-    # Debug mode specified
-    extra_cflags="${no_optimize_flag} ${extra_cflags}"
+    # Debug mode specified: the optimization level comes from --enable-debug
     # extra_fflags WILL ONLY BE USED WITH g77
     extra_fflags="-ffortran-bounds-check"
-    AC_MSG_RESULT(no (${no_optimize_flag}) )
+    AC_MSG_RESULT(no)
   fi
 elif test "$optimize" = "yes"; then
     extra_cflags="-O2 -DNDEBUG ${extra_cflags}"
@@ -1315,13 +1324,18 @@ else
   AC_MSG_RESULT(yes ($optimize) )
 fi
 
+# The Intel compilers (icc/icpc/ifort and the oneAPI icx/icpx/ifx) default to
+# '-fp-model fast', which allows reassociation, reciprocal math and flushing
+# denormals to zero once any optimization is on (including debug -Og).  Use
+# '-fp-model precise' for every build so that results match across
+# optimization levels and other compilers.
+if test "$USING_ICC" = yes; then
+  extra_cflags="-fp-model precise ${extra_cflags}"
+  add_important_warning "FYI: Configure added '-fp-model precise' (Intel compiler)."
+fi
+
 # Check to see if assertions are off but optimize is on... and warn user if so...
 if test "$optimize" != "no"; then
-
-  if test "$USING_ICC" = yes; then
-    extra_cflags="-fp-model precise ${extra_cflags}"
-    add_important_warning "FYI: Configure added '-fp-model precise' to the optimization flags."
-  fi
 
   ASSERTION_LEVEL="$enable_assertion_level"
   if test "$ASSERTION_LEVEL" = ""; then
@@ -1857,6 +1871,11 @@ case $host in
     ;;
 esac
 
+# C++-only flags (e.g. -D_GLIBCXX_ASSERTIONS), after the host-specific setup
+if test -n "$extra_cxxflags"; then
+  CXXFLAGS="$CXXFLAGS $extra_cxxflags"
+fi
+
 OBJEXT=$ac_objext
 
 AC_SUBST(DEF_OSX_SNOW_LEOPARD_OR_LATER)
@@ -2087,19 +2106,6 @@ AC_SUBST(REPOSITORY_FLAGS)
 
 ##  set the default language after the build tools are found
 AC_LANG([C])
-
-
-#########################################################################
-##  Set the no_optimize_flag 
-##  
-
-case $host in
-  *linux*)
-    no_optimize_flag=-O0
-    ;;
-  *)
-    ;;
-esac
 
 
 ##  ----------------------------------------------------------------------
@@ -2636,7 +2642,8 @@ if test "$with_fortran" != "no"; then
 	  # bgxlf and /usr/local/tools/toolchain-4.7.2/gnu-linux-4.7.2/powerpc64-bgq-linux/lib
           SCI_TRY_LINK(F,fortran libraries (xlf),,,xlf90_r xl xlopt dl,$_sci_lib,,,optional)
           ;;
-        *ifort*)
+        *ifort* | *ifx*)
+          # ifx (Intel oneAPI) uses the same runtime library as ifort
           SCI_TRY_LINK(F,fortran libraries (ifort),,,ifcore,$_sci_lib,,,$_sci_optional)
           ;;
         *ftn*)

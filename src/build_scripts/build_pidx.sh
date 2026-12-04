@@ -65,7 +65,7 @@ run "git checkout FETCH_HEAD"
 
 run "cd build"
 
-if test $2 != "no"; then
+if [[ "$2" != "no" ]]; then
   DEBUG="-DCMAKE_BUILD_TYPE=Debug"
 fi
 
