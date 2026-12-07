@@ -62,6 +62,10 @@ namespace Uintah {
 static DebugStream cout_doing("ICE_BC_CC", false);
 static DebugStream cout_dbg("LODI_DBG_COUT", false);
 
+// name of a LODI region whose <Face> has no name attribute: the default
+// BCGeomBase::getBCName() returns, so setup and run time agree
+static const string unknownRegion = "NotSet";
+
 /* ______________________________________________________________________
  Function~  faceNameToType--
  Purpose~   convert a Face side="..." attribute ("x-", "x+", ...) to the
@@ -275,7 +279,7 @@ bool read_LODI_BC_inputs(const ProblemSpecP& prob_spec,
   bool usingLODI = false;
   vector<int> matl_index;
 
-  // every LODI <Face> block: its face and its name ("" when unnamed)
+  // every LODI <Face> block: its face and its name (unknownRegion when unnamed)
   vector<Patch::FaceType> regionFace;
   vector<string>          regionName;
   
@@ -329,9 +333,15 @@ bool read_LODI_BC_inputs(const ProblemSpecP& prob_spec,
         //__________________________________
         // remember the region; a name identifies it for per-region
         // press_infinity/vel_infinity/rho_infinity and must be unique
-        string name = "";
+        string name = unknownRegion;
         if ( face.count( "name" ) == 1 ) {
           name = face["name"];
+
+          if ( name == unknownRegion ) {   // reserved for unnamed regions
+            string warn = "ERROR:\n Inputs:LODI Boundary Conditions: a LODI <Face> may not be named \""
+                        + unknownRegion + "\"; that name is reserved for <Face> blocks without a name";
+            throw ProblemSetupException(warn, __FILE__, __LINE__);
+          }
 
           for ( unsigned int r = 0; r < regionName.size(); r++ ) {
             if ( regionName[r] == name ) {
@@ -467,7 +477,7 @@ bool read_LODI_BC_inputs(const ProblemSpecP& prob_spec,
                         global->press_infinity_default );
       if ( !resolved ) {  // no region, face or default press_infinity
         string where = "face " + Patch::getFaceName( regionFace[r] );
-        if ( regionName[r] != "" ) {
+        if ( regionName[r] != unknownRegion ) {
           where = where + " region \"" + regionName[r] + "\"";
         }
         string warn = "ERROR:\n Inputs:LODI Boundary Conditions: " + where
@@ -486,7 +496,7 @@ bool read_LODI_BC_inputs(const ProblemSpecP& prob_spec,
       global->getRegionFarFieldValues( regionFace[r], regionName[r], farField );
 
       string name = regionName[r];
-      if ( name == "" ) {  // whole face or unnamed region
+      if ( name == unknownRegion ) {  // whole face or unnamed region
         name = "(unnamed)";
       }
       proc0cout << "   " << Patch::getFaceName( regionFace[r] ) << " " << name
