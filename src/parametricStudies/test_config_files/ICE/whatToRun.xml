@@ -177,6 +177,12 @@
   <tst>LODI_reflection/Lodi_reflectionCoeff_2D_yz.tst</tst>
 </test>
 
+<!-- LODI on a subset of a face: blast wave, wall vs whole-face vs partial-face LODI -->
+<test>
+  <name>Lodi_blastReflection</name>
+  <tst>LODI_reflection/Lodi_blastReflection.tst</tst>
+</test>
+
 <!--__________________________________-->
 <!--
 <test>

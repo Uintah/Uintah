@@ -28,6 +28,9 @@
 #include <CCA/Components/MPM/Materials/MPMMaterial.h>
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/ConstitutiveModel.h>
 #include <Core/Exceptions/ProblemSetupException.h>
+#include <Core/Grid/BoundaryConditions/BCData.h>
+#include <Core/Grid/BoundaryConditions/BCDataArray.h>
+#include <Core/Grid/BoundaryConditions/BCGeomBase.h>
 #include <Core/Grid/Grid.h>
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Variables/CellIterator.h>
@@ -89,28 +92,54 @@ static Patch::FaceType faceNameToType(const string& faceName)
 }
 
 /* ______________________________________________________________________
+ Function~  faceAttributeToType--
+ Purpose~   return the Patch::FaceType of a <Face> block from whichever
+            geometry attribute it carries: side, circle, rectangle,
+            annulus or ellipse (see BoundCondReader.cc).
+ ______________________________________________________________________  */
+static Patch::FaceType faceAttributeToType( map<string,string>& faceAttr )
+{
+  const char* geomTypes[] = { "side", "circle", "rectangle", "annulus", "ellipse" };
+  const int nGeomTypes = 5;
+
+  for ( int i = 0; i < nGeomTypes; i++ ) {
+    map<string,string>::const_iterator itr = faceAttr.find( geomTypes[i] );
+    if ( itr != faceAttr.end() ) {  // first geometry attribute found gives the face
+      return faceNameToType( itr->second );
+    }
+  }
+
+  string warn = "ERROR:\n Inputs:LODI Boundary Conditions: a <Face> using LODI has none of the "
+                "attributes side, circle, rectangle, annulus or ellipse";
+  throw ProblemSetupException(warn, __FILE__, __LINE__);
+}
+
+/* ______________________________________________________________________
  Function~  readLodiFaceVar--
- Purpose~   read a <LODI> child tag that may appear once with no "face"
-            attribute (sets the global default) and/or again with a
-            "face" attribute (e.g. face="x+", overrides just that face).
+ Purpose~   read a <LODI> child tag that may appear
+              - once with no attribute:  sets the global default,
+              - with a "face" attribute (e.g. face="x+"): overrides that face,
+              - with a "name" attribute (e.g. name="inletA"): overrides the
+                LODI <Face ... name="inletA"> region only.
             Used for press_infinity/vel_infinity/rho_infinity, which only
             differ by value type (double vs. Vector) and whether a default
-            is mandatory.
+            is allowed.
 
             faceSet/faceValue must each point to Patch::numFaces entries;
             the caller is responsible for initializing faceSet[*] = false
             before the first call.
 
-            Set requireDefault = true to throw if no tag without a "face"
-            attribute was found; returns whether a default was found.
+            defaultValue == nullptr: no default is allowed; every tag must
+            carry a face or a name attribute (vel_infinity, rho_infinity).
+            Returns whether a default was found.
  ______________________________________________________________________  */
 template<class T>
 static bool readLodiFaceVar(const ProblemSpecP& lodi_ps,
                             const string& tagName,
-                            T& defaultValue,
+                            T* defaultValue,
                             bool faceSet[],
                             T faceValue[],
-                            bool requireDefault = false)
+                            map<string,T>& regionValue)
 {
   bool foundDefault = false;
 
@@ -121,24 +150,101 @@ static bool readLodiFaceVar(const ProblemSpecP& lodi_ps,
     T value;
     ps->get( value );
 
-    if ( attr.count( "face" ) == 0 ) {
-      defaultValue = value;
-      foundDefault = true;
+    // a tag applies to either a face or a region, never both
+    if ( attr.count( "face" ) == 1 && attr.count( "name" ) == 1 ) {
+      string warn = "ERROR:\n Inputs:LODI Boundary Conditions: <" + tagName + "> may carry a 'face' or a 'name' "
+                  + "attribute, not both (face=\"" + attr["face"] + "\" name=\"" + attr["name"] + "\")";
+      throw ProblemSetupException(warn, __FILE__, __LINE__);
     }
-    else {
+
+    // name="inletA": overrides the LODI <Face ... name="inletA"> region only
+    if ( attr.count( "name" ) == 1 ) {
+      string name = attr["name"];
+
+      if ( regionValue.count( name ) != 0 ) {        // each region may be set once
+        string warn = "ERROR:\n Inputs:LODI Boundary Conditions: <" + tagName + " name=\"" + name
+                    + "\"> is specified more than once";
+        throw ProblemSetupException(warn, __FILE__, __LINE__);
+      }
+      regionValue[name] = value;
+    }
+    // face="x-": overrides every LODI region on that face without its own name tag
+    else if ( attr.count( "face" ) == 1 ) {
       Patch::FaceType face = faceNameToType( attr["face"] );
       faceValue[face] = value;
       faceSet[face]   = true;
     }
-  }
-
-  if ( requireDefault && !foundDefault ) {
-    string warn = "ERROR:\n Inputs:LODI Boundary Conditions: must specify a <" + tagName
-                + "> with no 'face' attribute to set the default";
-    throw ProblemSetupException(warn, __FILE__, __LINE__);
+    // no attribute: the default for every LODI face, where allowed
+    else {
+      if ( defaultValue == nullptr ) {
+        string warn = "ERROR:\n Inputs:LODI Boundary Conditions: <" + tagName + "> must carry a "
+                    + "face=\"...\" or a name=\"...\" attribute; the inflow far field has no default "
+                    + "for every LODI face";
+        throw ProblemSetupException(warn, __FILE__, __LINE__);
+      }
+      *defaultValue = value;
+      foundDefault  = true;
+    }
   }
 
   return foundDefault;
+}
+
+/* ______________________________________________________________________
+ Function~  Lodi_globalVars::getRegionFarFieldValues--
+ Purpose~   resolve press_infinity, vel_infinity and rho_infinity for the
+            LODI region 'regionName' on 'face'.  Each value resolves
+            independently: region (name) -> face, and press_infinity also
+            -> default.  The inflow far field is used only when vel and rho
+            both resolve.
+ ______________________________________________________________________  */
+void Lodi_globalVars::getRegionFarFieldValues( Patch::FaceType face,
+                                               const string& regionName,
+                                               LodiFarFieldValues& farField ) const
+{
+  //__________________________________
+  //  press_infinity (always resolvable, see read_LODI_BC_inputs)
+  map<string,double>::const_iterator p = press_infinity_region.find( regionName );
+  if ( p != press_infinity_region.end() ) {     // region: <press_infinity name="...">
+    farField.press = p->second;
+  }
+  else if ( press_infinity_faceSet[face] ) {    // face: <press_infinity face="...">
+    farField.press = press_infinity_face[face];
+  }
+  else {                                        // default: <press_infinity> with no attribute
+    farField.press = press_infinity;
+  }
+
+  //__________________________________
+  //  inflow far field
+  bool velSet = true;
+  bool rhoSet = true;
+
+  map<string,Vector>::const_iterator v = vel_infinity_region.find( regionName );
+  if ( v != vel_infinity_region.end() ) {       // region: <vel_infinity name="...">
+    farField.vel = v->second;
+  }
+  else if ( vel_infinity_faceSet[face] ) {      // face: <vel_infinity face="...">
+    farField.vel = vel_infinity_face[face];
+  }
+  else {                                        // unset: no inflow far field
+    farField.vel  = Vector( 0.0, 0.0, 0.0 );
+    velSet = false;
+  }
+
+  map<string,double>::const_iterator r = rho_infinity_region.find( regionName );
+  if ( r != rho_infinity_region.end() ) {       // region: <rho_infinity name="...">
+    farField.rho = r->second;
+  }
+  else if ( rho_infinity_faceSet[face] ) {      // face: <rho_infinity face="...">
+    farField.rho = rho_infinity_face[face];
+  }
+  else {                                        // unset: no inflow far field
+    farField.rho  = 0.0;
+    rhoSet = false;
+  }
+
+  farField.hasInflowFarField = ( velSet && rhoSet );
 }
 
 /* ______________________________________________________________________
@@ -168,6 +274,10 @@ bool read_LODI_BC_inputs(const ProblemSpecP& prob_spec,
  
   bool usingLODI = false;
   vector<int> matl_index;
+
+  // every LODI <Face> block: its face and its name ("" when unnamed)
+  vector<Patch::FaceType> regionFace;
+  vector<string>          regionName;
   
   for( ProblemSpecP face_ps = bc_ps->findBlock( "Face" ); face_ps != nullptr; face_ps=face_ps->findNextBlock( "Face" ) ) {
     map<string,string> face;
@@ -181,7 +291,7 @@ bool read_LODI_BC_inputs(const ProblemSpecP& prob_spec,
       //__________________________________
       //  bulletproofing
       if (bc_type["var"] == "LODI"){
-        if (bc_type["label"] == "Pressure" && bc_type["id"] != "0"){
+        if (bc_type["label"] == "Pressure" && bc_type["id"] != "0"){  // pressure BCs live under matl 0
           string warn="ERROR:\n Inputs:LODI Boundary Conditions: the pressure material index must = 0";
           throw ProblemSetupException(warn, __FILE__, __LINE__);
         } 
@@ -189,33 +299,50 @@ bool read_LODI_BC_inputs(const ProblemSpecP& prob_spec,
           string warn="ERROR:\n Inputs:LODI Boundary Conditions: You've specified the 'id' = all \n The 'id' must be the ice material.";
           throw ProblemSetupException(warn, __FILE__, __LINE__);  
         }
-        if (bc_type["label"] != "Pressure"){
+        if (bc_type["label"] != "Pressure"){                          // checked against ice_material_index below
           matl_index.push_back(atoi(bc_type["id"].c_str()));
         }
       }
 
-      if (bc_type["var"] == "LODI" && !is_a_Lodi_face) {
+      if (bc_type["var"] == "LODI" && !is_a_Lodi_face) {  // first LODI <BCType> in this <Face>
         usingLODI = true;
         is_a_Lodi_face = true;
-        // remember which faces are LODI
-        if (face["side"] ==  "x-"){
-          global->LodiFaces.push_back(Patch::xminus);
+
+        //__________________________________
+        // remember which faces are LODI.  The LODI region may be the
+        // whole face (side="x-") or a subset of it (circle="x-",
+        // rectangle="x-", annulus="x-", ellipse="x-").  A face is
+        // stored once, even if several <Face> blocks on it use LODI.
+        Patch::FaceType faceType = faceAttributeToType( face );
+
+        bool alreadyStored = false;
+        vector<Patch::FaceType>::const_iterator f_iter;
+        for ( f_iter = global->LodiFaces.begin(); f_iter != global->LodiFaces.end(); f_iter++ ) {
+          if ( *f_iter == faceType ) {
+            alreadyStored = true;
+          }
         }
-        if (face["side"] == "x+"){
-          global->LodiFaces.push_back(Patch::xplus);
+        if ( !alreadyStored ) {
+          global->LodiFaces.push_back( faceType );
         }
-        if (face["side"] == "y-"){
-          global->LodiFaces.push_back(Patch::yminus);
+
+        //__________________________________
+        // remember the region; a name identifies it for per-region
+        // press_infinity/vel_infinity/rho_infinity and must be unique
+        string name = "";
+        if ( face.count( "name" ) == 1 ) {
+          name = face["name"];
+
+          for ( unsigned int r = 0; r < regionName.size(); r++ ) {
+            if ( regionName[r] == name ) {
+              string warn = "ERROR:\n Inputs:LODI Boundary Conditions: two LODI <Face> blocks have name=\""
+                          + name + "\"; LODI region names must be unique";
+              throw ProblemSetupException(warn, __FILE__, __LINE__);
+            }
+          }
         }
-        if (face["side"] == "y+"){
-          global->LodiFaces.push_back(Patch::yplus);
-        }
-        if (face["side"] == "z-"){
-          global->LodiFaces.push_back(Patch::zminus);
-        }
-        if (face["side"] == "z+"){
-          global->LodiFaces.push_back(Patch::zplus);
-        }
+        regionFace.push_back( faceType );
+        regionName.push_back( name );
       }
     }
   }
@@ -231,11 +358,8 @@ bool read_LODI_BC_inputs(const ProblemSpecP& prob_spec,
     lodi_ps->getWithDefault("Li_scale",    global->Li_scale, 1.0);
 
     //__________________________________
-    //  press_infinity/vel_infinity/rho_infinity: a single tag with no "face"
-    //  attribute sets the default used on every LODI face; an additional tag
-    //  of the same name carrying a "face" attribute (e.g. face="x+") overrides
-    //  just that face. This keeps every existing .ups (one tag, no attribute)
-    //  working unchanged.
+    //  press/vel/rho_infinity: face="x+" or name="<Face name>"; name wins.
+    //  Only press_infinity may also have no attribute (default for every face).
     
     for (int f = 0; f < Patch::numFaces; f++) {
       global->press_infinity_faceSet[f] = false;
@@ -243,51 +367,139 @@ bool read_LODI_BC_inputs(const ProblemSpecP& prob_spec,
       global->rho_infinity_faceSet[f]   = false;
     }
 
-    bool foundDefaultPress =
+    global->press_infinity_default =
     readLodiFaceVar( lodi_ps,
                      "press_infinity",
-                     global->press_infinity,
+                     &global->press_infinity,
                      global->press_infinity_faceSet,
-                     global->press_infinity_face );
+                     global->press_infinity_face,
+                     global->press_infinity_region );
 
-    // press_infinity doesn't require a global default - specifying it for every
-    // LODI face individually (no bare <press_infinity>) is also valid. What's
-    // not valid is a LODI face left with no way to resolve a press_infinity at all.
-    if ( !foundDefaultPress ) {
-      vector<Patch::FaceType>::iterator f_iter;
-      for ( f_iter = global->LodiFaces.begin(); f_iter != global->LodiFaces.end(); f_iter++ ) {
-        if ( !global->press_infinity_faceSet[*f_iter] ) {
-          string warn = "ERROR:\n Inputs:LODI Boundary Conditions: face " + Patch::getFaceName(*f_iter)
-                      + " has no <press_infinity>; specify one with no 'face' attribute (the default "
-                      + "for every LODI face) or one with face=\"...\" for this face specifically";
-          throw ProblemSetupException(warn, __FILE__, __LINE__);
-        }
+    readLodiFaceVar( lodi_ps,
+                     "vel_infinity",
+                     (Vector*) nullptr,
+                     global->vel_infinity_faceSet,
+                     global->vel_infinity_face,
+                     global->vel_infinity_region );
+
+    readLodiFaceVar( lodi_ps,
+                     "rho_infinity",
+                     (double*) nullptr,
+                     global->rho_infinity_faceSet,
+                     global->rho_infinity_face,
+                     global->rho_infinity_region );
+
+    //__________________________________
+    //  bulletproofing: every name="..." must be a LODI region
+    vector< map<string,double>* > dRegions;
+    vector< string >              dTags;
+    dRegions.push_back( &global->press_infinity_region );
+    dTags.push_back( "press_infinity" );
+    dRegions.push_back( &global->rho_infinity_region );
+    dTags.push_back( "rho_infinity" );
+
+    vector<string> taggedNames;
+    vector<string> taggedTags;
+
+    for ( unsigned int i = 0; i < dRegions.size(); i++ ) {
+      map<string,double>::const_iterator it;
+      for ( it = dRegions[i]->begin(); it != dRegions[i]->end(); it++ ) {
+        taggedNames.push_back( it->first );
+        taggedTags.push_back( dTags[i] );
       }
     }
 
-    bool foundDefaultVel =
-    readLodiFaceVar( lodi_ps, 
-                     "vel_infinity", 
-                     global->vel_infinity,
-                     global->vel_infinity_faceSet, 
-                     global->vel_infinity_face );
-
-    bool foundDefaultRho = 
-    readLodiFaceVar( lodi_ps, 
-                     "rho_infinity", 
-                     global->rho_infinity,
-                     global->rho_infinity_faceSet, 
-                     global->rho_infinity_face );
-
-    global->d_useInflowTargets = false;
-    
-    if ( foundDefaultVel && foundDefaultRho ) {
-      global->d_useInflowTargets = true;
-      
-      proc0cout << "\n LODI inflow targets active:"
-                << "  vel = " << global->vel_infinity
-                << "  rho = " << global->rho_infinity << "\n" << endl;
+    map<string,Vector>::const_iterator vIt;
+    for ( vIt = global->vel_infinity_region.begin(); vIt != global->vel_infinity_region.end(); vIt++ ) {
+      taggedNames.push_back( vIt->first );
+      taggedTags.push_back( "vel_infinity" );
     }
+
+    for ( unsigned int i = 0; i < taggedNames.size(); i++ ) {
+      bool found = false;
+      for ( unsigned int r = 0; r < regionName.size(); r++ ) {
+        if ( regionName[r] == taggedNames[i] ) {
+          found = true;
+        }
+      }
+      if ( !found ) {
+        string warn = "ERROR:\n Inputs:LODI Boundary Conditions: <" + taggedTags[i] + " name=\"" + taggedNames[i]
+                    + "\"> does not match the name of any <Face> block that uses LODI";
+        throw ProblemSetupException(warn, __FILE__, __LINE__);
+      }
+    }
+
+    //__________________________________
+    //  bulletproofing: per-region rho_infinity is disabled until the density
+    //  inflow far field is fixed.  FaceDensity_LODI rebuilds the boundary density
+    //  from drho/dx = L2/(u_n + d_SMALL_NUM) + ..., but the density relaxation
+    //  added to L2 in Li() (rhoRelax) carries no factor of u_n.  Wherever
+    //  rho != rho_infinity on an inlet with u_n ~ 0 (e.g. starting from rest)
+    //  the boundary density becomes ~ +/-1e98 at the first timestep.
+    //  Per-face rho_infinity has the same defect; it is left enabled because
+    //  existing inputs set rho_infinity equal to the initial density, where
+    //  rhoRelax = 0.
+    //  See Docs/LODI_reflectionCoeff_tests.tex, "Known BUG: the density
+    //  inflow far field".
+    if ( !global->rho_infinity_region.empty() ) {
+      string names = "";
+      map<string,double>::const_iterator it;
+      for ( it = global->rho_infinity_region.begin(); it != global->rho_infinity_region.end(); it++ ) {
+        names = names + " \"" + it->first + "\"";
+      }
+      string warn = "ERROR:\n Inputs:LODI Boundary Conditions: <rho_infinity name=\"...\"> (per-region density "
+                    "far field) is disabled, found for region(s):" + names + ".\n"
+                    " The density inflow far field divides by the boundary-normal velocity when the boundary\n"
+                    " density is reconstructed (FaceDensity_LODI), so any rho_infinity different from the\n"
+                    " local density on an inlet at rest blows up at the first timestep.\n"
+                    " Remove the name=\"...\" rho_infinity tag(s); per-region press_infinity and\n"
+                    " vel_infinity are supported.  See Docs/LODI_reflectionCoeff_tests.tex.";
+      throw ProblemSetupException(warn, __FILE__, __LINE__);
+    }
+
+    //__________________________________
+    //  bulletproofing: press_infinity doesn't require a global default -
+    //  specifying it per face or per region is also valid. What's not valid
+    //  is a LODI region left with no way to resolve a press_infinity at all.
+    for ( unsigned int r = 0; r < regionName.size(); r++ ) {
+      bool resolved = ( global->press_infinity_region.count( regionName[r] ) == 1 ||
+                        global->press_infinity_faceSet[ regionFace[r] ]         ||
+                        global->press_infinity_default );
+      if ( !resolved ) {  // no region, face or default press_infinity
+        string where = "face " + Patch::getFaceName( regionFace[r] );
+        if ( regionName[r] != "" ) {
+          where = where + " region \"" + regionName[r] + "\"";
+        }
+        string warn = "ERROR:\n Inputs:LODI Boundary Conditions: " + where
+                    + " has no <press_infinity>; specify one with no attribute (the default "
+                    + "for every LODI face), one with face=\"...\" for the face, or one with "
+                    + "name=\"...\" for the region";
+        throw ProblemSetupException(warn, __FILE__, __LINE__);
+      }
+    }
+
+    //__________________________________
+    //  summary of the far-field values per LODI region
+    proc0cout << "\n LODI far-field values (region -> face -> default):\n";
+    for ( unsigned int r = 0; r < regionName.size(); r++ ) {
+      LodiFarFieldValues farField;
+      global->getRegionFarFieldValues( regionFace[r], regionName[r], farField );
+
+      string name = regionName[r];
+      if ( name == "" ) {  // whole face or unnamed region
+        name = "(unnamed)";
+      }
+      proc0cout << "   " << Patch::getFaceName( regionFace[r] ) << " " << name
+                << "  press_infinity = " << farField.press;
+      if ( farField.hasInflowFarField ) {  // vel and rho far field both set
+        proc0cout << "  inflow far field: vel = " << farField.vel << "  rho = " << farField.rho;
+      }
+      else {                              // vel or rho far field unset
+        proc0cout << "  no inflow far field";
+      }
+      proc0cout << "\n";
+    }
+    proc0cout << endl;
 
     ProblemSpecP params = lodi_ps;
     Material* matl = materialManager->parseAndLookupMaterial(params, "material");
@@ -527,7 +739,7 @@ void  preprocess_Lodi_BCs(DataWarehouse* old_dw,
   }
   //__________________________________
   //    update pressure (explicit and implicit)
-  else if(where == "update_press_CC"){ 
+  else if(where == "update_press_CC"){
     setLodiBcs = true;
     old_dw->get(lv->vel_CC,     lb->vel_CCLabel,        indx,patch,gn,0);
     new_dw->get(lv->press_CC,   lb->press_CCLabel,      0,   patch,gn,0);  
@@ -539,7 +751,7 @@ void  preprocess_Lodi_BCs(DataWarehouse* old_dw,
     /*===========TESTING==========`*/
     
   }
-  else if(where == "imp_update_press_CC"){ 
+  else if(where == "imp_update_press_CC"){
     setLodiBcs = true;
     DataWarehouse* sub_new_dw = new_dw->getOtherDataWarehouse(Task::NewDW);
     old_dw->get(lv->vel_CC,     lb->vel_CCLabel,        indx,patch,gn,0); 
@@ -554,7 +766,7 @@ void  preprocess_Lodi_BCs(DataWarehouse* old_dw,
   //__________________________________
   //    cc_ Exchange
   else if(where == "CC_Exchange"){
-    if (matl_indx == indx) {
+    if (matl_indx == indx) {  // LODI matl only
       setLodiBcs = true;
       //gv->Li_scale = 1.0;
       new_dw->get(lv->vel_CC,     lb->vel_CC_XchangeLabel,indx,patch,gn,0);
@@ -573,7 +785,7 @@ void  preprocess_Lodi_BCs(DataWarehouse* old_dw,
   //__________________________________
   //    Advection
   else if(where == "Advection"){
-      if (matl_indx == indx) {
+      if (matl_indx == indx) {  // LODI matl only
       setLodiBcs = true;
       //gv->Li_scale = 1.0;
       new_dw->get(lv->rho_CC,    lb->rho_CCLabel,        indx,patch,gn,0); 
@@ -708,6 +920,133 @@ bool is_LODI_face(const Patch* patch,
   return is_lodi_face;
 }
 
+/* ______________________________________________________________________
+ Function~  isLodiChild--
+ Purpose~   returns true if boundary-condition child 'child' of 'face',
+            for material 'matl', uses LODI for Pressure, Density,
+            Temperature or Velocity.  Children are the <Face> geometry
+            pieces (side, circle, rectangle, ...) on that face; use this
+            to restrict LODI work to a subset of the face.
+            Note: pressure BCs are stored under matl 0, so callers looping
+            over pressure children should pass matl = 0.
+ ______________________________________________________________________  */
+bool isLodiChild(const Patch* patch,
+                 const Patch::FaceType face,
+                 const int child,
+                 const int matl)
+{
+  const BCDataArray* bcda = patch->getBCDataArray( face );
+  if ( bcda == nullptr ) {
+    return false;
+  }
+
+  if ( child < 0 || child >= bcda->getNumberChildren( matl ) ) {
+    return false;
+  }
+
+  BCGeomBase* geom = bcda->getChild( matl, child );
+  if ( geom == nullptr ) {
+    return false;
+  }
+
+  BCData bc;
+  geom->getBCData( bc );
+
+  const char* labels[] = { "Pressure", "Density", "Temperature", "Velocity" };
+  const int nLabels = 4;
+
+  for ( int i = 0; i < nLabels; i++ ) {
+    if ( bc.find( "LODI", labels[i] ) ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* ______________________________________________________________________
+ Function~  getLodiFaceCells--
+ Purpose~   returns the boundary cells on 'face' that belong to a LODI
+            child (see isLodiChild), restricted to the side of the face:
+            edge and corner cells are excluded, matching the
+            ExtraMinusEdgeCells face iterator, so that (cell - faceDirection)
+            is always an interior cell.
+
+            The children of iceMatl are searched and, when iceMatl != 0,
+            also those of matl 0 where the pressure BCs live.  A cell may
+            then appear twice; callers must be idempotent per cell
+            (computeLi, max reductions).
+
+            When gv and farField are given, farField[i] holds the far-field
+            values (press/vel/rho_infinity) of cells[i], resolved from the
+            name of the <Face> block (child) the cell belongs to.
+ ______________________________________________________________________  */
+void getLodiFaceCells(const Patch* patch,
+                      const Patch::FaceType face,
+                      const int iceMatl,
+                      vector<IntVector>& cells,
+                      const Lodi_globalVars* gv,
+                      vector<LodiFarFieldValues>* farField)
+{
+  cells.clear();
+  if ( farField != nullptr ) {
+    farField->clear();
+  }
+
+  const BCDataArray* bcda = patch->getBCDataArray( face );
+  if ( bcda == nullptr ) {
+    return;
+  }
+
+  // limits of the side of the face (no edges or corners)
+  CellIterator sideIter = patch->getFaceIterator( face, Patch::ExtraMinusEdgeCells );
+  IntVector sideLo = sideIter.begin();
+  IntVector sideHi = sideIter.end();
+
+  vector<int> matls;
+  matls.push_back( iceMatl );
+  if ( iceMatl != 0 ) {  // also search matl 0: pressure BCs
+    matls.push_back( 0 );
+  }
+
+  //__________________________________
+  for ( unsigned int m = 0; m < matls.size(); m++ ) {
+    int matl        = matls[m];
+    int numChildren = bcda->getNumberChildren( matl );
+
+    for ( int child = 0; child < numChildren; child++ ) {
+      if ( !isLodiChild( patch, face, child, matl ) ) {
+        continue;
+      }
+
+      Iterator boundPtr;
+      bcda->getCellFaceIterator( matl, boundPtr, child );
+
+      LodiFarFieldValues childFarField;
+      if ( farField != nullptr ) {
+        string regionName = bcda->getChild( matl, child )->getBCName();
+        gv->getRegionFarFieldValues( face, regionName, childFarField );
+      }
+
+      for ( boundPtr.reset(); !boundPtr.done(); boundPtr++ ) {
+        IntVector c = *boundPtr;
+        bool onSide = true;
+
+        for ( int d = 0; d < 3; d++ ) {
+          if ( c[d] < sideLo[d] || c[d] >= sideHi[d] ) {  // edge or corner cell
+            onSide = false;
+          }
+        }
+        if ( onSide ) {
+          cells.push_back( c );
+          if ( farField != nullptr ) {                    // one far field per cell
+            farField->push_back( childFarField );
+          }
+        }
+      }
+    }
+  }
+}
+
 /*__________________________________________________________________
  Function~ oneSidedDifference_offsets-
  Purpose: utility function that computes offsets for 
@@ -721,10 +1060,10 @@ void oneSidedDifference_offsets(const Patch::FaceType face,
   R_offset= IntVector(0,0,0);
   L_offset= IntVector(0,0,0);     //  find the one sided derivative offsets
 
-  if (face == Patch::xminus || face == Patch::yminus || face == Patch::zminus){
+  if (face == Patch::xminus || face == Patch::yminus || face == Patch::zminus){  // minus face: forward difference
     R_offset[P_dir] += 1; 
   }
-  if (face == Patch::xplus || face == Patch::yplus || face == Patch::zplus){
+  if (face == Patch::xplus || face == Patch::yplus || face == Patch::zplus){     // plus face: backward difference
     L_offset[P_dir] -= 1;
   }
 }
@@ -791,7 +1130,7 @@ void debugging_Li(const IntVector c,
   }
   
   string flowDir = "outFlow";
-  if( ( leftFace && normalVel >= 0 ) || ( rightFace && normalVel <= 0 ) ) {
+  if( ( leftFace && normalVel >= 0 ) || ( rightFace && normalVel <= 0 ) ) {  // u_n points into the domain
     flowDir = "inFlow";
   }
   cout << " \n ----------------- " << c << endl;
@@ -861,6 +1200,7 @@ inline void Li(std::vector<CCVariable<Vector> >& L,
                const Patch::FaceType face,
                const Vector domainLength,
                const Lodi_globalVars* gv,
+               const LodiFarFieldValues& farField,
                const double maxMach,
                const vector<double>& s,
                const double press,
@@ -904,7 +1244,7 @@ inline void Li(std::vector<CCVariable<Vector> >& L,
   #endif
   //__________________________________
   //  global
-  double p_infinity = gv->getPressInfinity(face);
+  double p_infinity = farField.press;
   double sigma      = gv->sigma;
   
   //____________________________________________________________
@@ -927,7 +1267,7 @@ inline void Li(std::vector<CCVariable<Vector> >& L,
   }
   
   string flowDir = "outFlow";
-  if( (leftFace && normalVel >= 0) || (rightFace && normalVel <= 0) ) {
+  if( (leftFace && normalVel >= 0) || (rightFace && normalVel <= 0) ) {  // u_n points into the domain
     flowDir = "inFlow";
   }
   
@@ -940,20 +1280,20 @@ inline void Li(std::vector<CCVariable<Vector> >& L,
     L4 = s[4];
     L5 = rightFace * L5 + leftFace * s[5];
 
-    if (gv->d_useInflowTargets) {
+    if (farField.hasInflowFarField) {  // vel and rho far field both set
       double mFactor = 1.0 - Mach * Mach;
 
       // Normal velocity relaxation on the incoming acoustic wave (L5 at left face, L1 at right face).
       // Drives u_n toward vel_infinity[n_dir] using the same sigma and (1-M^2) weighting as outflow.
       double velRelax = gv->sigma * rho * speedSoundsqr * mFactor
-                      * (normalVel - gv->getVelInfinity(face)[n_dir]) / domainLength[n_dir];
+                      * (normalVel - farField.vel[n_dir]) / domainLength[n_dir];
       L5 += leftFace  * velRelax;
       L1 -= rightFace * velRelax;
 
       // Density relaxation on the incoming entropy wave.
-      // Drives rho toward rho_infinity to hit the target mass flux with vel_infinity.
+      // Drives rho toward rho_infinity so the inflow mass flux approaches rho_infinity*vel_infinity.
       double rhoRelax = gv->sigma * speedSound * mFactor
-                      * (rho - gv->getRhoInfinity(face)) / domainLength[n_dir];
+                      * (rho - farField.rho) / domainLength[n_dir];
       L2 += rhoRelax;
     }
   }
@@ -1064,16 +1404,16 @@ void computeLi(std::vector<CCVariable<Vector> >& L,
       IntVector R_offset(0,0,0);
       IntVector L_offset(0,0,0);     //  find the one sided derivative offsets
 
-      if (face == Patch::xminus || face == Patch::yminus || face == Patch::zminus){
+      if (face == Patch::xminus || face == Patch::yminus || face == Patch::zminus){  // minus face: forward difference
         R_offset[P_dir] += 1; 
       }
-      if (face == Patch::xplus || face == Patch::yplus || face == Patch::zplus){
+      if (face == Patch::xplus || face == Patch::yplus || face == Patch::zplus){     // plus face: backward difference
         L_offset[P_dir] -= 1;
       }
       
       // get the maxMach for that face
       DataWarehouse* pNewDW;
-      if(recursion) {
+      if(recursion) {  // implicit: maxMach is in the parent DW
         pNewDW  = new_dw->getOtherDataWarehouse(Task::ParentNewDW);
       } else {
         pNewDW  = new_dw;
@@ -1086,11 +1426,14 @@ void computeLi(std::vector<CCVariable<Vector> >& L,
       IntVector offset = patch->faceDirection(face);
       
       //__________________________________
-      //  compute Li one cell in from
-      // the face
-      Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;
-      for(CellIterator iter=patch->getFaceIterator(face, MEC); !iter.done();iter++) {
-        IntVector c = *iter - offset;
+      //  compute Li one cell in from the face, only
+      //  behind the LODI portion(s) of the face
+      vector<IntVector>    lodiCells;
+      vector<LodiFarFieldValues> lodiFarField;
+      getLodiFaceCells( patch, face, user_inputs->iceMatl_indx, lodiCells, user_inputs, &lodiFarField );
+
+      for ( unsigned int i = 0; i < lodiCells.size(); i++ ) {
+        IntVector c = lodiCells[i] - offset;
         IntVector r  = c + R_offset;
         IntVector l  = c + L_offset;
         
@@ -1107,10 +1450,10 @@ void computeLi(std::vector<CCVariable<Vector> >& L,
         vector<double> s(6);
         characteristic_source_terms(dir, grav, rho[c], speedSound[c], s);
 
-        Li(L, dir, c, face, domainLength, user_inputs, maxMach, s, press[c],
+        Li(L, dir, c, face, domainLength, user_inputs, lodiFarField[i], maxMach, s, press[c],
            speedSound[c], rho[c], vel[c], drho_dx, dp_dx, dVel_dx); 
 
-      }  // faceCelliterator 
+      }  // lodiCells loop 
     }  // is Lodi face
   }  // loop over faces
 }// end of function
@@ -1138,16 +1481,16 @@ void getBoundaryEdges(const Patch* patch,
   IntVector minus(Patch::xminus, Patch::yminus, Patch::zminus);
   IntVector plus(Patch::xplus,   Patch::yplus,  Patch::zplus);
   
-  if ( patchNeighborLow[dir1] == 1 ){
+  if ( patchNeighborLow[dir1] == 1 ){    // low dir1 edge is a domain boundary
    face0.push_back(Patch::FaceType(minus[dir1]));
   }  
-  if ( patchNeighborHigh[dir1] == 1 ) {
+  if ( patchNeighborHigh[dir1] == 1 ) {  // high dir1 edge is a domain boundary
    face0.push_back(Patch::FaceType(plus[dir1]));
   }
-  if ( patchNeighborLow[dir2] == 1 ){
+  if ( patchNeighborLow[dir2] == 1 ){    // low dir2 edge is a domain boundary
    face0.push_back(Patch::FaceType(minus[dir2]));
   }  
-  if ( patchNeighborHigh[dir2] == 1 ) {
+  if ( patchNeighborHigh[dir2] == 1 ) {  // high dir2 edge is a domain boundary
    face0.push_back(Patch::FaceType(plus[dir2]));
   }
 }
@@ -1170,12 +1513,68 @@ int remainingVectorComponent(int dir1, int dir2)
   }
   return dir3;
 }
+
+/*_________________________________________________________________
+ Function~ lodiCellType--
+ Purpose~  classify boundary cell c on 'face':
+             LODI_SIDE   -- the neighbor (c - faceDirection) is interior
+             LODI_EDGE   -- extra cell on the edge shared with one other
+                            boundary face; edgeOffset points from c to
+                            the diagonal interior cell
+             LODI_CORNER -- extra cell on a domain corner; edgeOffset
+                            points from c to the interior cell diagonally
+                            across the corner
+           Extra cells only exist on domain boundaries, so this matches
+           the old getBoundaryEdges()/getEdgeCellIterator()/getCornerCells()
+           decomposition of the face.
+___________________________________________________________________*/
+enum LodiCellType { LODI_SIDE, LODI_EDGE, LODI_CORNER };
+
+static LodiCellType lodiCellType(const Patch* patch,
+                                 const Patch::FaceType face,
+                                 const IntVector& c,
+                                 IntVector& edgeOffset)
+{
+  IntVector axes = patch->getFaceAxes( face );
+  IntVector lo   = patch->getCellLowIndex();
+  IntVector hi   = patch->getCellHighIndex();
+
+  edgeOffset = IntVector(0,0,0) - patch->faceDirection( face );
+  int nOutside = 0;
+
+  //__________________________________
+  //  For each transverse direction (tangent to the face, not the normal) where
+  //  c lies outside [lo, hi), step edgeOffset one more cell inward.
+  //  nOutside: 0 = side, 1 = edge, 2 = corner.
+  for ( int i = 1; i <= 2; i++ ) {     // transverse directions
+    int d = axes[i];
+
+    if ( c[d] < lo[d] ) {              // below the interior: low-side extra cell
+      edgeOffset[d] += 1;              // step up, into the interior
+      nOutside++;
+    }
+    else if ( c[d] >= hi[d] ) {        // at/above hi (hi is exclusive): high-side extra cell
+      edgeOffset[d] -= 1;              // step down, into the interior
+      nOutside++;
+    }
+  }
+
+  if ( nOutside == 0 ) {
+    return LODI_SIDE;
+  }
+  if ( nOutside == 1 ) {
+    return LODI_EDGE;
+  }
+  return LODI_CORNER;
+}
+
 /*_________________________________________________________________
  Function~ FaceDensity_LODI--
  Purpose~  Compute density in boundary cells on any face
 ___________________________________________________________________*/
 int FaceDensity_LODI(const Patch* patch,
                      const Patch::FaceType face,
+                     Iterator& boundPtr,
                      CCVariable<double>& rho_CC,
                      Lodi_localVars* lv,
                      const Vector& DX)
@@ -1206,13 +1605,31 @@ int FaceDensity_LODI(const Patch* patch,
   int nCells = 0;
   
   cout_dbg << "\n____________________density"<< endl;
-  //__________________________________
-  //    S I D E
-  Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;
-  CellIterator iter=patch->getFaceIterator(face, MEC);
-  
-  for(; !iter.done();iter++) {
-    IntVector c = *iter;
+
+  // only the cells of this LODI child (boundPtr)
+  for ( boundPtr.reset(); !boundPtr.done(); boundPtr++ ) {
+    IntVector c = *boundPtr;
+    nCells += 1;
+
+    IntVector edgeOffset;
+    LodiCellType cellType = lodiCellType( patch, face, c, edgeOffset );
+
+    //__________________________________
+    //    E D G E S  -- on boundaryFaces only
+    if ( cellType == LODI_EDGE ) {
+      rho_CC[c] = rho_CC[c + edgeOffset];
+      continue;
+    }
+
+    //__________________________________
+    // C O R N E R S  -- copy the diagonal interior cell, same as edges
+    if ( cellType == LODI_CORNER ) {
+      rho_CC[c] = rho_CC[c + edgeOffset];
+      continue;
+    }
+
+    //__________________________________
+    //    S I D E
     IntVector in = c - offset;
 
     if (lv->vol_frac[in] < d_MIN_VOL_FRAC) {   // trace material: zero gradient
@@ -1246,40 +1663,6 @@ int FaceDensity_LODI(const Patch* patch,
 #endif
 /*===========TESTING==========`*/
   }
-  nCells += iter.size();
-  
-  //__________________________________
-  //    E D G E S  -- on boundaryFaces only
-  vector<Patch::FaceType> b_faces;
-  getBoundaryEdges(patch,face,b_faces);
-  
-  vector<Patch::FaceType>::const_iterator f;  
-  for(f = b_faces.begin(); f != b_faces.end(); ++f ) {
-    Patch::FaceType face0 = *f;
-    
-    IntVector offset = IntVector(0,0,0)  - patch->faceDirection(face) 
-                                         - patch->faceDirection(face0);
-    CellIterator iterLimits =  
-                patch->getEdgeCellIterator(face, face0, Patch::ExtraCellsMinusCorner);
-                
-    for(CellIterator e_iter = iterLimits;!e_iter.done();e_iter++){ 
-      IntVector c = *e_iter;      
-      rho_CC[c] = rho_CC[c + offset];
-    }
-    nCells+= iterLimits.size();
-  }
-
-  //__________________________________
-  // C O R N E R S    
-  vector<IntVector> corner;
-  patch->getCornerCells(corner,face);
-  vector<IntVector>::const_iterator itr;
-  
-  for(itr = corner.begin(); itr != corner.end(); ++ itr ) {
-    IntVector c = *itr;
-    rho_CC[c] =  1.7899909957225715000;
-    nCells += 1;
-  }  
   return nCells;
 }
 
@@ -1289,7 +1672,8 @@ int FaceDensity_LODI(const Patch* patch,
 ___________________________________________________________________*/
 int FaceVel_LODI(const Patch* patch,
                  Patch::FaceType face,
-                 CCVariable<Vector>& vel_CC,                 
+                 Iterator& boundPtr,
+                 CCVariable<Vector>& vel_CC,
                  Lodi_localVars* lv,
                  const Vector& DX,
                  MaterialManagerP& materialManager)                     
@@ -1325,12 +1709,31 @@ int FaceVel_LODI(const Patch* patch,
 
 
   cout_dbg << "____________________velocity"<< endl;
-  //__________________________________
-  //    S I D E 
-  Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;
-  CellIterator iter=patch->getFaceIterator(face, MEC);
-  for( ; !iter.done();iter++) {
-    IntVector c = *iter;
+
+  // only the cells of this LODI child (boundPtr)
+  for ( boundPtr.reset(); !boundPtr.done(); boundPtr++ ) {
+    IntVector c = *boundPtr;
+    nCells += 1;
+
+    IntVector edgeOffset;
+    LodiCellType cellType = lodiCellType( patch, face, c, edgeOffset );
+
+    //__________________________________
+    //    E D G E S  -- on boundaryFaces only
+    if ( cellType == LODI_EDGE ) {
+      vel_CC[c] = vel_CC[c + edgeOffset];
+      continue;
+    }
+
+    //__________________________________
+    // C O R N E R S  -- copy the diagonal interior cell, same as edges
+    if ( cellType == LODI_CORNER ) {
+      vel_CC[c] = vel_CC[c + edgeOffset];
+      continue;
+    }
+
+    //__________________________________
+    //    S I D E
     IntVector in = c - offset;
 
     if (lv->vol_frac[in] < d_MIN_VOL_FRAC) {   // trace material: zero gradient
@@ -1369,40 +1772,7 @@ int FaceVel_LODI(const Patch* patch,
     cout << "    vel (delT calc): " << vel_CC[c][P_dir] <<  " vel_old " << vel_old[c][P_dir] << endl;
 #endif
 /*===========TESTING==========`*/
-             
-  }
-  nCells += iter.size();
-  
-  //__________________________________
-  //    E D G E S  -- on boundaryFaces only
-  vector<Patch::FaceType> b_faces;
-  getBoundaryEdges(patch,face,b_faces);
-  
-  vector<Patch::FaceType>::const_iterator f;  
-  for(f = b_faces.begin(); f != b_faces.end(); ++ f ) {
-    Patch::FaceType face0 = *f;
-   
-    IntVector offset = IntVector(0,0,0)  - patch->faceDirection(face) 
-                                         - patch->faceDirection(face0);
-    CellIterator iterLimits =  
-                patch->getEdgeCellIterator(face, face0, Patch::ExtraCellsMinusCorner);
-                      
-    for(CellIterator e_iter = iterLimits;!e_iter.done();e_iter++){ 
-      IntVector c = *e_iter;
-      vel_CC[c] = vel_CC[c + offset];
-    }
-    nCells+= iterLimits.size();
-  }  
-  //________________________________________________________
-  // C O R N E R S
-  vector<IntVector> corner;
-  patch->getCornerCells(corner,face);
-  vector<IntVector>::const_iterator itr;
-  
-  for(itr = corner.begin(); itr != corner.end(); ++ itr ) {
-    IntVector c = *itr;
-    vel_CC[c] = Vector(0,0,0);
-    nCells += 1;
+
   }
   return nCells;
 } //end of the function FaceVelLODI() 
@@ -1413,6 +1783,7 @@ int FaceVel_LODI(const Patch* patch,
 ___________________________________________________________________*/
 int FaceTemp_LODI(const Patch* patch,
              const Patch::FaceType face,
+             Iterator& boundPtr,
              CCVariable<double>& temp_CC,
              Lodi_localVars* lv, 
              const Vector& DX,
@@ -1446,13 +1817,31 @@ int FaceTemp_LODI(const Patch* patch,
   IntVector offset = patch->faceDirection(face);
   double plus_minus_one = (double) offset[P_dir];
   cout_dbg << "\n____________________Temp"<< endl;
-  
-  //__________________________________
-  //    S I D E  
-  Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;
-  CellIterator iter=patch->getFaceIterator(face, MEC);
-  for(; !iter.done();iter++) {
-    IntVector c = *iter;
+
+  // only the cells of this LODI child (boundPtr)
+  for ( boundPtr.reset(); !boundPtr.done(); boundPtr++ ) {
+    IntVector c = *boundPtr;
+    nCells += 1;
+
+    IntVector edgeOffset;
+    LodiCellType cellType = lodiCellType( patch, face, c, edgeOffset );
+
+    //__________________________________
+    //    E D G E S  -- on boundaryFaces only
+    if ( cellType == LODI_EDGE ) {
+      temp_CC[c] = temp_CC[c + edgeOffset];
+      continue;
+    }
+
+    //__________________________________
+    // C O R N E R S  -- copy the diagonal interior cell, same as edges
+    if ( cellType == LODI_CORNER ) {
+      temp_CC[c] = temp_CC[c + edgeOffset];
+      continue;
+    }
+
+    //__________________________________
+    //    S I D E
     IntVector in = c - offset;
 
     if (lv->vol_frac[in] < d_MIN_VOL_FRAC) {   // trace material: zero gradient
@@ -1489,40 +1878,6 @@ int FaceTemp_LODI(const Patch* patch,
 #endif
 /*===========TESTING==========`*/
   }
-  nCells += iter.size();
-
-  //__________________________________
-  //    E D G E S  -- on boundaryFaces only
-  vector<Patch::FaceType> b_faces;
-  getBoundaryEdges(patch,face,b_faces);
-  
-  vector<Patch::FaceType>::const_iterator f;  
-  for(f = b_faces.begin(); f != b_faces.end(); ++f ) {
-    Patch::FaceType face0 = *f;
-    IntVector offset = IntVector(0,0,0)  - patch->faceDirection(face) 
-                                         - patch->faceDirection(face0); 
-    CellIterator iterLimits =  
-                patch->getEdgeCellIterator(face, face0, Patch::ExtraCellsMinusCorner);
-             
-    for(CellIterator e_iter = iterLimits;!e_iter.done(); e_iter++){ 
-      IntVector c = *e_iter;
-      temp_CC[c] = temp_CC[c+offset]; 
-    }
-    nCells+= iterLimits.size();
-  }  
- 
-  //________________________________________________________
-  // C O R N E R S    
-  vector<IntVector> corner;
-  patch->getCornerCells(corner,face);
-  vector<IntVector>::const_iterator itr;
-  
-  for(itr = corner.begin(); itr != corner.end(); ++ itr ) {
-    IntVector c = *itr;
-    temp_CC[c] = 300;
-    nCells += 1;
-  }
-
   return nCells;
 } //end of function FaceTempLODI()  
 
@@ -1534,8 +1889,9 @@ ______________________________________________________________________  */
 int FacePress_LODI(const Patch* patch,
                     CCVariable<double>& press_CC,
                     std::vector<CCVariable<double> >& rho_micro,
-                    MaterialManagerP& materialManager, 
+                    MaterialManagerP& materialManager,
                     Patch::FaceType face,
+                    Iterator& boundPtr,
                     Lodi_localVars* lv)
 {
   cout_doing << "   FacePress_LODI \t\t" <<patch->getFaceName(face)<< endl;
@@ -1562,15 +1918,33 @@ int FacePress_LODI(const Patch* patch,
   double plus_minus_one = (double) offset[P_dir];
   double dx = DX[P_dir];
   int nCells = 0;
-  cout_dbg << "\n____________________press"<< endl; 
-  
-  //__________________________________ 
-  Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;
-  CellIterator iter=patch->getFaceIterator(face, MEC);
-  for( ;!iter.done();iter++) {
+  cout_dbg << "\n____________________press"<< endl;
 
-    IntVector c = *iter;
-    IntVector in = c - offset;  
+  // only the cells of this LODI child (boundPtr)
+  for ( boundPtr.reset(); !boundPtr.done(); boundPtr++ ) {
+    IntVector c = *boundPtr;
+    nCells += 1;
+
+    IntVector edgeOffset;
+    LodiCellType cellType = lodiCellType( patch, face, c, edgeOffset );
+
+    //__________________________________
+    //    E D G E S  -- on boundaryFaces only
+    if ( cellType == LODI_EDGE ) {
+      press_CC[c] = press_CC[c + edgeOffset];
+      continue;
+    }
+
+    //__________________________________
+    // C O R N E R S  -- copy the diagonal interior cell, same as edges
+    if ( cellType == LODI_CORNER ) {
+      press_CC[c] = press_CC[c + edgeOffset];
+      continue;
+    }
+
+    //__________________________________
+    //    S I D E
+    IntVector in = c - offset;
 
     if (lv->vol_frac[in] < d_MIN_VOL_FRAC) {   // trace LODI matl: zero gradient
       press_CC[c] = press_CC[in];
@@ -1599,39 +1973,6 @@ int FacePress_LODI(const Patch* patch,
     cout << "    press (delT calc): " << press_CC[c] <<  " press_old " << press_old[c] << endl;
 #endif
 /*===========TESTING==========`*/
-  }
-  nCells += iter.size();
-  
-  //__________________________________
-  //    E D G E S  -- on boundaryFaces only
-  vector<Patch::FaceType> b_faces;
-  getBoundaryEdges(patch,face,b_faces);
-  
-  vector<Patch::FaceType>::const_iterator f;  
-  for(f = b_faces.begin(); f != b_faces.end(); ++f ) {
-    Patch::FaceType face0 = *f;
-    IntVector offset = IntVector(0,0,0)  - patch->faceDirection(face) 
-                                         - patch->faceDirection(face0); 
-    CellIterator iterLimits =  
-                patch->getEdgeCellIterator(face, face0, Patch::ExtraCellsMinusCorner);
-             
-    for(CellIterator e_iter = iterLimits;!e_iter.done();e_iter++){ 
-      IntVector c = *e_iter;
-      press_CC[c] = press_CC[c+offset]; 
-    }
-    nCells+= iterLimits.size();
-  }  
- 
-  //________________________________________________________
-  // C O R N E R S    
-  vector<IntVector> corner;
-  patch->getCornerCells(corner,face);
-  vector<IntVector>::const_iterator itr;
-  
-  for(itr = corner.begin(); itr != corner.end(); ++ itr ) {
-    IntVector c = *itr;
-    press_CC[c] = 101325;
-    nCells += 1;
   }
   return nCells;
 } 

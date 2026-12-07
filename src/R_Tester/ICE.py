@@ -126,6 +126,10 @@ DIFFUSION  = [     ("Poiseuille_XY", "CouettePoiseuille/XY.ups",     1, "All", [
               ]
 
 BOUND_CONDS = [    ("Lodi_pulse",        "Lodi_pulse.ups",           8, "All", ["exactComparison"]),
+                   ("Lodi_partialFace",  "Lodi_partialFace.ups",     8, "All", ["exactComparison"]),      # LODI on a subset of a face
+                   ("stagnationPoint_LODI","stagnationPoint_LODI.ups",
+                                                                     9, "All", ["exactComparison"]),      # inflow far field: default/face/name
+                   ("Lodi_cube3D",       "Lodi_cube3D.ups",          8, "All", ["exactComparison"]),      # 3D: LODI edge and corner cells
                    ("viscousSpongeLayers","viscousSpongeLayers_pulse.ups",
                                                                     16, "All", ["exactComparison"]),
                    ("constantPress_BC",   "constantPress_BC.ups",   8,  "All", ["exactComparison", "no_restart"]),  # dat file comparsion not working on restart

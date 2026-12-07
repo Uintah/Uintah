@@ -28,15 +28,28 @@
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Components/ICE/Core/ICELabel.h>
 #include <Core/Grid/Variables/CCVariable.h>
+#include <Core/Grid/Variables/Iterator.h>
 #include <Core/Grid/Patch.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/MaterialManagerP.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/Variables/CCVariable.h>
 
+#include <map>
+#include <string>
 #include <typeinfo>
 
 namespace Uintah {
+
+  //____________________________________________________________
+  // Far-field values (press/vel/rho_infinity) of one LODI boundary cell
+  // (see getRegionFarFieldValues).
+  struct LodiFarFieldValues{
+    double press;                 // press_infinity
+    bool   hasInflowFarField;     // vel and rho both resolved
+    Vector vel;                   // vel_infinity
+    double rho;                   // rho_infinity
+  };
 
   //_____________________________________________________________
   // This struct contains misc. global variables that are carried around
@@ -52,12 +65,10 @@ namespace Uintah {
     bool saveLiTerms;
     Vector d_gravity;
     double Li_scale;
-    bool d_useInflowTargets;
-    Vector vel_infinity;          // velocity at infinity
-    double rho_infinity;          // density at infinity
+    bool   press_infinity_default; // a <press_infinity> with no attribute was given
 
-    // Optional per-face overrides for press_infinity/vel_infinity/rho_infinity.
-    // A face without an override falls back to the global default above.
+    // Per-face press_infinity/vel_infinity/rho_infinity.  A face without a
+    // press_infinity falls back to the default above; vel/rho have no default.
     bool   press_infinity_faceSet[ Patch::numFaces];
     double press_infinity_face[    Patch::numFaces];
     
@@ -67,29 +78,25 @@ namespace Uintah {
     bool   rho_infinity_faceSet[ Patch::numFaces];
     double rho_infinity_face[    Patch::numFaces];
 
+    // Per-region values: <vel_infinity name="inletA"> applies to the
+    // LODI <Face ... name="inletA"> block only, overriding its face value.
+    std::map<std::string, double> press_infinity_region;
+    std::map<std::string, Vector> vel_infinity_region;
+    std::map<std::string, double> rho_infinity_region;
     
-    double getPressInfinity( Patch::FaceType face ) const {
-      if ( press_infinity_faceSet[face] ) {
-        return press_infinity_face[face];
-      }
-      return press_infinity;
-    }
-    
-    Vector getVelInfinity( Patch::FaceType face ) const {
-      if ( vel_infinity_faceSet[face] ) {
-        return vel_infinity_face[face];
-      }
-      return vel_infinity;
-    }
-    
-    double getRhoInfinity(Patch::FaceType face) const {
-      if ( rho_infinity_faceSet[face] ) {
-        return rho_infinity_face[face];
-      }
-      return rho_infinity;
-    }
-    
+    //__________________________________
+    // Far-field values for the LODI region 'regionName' on 'face'.
+    // Each of press/vel/rho resolves independently: region (name) -> face,
+    // and press also -> default.
+    // press_infinity always resolves (enforced when the inputs are read).
+    // The inflow far field (vel and rho) is used only when both resolve;
+    // otherwise the inflow Li terms are purely non-reflecting.
+    void getRegionFarFieldValues( Patch::FaceType face,
+                                  const std::string& regionName,
+                                  LodiFarFieldValues& farField ) const;
+
   };
+
   //____________________________________________________________
   // This struct contains the additional (local) variables required to 
   // apply the Lodi Temperature, density and velocity BC.
@@ -142,8 +149,22 @@ namespace Uintah {
                                   
   bool is_LODI_face(const Patch* patch,
                     Patch::FaceType face,
-                    MaterialManagerP& materialManager);                            
-                            
+                    MaterialManagerP& materialManager);
+
+  bool isLodiChild(const Patch* patch,
+                   const Patch::FaceType face,
+                   const int child,
+                   const int matl);
+
+  // When gv and farField are given, farField[i] holds the far-field values of
+  // cells[i], resolved from the name of the LODI <Face> block it belongs to.
+  void getLodiFaceCells(const Patch* patch,
+                        const Patch::FaceType face,
+                        const int iceMatl,
+                        std::vector<IntVector>& cells,
+                        const Lodi_globalVars* gv = nullptr,
+                        std::vector<LodiFarFieldValues>* farField = nullptr);
+
 
   void computeLi(std::vector<CCVariable<Vector> >& L,
                  const CCVariable<double>& rho,              
@@ -165,12 +186,14 @@ namespace Uintah {
   
   int FaceDensity_LODI(const Patch* patch,
                        const Patch::FaceType face,
+                       Iterator& boundPtr,
                        CCVariable<double>& rho_CC,
                        Lodi_localVars* lv,
                        const Vector& dx);
                   
   int FaceVel_LODI(const Patch* patch,
-                   Patch::FaceType face,                 
+                   Patch::FaceType face,
+                   Iterator& boundPtr,
                    CCVariable<Vector>& vel_CC,           
                    Lodi_localVars* lv,
                    const Vector& dx,
@@ -178,6 +201,7 @@ namespace Uintah {
                     
   int FaceTemp_LODI(const Patch* patch,
                     const Patch::FaceType face,
+                    Iterator& boundPtr,
                     CCVariable<double>& temp_CC,
                     Lodi_localVars* lv, 
                     const Vector& dx,
@@ -188,6 +212,7 @@ namespace Uintah {
                       std::vector<CCVariable<double> >& rho_micro,
                       MaterialManagerP& materialManager, 
                       Patch::FaceType face,
+                      Iterator& boundPtr,
                       Lodi_localVars* lv);
 
                           

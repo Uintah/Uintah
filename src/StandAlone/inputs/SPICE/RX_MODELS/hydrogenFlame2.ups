@@ -38,8 +38,10 @@
     <BoundaryConditions>
       <LODI>
            <press_infinity> 1.01325e+05          </press_infinity>
-           <vel_infinity>   [3.06886730, 0., 0.] </vel_infinity>
-           <rho_infinity>   0.72091222           </rho_infinity>
+           <vel_infinity face="x-"> [3.06886730, 0., 0.] </vel_infinity>
+           <vel_infinity face="x+"> [3.06886730, 0., 0.] </vel_infinity>
+           <rho_infinity face="x-"> 0.72091222           </rho_infinity>
+           <rho_infinity face="x+"> 0.72091222           </rho_infinity>
            <sigma>          0.54          </sigma>
            <material>       source        </material>
       </LODI>

@@ -5175,16 +5175,18 @@ void ICE::maxMach_on_Lodi_BC_Faces(const ProcessorGroup *,
       double maxMach = 0.0;
       if (is_LODI_face(patch,face, m_materialManager) ) {
 
+        // only the boundary cells in the LODI portion(s) of this face
+        std::vector<IntVector> lodiCells;
+        getLodiFaceCells( patch, face, d_BC_globalVars->lodi->iceMatl_indx, lodiCells );
+
         for(unsigned int m=0; m < numAllMatls;m++){
           Material* matl = m_materialManager->getMaterial( m );
           int indx = matl->getDWIndex();
           ICEMaterial* ice_matl = dynamic_cast<ICEMaterial*>(matl);
           if(ice_matl) {
-            Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;
 
-            for(CellIterator iter=patch->getFaceIterator(face, MEC);
-                                                          !iter.done();iter++) {
-              IntVector c = *iter;
+            for ( unsigned int i = 0; i < lodiCells.size(); i++ ) {
+              IntVector c = lodiCells[i];
               maxMach = Max(maxMach,vel_CC[m][c].length()/speedSound[m][c]);
             }
 
