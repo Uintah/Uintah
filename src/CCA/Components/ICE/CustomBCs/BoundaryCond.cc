@@ -433,7 +433,7 @@ void get_rho_micro(std::vector<CCVariable<double> >& rho_micro,
   for( vector<Patch::FaceType>::const_iterator iter = bf.begin(); iter != bf.end(); ++iter ){
     Patch::FaceType face = *iter;
 
-    if(is_LODI_face(patch, face, materialManager) || gravity.length() > 0) {
+    if(is_LODI_face(patch, face, globalVars->lodi) || gravity.length() > 0) {
 
       //__________________________________
       // Create an iterator that iterates over the face
@@ -632,7 +632,7 @@ void setBC(CCVariable<double>& press_CC,
 
       if( kind == "Pressure" && applyLodi ){
         nCells_LODI[face] +=
-        FacePress_LODI(patch, press_CC, rho_micro, materialManager, face, bound_ptr, localVars->lodi);
+        FacePress_LODI(patch, face, bound_ptr, press_CC, localVars->lodi);
       }
       else if( !isNotInitialTimeStep ){
         nCells_LODI[face] += bound_ptr.size();   // initialization: LODI is not set, cells left untouched
@@ -787,10 +787,10 @@ void setBC(CCVariable<double>& var_CC,
       }
 
       if( desc == "Temperature" && applyLodi ){
-        nCells_LODI[face] += FaceTemp_LODI(patch, face, bound_ptr, var_CC, localVars->lodi, cell_dx, materialManager);
+        nCells_LODI[face] += FaceTemp_LODI(patch, face, bound_ptr, var_CC, localVars->lodi);
       }
       else if( desc == "Density" && applyLodi ){
-        nCells_LODI[face] += FaceDensity_LODI(patch, face, bound_ptr, var_CC, localVars->lodi, cell_dx);
+        nCells_LODI[face] += FaceDensity_LODI(patch, face, bound_ptr, var_CC, localVars->lodi);
       }
       else if( !isNotInitialTimeStep ){
         nCells_LODI[face] += bound_ptr.size();   // initialization: LODI is not set, cells left untouched
@@ -963,7 +963,7 @@ void setBC(CCVariable<Vector>     & var_CC,
       }
 
       if( desc == "Velocity" && applyLodi ){
-        nCells_LODI[face] += FaceVel_LODI( patch, face, bound_ptr, var_CC, localVars->lodi, cell_dx, materialManager);
+        nCells_LODI[face] += FaceVel_LODI(patch, face, bound_ptr, var_CC, localVars->lodi);
       }
       else if( !isNotInitialTimeStep ){
         nCells_LODI[face] += bound_ptr.size();   // initialization: LODI is not set, cells left untouched

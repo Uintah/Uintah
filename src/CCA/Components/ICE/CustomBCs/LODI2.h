@@ -25,6 +25,22 @@
 #ifndef ICE_CUSTOMBCS_LODI2_H
 #define ICE_CUSTOMBCS_LODI2_H
 
+//______________________________________________________________________
+//  References (cited in the comments by author)
+//  Sutherland & Kennedy:  J. C. Sutherland and C. A. Kennedy, "Improved boundary
+//      conditions for viscous, reacting, compressible flows", Journal of
+//      Computational Physics, 191(2), pp. 502-524, 2003.
+//
+//  Poinsot-Lele:  T. J. Poinsot and S. K. Lele, "Boundary conditions for direct
+//      simulations of compressible viscous flows", Journal of Computational
+//      Physics, 101(1), pp. 104-129, 1992.
+//
+//  Thompson II:  K. W. Thompson, "Time-dependent boundary conditions for
+//      hyperbolic systems, II", Journal of Computational Physics, 89(2),
+//      pp. 439-461, 1990.
+//  Tests and usage:  ICE/Docs/LODI_reflectionCoeff_tests.tex
+//______________________________________________________________________
+
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Components/ICE/Core/ICELabel.h>
 #include <Core/Grid/Variables/CCVariable.h>
@@ -32,12 +48,9 @@
 #include <Core/Grid/Patch.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/MaterialManagerP.h>
-#include <Core/Grid/Variables/VarTypes.h>
-#include <Core/Grid/Variables/CCVariable.h>
 
 #include <map>
 #include <string>
-#include <typeinfo>
 
 namespace Uintah {
 
@@ -46,7 +59,7 @@ namespace Uintah {
   // (see getRegionFarFieldValues).
   struct LodiFarFieldValues{
     double press;                 // press_infinity
-    bool   hasInflowFarField;     // vel and rho both resolved
+    bool   hasVelRhoFarField;     // vel and rho both resolved; used where the flow is inflow
     Vector vel;                   // vel_infinity
     double rho;                   // rho_infinity
   };
@@ -56,25 +69,29 @@ namespace Uintah {
   // press_infinity:  user input
   // sigma:           user input constant
   // iceMatl_indx:    user input, ice material index.
-  
+
   struct Lodi_globalVars{
-    double press_infinity;        // pressure at infinity
+    double press_infinity;            // pressure at infinity
     double sigma;
-    int iceMatl_indx;
-    std::vector<Patch::FaceType> LodiFaces;
-    bool saveLiTerms;
-    Vector d_gravity;
     double Li_scale;
-    bool   press_infinity_default; // a <press_infinity> with no attribute was given
+
+    int    iceMatl_indx;
+
+    bool   saveLiTerms;
+    bool   press_infinity_default;    // a <press_infinity> with no attribute was given
+
+    Vector d_gravity;
+
+    std::vector<Patch::FaceType> LodiFaces;
 
     // Per-face press_infinity/vel_infinity/rho_infinity.  A face without a
     // press_infinity falls back to the default above; vel/rho have no default.
     bool   press_infinity_faceSet[ Patch::numFaces];
     double press_infinity_face[    Patch::numFaces];
-    
+
     bool   vel_infinity_faceSet[ Patch::numFaces];
     Vector vel_infinity_face[    Patch::numFaces];
-    
+
     bool   rho_infinity_faceSet[ Patch::numFaces];
     double rho_infinity_face[    Patch::numFaces];
 
@@ -83,138 +100,162 @@ namespace Uintah {
     std::map<std::string, double> press_infinity_region;
     std::map<std::string, Vector> vel_infinity_region;
     std::map<std::string, double> rho_infinity_region;
-    
+
     //__________________________________
     // Far-field values for the LODI region 'regionName' on 'face'.
     // Each of press/vel/rho resolves independently: region (name) -> face,
     // and press also -> default.
     // press_infinity always resolves (enforced when the inputs are read).
-    // The inflow far field (vel and rho) is used only when both resolve;
-    // otherwise the inflow Li terms are purely non-reflecting.
-    void getRegionFarFieldValues( Patch::FaceType face,
-                                  const std::string& regionName,
-                                  LodiFarFieldValues& farField ) const;
+    // The vel/rho far field is used only when both resolve, and only at
+    // cells where the flow is inflow; otherwise the inflow Li terms are
+    // purely non-reflecting.  Outflow uses press_infinity only.
+    void getRegionFarFieldValues( const Patch::FaceType face,
+                                  const std::string&    regionName,
+                                  LodiFarFieldValues&   farField ) const;
 
   };
 
   //____________________________________________________________
-  // This struct contains the additional (local) variables required to 
+  // Li inputs that are the same for every cell on a LODI face
+  struct LodiFaceVars{
+    Patch::FaceType face;
+    IntVector       dir;            // (normal, tangent1, tangent2) axes
+    Vector          domainLength;
+    double          maxMach;        // over the face
+    const Lodi_globalVars* gv;
+  };
+
+  //____________________________________________________________
+  // one cell's values and one-sided normal gradients for Li
+  struct LodiCellVars{
+    double press;
+    double speedSound;
+    double rho;
+    Vector vel;
+    double drho_dx;
+    double dp_dx;
+    Vector dVel_dx;
+  };
+
+  //____________________________________________________________
+  // kind of boundary cell on a LODI face; see lodiCellType() in LODI2.cc
+  enum LodiCellType { LODI_SIDE, LODI_EDGE, LODI_CORNER };
+
+  //____________________________________________________________
+  // This struct contains the additional (local) variables required to
   // apply the Lodi Temperature, density and velocity BC.
-  struct Lodi_localVars{                
-    Lodi_localVars() : Li(6) {}  
+  struct Lodi_localVars{
+    Lodi_localVars() : Li(6) {}
     constCCVariable<double> speedSound;
-    constCCVariable<double> gamma;   
+    constCCVariable<double> gamma;
     constCCVariable<double> rho_CC;
     constCCVariable<Vector> vel_CC;
-    constCCVariable<double> press_CC;        
-    constCCVariable<double> temp_CC;            
-    constCCVariable<double> vol_frac; 
+    constCCVariable<double> press_CC;
+    constCCVariable<double> temp_CC;
+    constCCVariable<double> vol_frac;
     std::vector<CCVariable<Vector> > Li;
 /*`==========TESTING==========*/
-    double delT; 
+    double delT;
     constCCVariable<double> rho_old;
     constCCVariable<double> temp_old;
     constCCVariable<Vector> vel_old;
     constCCVariable<double> press_old;
-/*===========TESTING==========`*/        
+/*===========TESTING==========`*/
   };
-  
-  void addRequires_Lodi(Task* t, 
-                      const std::string& where,
-                      ICELabel* lb,
-                      const MaterialSubset* ice_matls,
-                      Lodi_globalVars* lv);
-                      
-  void preprocess_Lodi_BCs(DataWarehouse* old_dw,
-                          DataWarehouse* new_dw,
-                          ICELabel* lb,
-                          const Patch* patch,
-                          const std::string& where,
-                          const int indx,
-                          MaterialManagerP& materialManager,
-                          bool& setLodiBcs,
-                          Lodi_localVars* lv,
-                          Lodi_globalVars* lvb);
-                           
 
-  bool read_LODI_BC_inputs(const ProblemSpecP&,
-                           MaterialManagerP& materialManager,
-                           Lodi_globalVars*);
-                                               
-  VarLabel* getMaxMach_face_VarLabel( Patch::FaceType face);                                           
-                                                             
-  void Lodi_maxMach_patchSubset(const LevelP& level,
-                                 MaterialManagerP& materialManager,
-                                 std::vector<PatchSubset*> &);
-                                  
-  bool is_LODI_face(const Patch* patch,
-                    Patch::FaceType face,
-                    MaterialManagerP& materialManager);
+  void addRequires_Lodi( Task*                 t,
+                         const std::string&    where,
+                         ICELabel*             lb,
+                         const MaterialSubset* ice_matls,
+                         Lodi_globalVars*      global );
 
-  bool isLodiChild(const Patch* patch,
-                   const Patch::FaceType face,
-                   const int child,
-                   const int matl);
-
-  // When gv and farField are given, farField[i] holds the far-field values of
-  // cells[i], resolved from the name of the LODI <Face> block it belongs to.
-  void getLodiFaceCells(const Patch* patch,
-                        const Patch::FaceType face,
-                        const int iceMatl,
-                        std::vector<IntVector>& cells,
-                        const Lodi_globalVars* gv = nullptr,
-                        std::vector<LodiFarFieldValues>* farField = nullptr);
+  // returns whether the task sets LODI BCs for matl_indx
+  bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
+                            DataWarehouse*     new_dw,
+                            ICELabel*          lb,
+                            const Patch*       patch,
+                            const std::string& where,
+                            const int          matl_indx,
+                            MaterialManagerP&  materialManager,
+                            Lodi_localVars*    lv,
+                            Lodi_globalVars*   gv );
 
 
-  void computeLi(std::vector<CCVariable<Vector> >& L,
-                 const CCVariable<double>& rho,              
-                 const CCVariable<double>& press,                   
-                 const CCVariable<Vector>& vel,                  
-                 const CCVariable<double>& speedSound,              
-                 const Patch* patch,
-                 DataWarehouse* new_dw,
-                 MaterialManagerP& materialManager,
-                 const int indx,
-                 const Lodi_globalVars* user_inputs, 
-                 const bool recursiveTasks);
+  bool read_LODI_BC_inputs( const ProblemSpecP& prob_spec,
+                            MaterialManagerP&   materialManager,
+                            Lodi_globalVars*    global );
 
-  void getBoundaryEdges(const Patch* patch,
-                        const Patch::FaceType face,
-                        std::vector<Patch::FaceType>& face0);
-                                 
-  int remainingVectorComponent(int dir1, int dir2);
-  
-  int FaceDensity_LODI(const Patch* patch,
-                       const Patch::FaceType face,
-                       Iterator& boundPtr,
-                       CCVariable<double>& rho_CC,
-                       Lodi_localVars* lv,
-                       const Vector& dx);
-                  
-  int FaceVel_LODI(const Patch* patch,
-                   Patch::FaceType face,
-                   Iterator& boundPtr,
-                   CCVariable<Vector>& vel_CC,           
-                   Lodi_localVars* lv,
-                   const Vector& dx,
-                   MaterialManagerP& materialManager);
-                    
-  int FaceTemp_LODI(const Patch* patch,
+  const VarLabel* getMaxMach_face_VarLabel( const Patch::FaceType face,
+                                            const ICELabel*       lb );
+
+  void Lodi_maxMach_patchSubset( const LevelP&              level,
+                                 MaterialManagerP&          materialManager,
+                                 std::vector<PatchSubset*>& patchSubsets );
+
+  bool is_LODI_face( const Patch*           patch,
+                     const Patch::FaceType  face,
+                     const Lodi_globalVars* gv );
+
+  bool isLodiChild( const Patch*          patch,
                     const Patch::FaceType face,
-                    Iterator& boundPtr,
-                    CCVariable<double>& temp_CC,
-                    Lodi_localVars* lv, 
-                    const Vector& dx,
-                    MaterialManagerP& materialManager);
-               
-  int  FacePress_LODI(const Patch* patch,
-                      CCVariable<double>& press_CC,
-                      std::vector<CCVariable<double> >& rho_micro,
-                      MaterialManagerP& materialManager, 
-                      Patch::FaceType face,
-                      Iterator& boundPtr,
-                      Lodi_localVars* lv);
+                    const int             child,
+                    const int             matl );
 
-                          
+  // with gv, farField[i] is the far field of cells[i]
+  void getLodiFaceCells( const Patch*            patch,
+                         const Patch::FaceType   face,
+                         const int               iceMatl,
+                         std::vector<IntVector>& cells,
+                         const Lodi_globalVars*           gv = nullptr,
+                         std::vector<LodiFarFieldValues>* farField = nullptr );
+
+
+  void computeLi( Lodi_localVars*        lv,
+                  const Patch*           patch,
+                  DataWarehouse*         new_dw,
+                  const ICELabel*        lb,
+                  const int              indx,
+                  const Lodi_globalVars* user_inputs,
+                  const bool             recursion );
+
+  //____________________________________________________________
+  // geometry of a boundary face, shared by the Face*_LODI functions
+  struct LodiFaceGeom{
+    IntVector dir;            // (normal, tangent1, tangent2) axes
+    int       P_dir;          // dir[0], normal to the face
+    IntVector offset;         // patch->faceDirection(face)
+    double    plusMinusOne;   // offset[P_dir]: -1 minus face, +1 plus face
+    double    dx;             // cell size normal to the face
+  };
+
+  LodiFaceGeom lodiFaceGeometry( const Patch*          patch,
+                                 const Patch::FaceType face );
+
+
+  int FaceDensity_LODI( const Patch*          patch,
+                        const Patch::FaceType face,
+                        Iterator&             boundPtr,
+                        CCVariable<double>&   rho_CC,
+                        Lodi_localVars*       lv );
+
+  int FaceVel_LODI( const Patch*          patch,
+                    const Patch::FaceType face,
+                    Iterator&             boundPtr,
+                    CCVariable<Vector>&   vel_CC,
+                    Lodi_localVars*       lv );
+
+  int FaceTemp_LODI( const Patch*          patch,
+                     const Patch::FaceType face,
+                     Iterator&             boundPtr,
+                     CCVariable<double>&   temp_CC,
+                     Lodi_localVars*       lv );
+
+  int FacePress_LODI( const Patch*          patch,
+                      const Patch::FaceType face,
+                      Iterator&             boundPtr,
+                      CCVariable<double>&   press_CC,
+                      Lodi_localVars*       lv );
+
+
 } // End namespace Uintah
 #endif

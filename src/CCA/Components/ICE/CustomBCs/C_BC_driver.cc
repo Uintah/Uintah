@@ -86,12 +86,11 @@ void preprocess_CustomBCs(const string  & where,
   if( gv->usingLodi ){  
     lv->lodi = scinew Lodi_localVars();
     
-    preprocess_Lodi_BCs( old_dw, new_dw, lb, patch, where,
-                       indx,  
-                       gv->materialManager,
-                       lv->setLodiBcs,
-                       lv->lodi, 
-                       gv->lodi);        
+    lv->setLodiBcs = preprocess_Lodi_BCs( old_dw, new_dw, lb, patch, where,
+                                          indx,
+                                          gv->materialManager,
+                                          lv->lodi,
+                                          gv->lodi );
   }
   //__________________________________
   //  micro slip boundary conditions

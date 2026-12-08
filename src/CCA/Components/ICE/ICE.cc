@@ -1842,7 +1842,7 @@ void ICE::scheduleMaxMach_on_Lodi_BC_Faces(SchedulerP       & sched,
     for( f = d_BC_globalVars->lodi->LodiFaces.begin();
          f!= d_BC_globalVars->lodi->LodiFaces.end(); ++f) {
 
-      VarLabel* V_Label = getMaxMach_face_VarLabel(*f);
+      const VarLabel* V_Label = getMaxMach_face_VarLabel(*f, lb);
       t->computesVar( V_Label, ice_matls->getUnion() );
     }
     sched->addTask(t, level->eachPatch(), ice_matls);
@@ -5173,7 +5173,7 @@ void ICE::maxMach_on_Lodi_BC_Faces(const ProcessorGroup *,
       // compute maxMach number on this lodi face
       // only ICE matls
       double maxMach = 0.0;
-      if (is_LODI_face(patch,face, m_materialManager) ) {
+      if (is_LODI_face(patch, face, d_BC_globalVars->lodi) ) {
 
         // only the boundary cells in the LODI portion(s) of this face
         std::vector<IntVector> lodiCells;
@@ -5190,7 +5190,7 @@ void ICE::maxMach_on_Lodi_BC_Faces(const ProcessorGroup *,
               maxMach = Max(maxMach,vel_CC[m][c].length()/speedSound[m][c]);
             }
 
-            VarLabel* V_Label = getMaxMach_face_VarLabel(face);
+            const VarLabel* V_Label = getMaxMach_face_VarLabel(face, lb);
 
             new_dw->put(max_vartype(maxMach), V_Label, level, indx);
           }  // icematl
