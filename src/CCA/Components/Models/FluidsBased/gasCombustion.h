@@ -35,15 +35,16 @@
 #include <Core/ProblemSpec/ProblemSpecP.h>
 #include <Core/GeometryPiece/GeometryPiece.h>
 
-#include <atomic>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 
 //---------------------------------------------------------------
-// Model simulates gas phase combustion given a reaction mechanism file.
-// Mechanism file requires the species and their thermodynamic properties
+// Model simulates gas phase combustion given a reaction mechanism.
+// The mechanism (an xml file in FluidsBased/Mechanisms/, written by
+// yaml2xml.py) is compiled into the library at build time and selected
+// by name.  It requires the species and their thermodynamic properties
 // along with reactions.  Reactions can be omitted for state dependent
 // modelling of gas mixture transport properties.
 //
@@ -56,7 +57,7 @@
 //   <Model type="gasCombustion">
 //     <gasCombustion>
 //       <material>           reactant       </material>
-//       <mechanismFile>      burke2012.mech </mechanismFile>
+//       <mechanism>          Burke2012Modified </mechanism>
 //       <closureSpecies>     N2             </closureSpecies>
 //       <Y_init>             [0.028, 0.226, 0, 0, 0, 0, 0, 0] </Y_init>
 //       ...
@@ -142,6 +143,57 @@ public:
                                              const YForm            yform,
                                              const int              indx);
 
+  //------------------------------------------------------------------
+  // Chemistry ODE sub-integrator interface.  Public so the per-mechanism
+  // factory (MechanismFactory.h) can hand back a compile-time specialized
+  // exprb32 integrator for each mechanism.
+  //------------------------------------------------------------------
+  struct ChemStepResult {
+    double rhsEnergy{0.0};           // dT/dt [K/s]
+    double engSrc{0.0};              // qdot * cellVol [W]
+    std::vector<double> rhsMass;     // dY/dt, tracked order [1/s]
+
+    // scratch reused across calls
+    std::vector<double> cp, conc, q, S;
+    ReactionMech::Workspace w;
+  };
+
+  struct subcycleResult {
+    double T{0.0};
+    double engSrc{0.0};
+    std::vector<double> Y;
+    std::vector<double> massSrc;
+    double dtChemMin{0.0};
+    int    iworstAtMin{-1};
+
+    // scratch reused across calls
+    ChemStepResult result1, result2;
+    std::vector<double> Yorig, Ypred, Yheun;
+  };
+
+  class chemistryIntegrator {
+  public:
+    virtual ~chemistryIntegrator() = default;
+
+    virtual void subcycleChemistry(gasCombustion& model,
+                                   const double Tstart,
+                                   const std::vector<double>& Ystart,
+                                   const double rho_kg,
+                                   const double cellVol,
+                                   const double dtSI,
+                                   const IntVector& c,
+                                   subcycleResult& res) const = 0;
+  };
+
+  // exprb32 integrator specialized at compile time on a generated mechanism
+  // (Mechanisms/Jacobians/<name>.h).  Defined in gasCombustionExpRB32.h, which
+  // only the generated registration files include.
+  template<class Mech> class expRB32Integrator;
+
+  // new's an expRB32Integrator<Mech> for this mechanism (caller owns it)
+  template<class Mech>
+  static chemistryIntegrator* makeExpRB32(const ReactionMech& mech);
+
 private:
   gasCombustion(const gasCombustion&) = delete;
   gasCombustion& operator=(const gasCombustion&) = delete;
@@ -159,7 +211,7 @@ private:
   // in problemSetup; read-only afterwards)
   //------------------------------------------------------------------
   ReactionMech d_mech;
-  std::string  d_mechFile;
+  std::string  d_mechName;     // compiled-in mechanism name (<mechanism>)
   std::string  d_closureName{"N2"};
 
   int d_nTracked{0};   // = d_mech.nTracked(), cached after parse
@@ -234,52 +286,8 @@ private:
   // doubles as reusable workspace: create two outside the cell loop,
   // pass them to chemStep every call -- no per-cell allocation.
   //------------------------------------------------------------------
-  struct ChemStepResult {
-    double rhsEnergy{0.0};           // dT/dt [K/s]
-    double engSrc{0.0};              // qdot * cellVol [W]
-    std::vector<double> rhsMass;     // dY/dt, tracked order [1/s]
-
-    // scratch reused across calls
-    std::vector<double> cp, conc, q, S;
-    ReactionMech::Workspace w;
-  };
-
   void chemStep(double T, const std::vector<double>& Y,
                 double rho_kg, double cellVol, ChemStepResult& res);
-
-  struct subcycleResult {
-    double T{0.0};
-    double engSrc{0.0};
-    std::vector<double> Y;
-    std::vector<double> massSrc;
-    double dtChemMin{0.0};
-    int    iworstAtMin{-1};
-
-    // scratch reused across calls
-    ChemStepResult result1, result2;
-    std::vector<double> Yorig, Ypred, Yheun;
-
-    // expRB32 scratch.  Matrices are flat row-major N x N, N = nTracked + 1,
-    // row/col 0 = T, row/col i >= 1 = tracked species i-1
-    std::vector<double> fvec, du, Dn, phiV;   // length N, packed [T, tracked]
-    std::vector<double> fJac;                 // RHS returned by the Jacobian library
-    std::vector<double> J, stepJ;
-    PhiWorkspace        phiWs;                // scratch for phiPrepare / phiAction
-  };
-
-  class chemistryIntegrator {
-  public:
-    virtual ~chemistryIntegrator() = default;
-
-    virtual void subcycleChemistry(gasCombustion& model,
-                                   const double Tstart,
-                                   const std::vector<double>& Ystart,
-                                   const double rho_kg,
-                                   const double cellVol,
-                                   const double dtSI,
-                                   const IntVector& c,
-                                   subcycleResult& res) const = 0;
-  };
 
   class heunIntegrator final : public chemistryIntegrator {
   public:
@@ -293,50 +301,8 @@ private:
                            subcycleResult& res) const override;
   };
 
-  class expRB32Integrator final : public chemistryIntegrator {
-  public:
-    // Loads the mech2jac.py Jacobian library and checks that it was
-    // generated for this mechanism and closure species
-    expRB32Integrator(const std::string& libPath, const ReactionMech& mech);
-    ~expRB32Integrator() override;
-
-    expRB32Integrator(const expRB32Integrator&) = delete;
-    expRB32Integrator& operator=(const expRB32Integrator&) = delete;
-
-    void subcycleChemistry(gasCombustion& model,
-                           const double Tstart,
-                           const std::vector<double>& Ystart,
-                           const double rho_kg,
-                           const double cellVol,
-                           const double dtSI,
-                           const IntVector& c,
-                           subcycleResult& res) const override;
-
-  private:
-    // True if any species (closure included) is below -d_negYTol
-    bool hasNegativeY(const gasCombustion& model,
-                      const std::vector<double>& Y) const;
-
-    // Analytical Jacobian (and the library's own RHS) at (T, Y, rho)
-    void evaluateJacobian(double T, const std::vector<double>& Y, double rho,
-                          std::vector<double>& fJac, std::vector<double>& J) const;
-
-    // One-time check that the library's RHS matches chemStep (result)
-    void checkLibraryRHS(const gasCombustion& model, const ChemStepResult& result,
-                         const std::vector<double>& fJac, const IntVector& c) const;
-
-    // uintahJac_eval(T, Y_all, rho, f, J) from the generated library
-    using JacEvalFn = void (*)(double, const double*, double, double*, double*);
-
-    std::string d_libPath;
-    void*       d_lib{nullptr};
-    JacEvalFn   d_jacEval{nullptr};
-    mutable std::atomic<bool> d_rhsChecked{false};
-  };
-
   std::unique_ptr<chemistryIntegrator> d_integrator;
   std::string d_chemistryMethod{"heun"};
-  std::string d_jacobianLib;     // mech2jac.py library, required for expRB32
 
   void subcycleChemistry(const double Tstart,
                          const std::vector<double>& Ystart,

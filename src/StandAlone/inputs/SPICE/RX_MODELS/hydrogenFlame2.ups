@@ -250,7 +250,7 @@
         <Y_init> [0.0, 0.04700592, 0.0, 0.0, 0.0, 0.22204735, 0.0, 0.0] </Y_init>
         <material>source</material>
         <closureSpecies> N2 </closureSpecies>
-        <mechanismFile> inputs/SPICE/RX_MODELS/Burke2012Modified.xml </mechanismFile>
+        <mechanism> Burke2012Modified </mechanism>
 
         <rtol> 1e-9 </rtol>
         <atol_Y> 1e-11 </atol_Y>

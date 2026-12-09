@@ -34,20 +34,19 @@
 // ReactionMech: standalone container + evaluator for a gas-phase
 // reaction mechanism read from an XML mechanism file.
 //
-// The mechanism file is XML, loaded with Uintah's ProblemSpecReader and
-// queried with the ProblemSpec API (findBlock / findNextBlock / require
+// The mechanism is XML, parsed with libxml2 (from a file or from memory)
+// and queried with the ProblemSpec API (findBlock / findNextBlock / require
 // / getAttribute) inside the parser stages.  That is the ONLY Uintah
 // dependency: this header includes just the ProblemSpecP smart-pointer
 // typedef, and no evaluator touches the grid, DataWarehouse, or
 // scheduler.  It can still be unit-tested against Cantera with a small
 // standalone driver by linking the already-built Uintah XML libs:
 //     g++ test.cc gasCombustionMechanism.cc -I$SRC -I$OBJ/include
-//         -L$OBJ/lib -lCCA_Components_ProblemSpecification
-//         -lCore_ProblemSpec -lCore_Exceptions -lCore_Util -lCore_Malloc
-//         -lxml2                                     (all on one line)
+//         -L$OBJ/lib -lCore_ProblemSpec -lCore_Exceptions -lCore_Util
+//         -lCore_Math -lxml2                         (all on one line)
 //
-// Lifecycle: parse() is called exactly once (from
-// gasCombustion::problemSetup) and fills every table; afterwards the
+// Lifecycle: parse() / parseXML() is called exactly once (from
+// gasCombustion::problemSetup or the mechanism generator) and fills every table; afterwards the
 // object is read-only.  All evaluators are const and take
 // caller-owned output/scratch vectors so the per-cell hot loops do no
 // heap allocation (vectors are resized once, then reused).
@@ -83,6 +82,14 @@ public:
   // malformed/incomplete mechanism.
   void parse(const std::string& filename,
              const std::string& closureSpecies);
+
+  // Same as parse() but from XML text already in memory (e.g. the
+  // mechanism embedded in a generated header).  Parses with libxml2 and
+  // wraps the root in a ProblemSpec; needs only the Core libraries.
+  // sourceName is used in error messages.
+  void parseXML(const std::string& xmlText,
+                const std::string& closureSpecies,
+                const std::string& sourceName);
 
   //------------------------------------------------------------------
   // Species bookkeeping
@@ -144,6 +151,7 @@ public:
   // Mixture sensible internal energy e_s(T,Y) [J/kg], reference Tref:
   //   e_s = sum_k Y_k * [ h_s,k(T) - R_k (T - Tref) ]
   double sensibleEnergy(double T, const std::vector<double>& Y) const;
+  double sensibleEnergy(double T, const double* Y) const;
 
   // Invert e_s(T,Y) for T via Newton iteration (monotone since
   // d(e_s)/dT = cv > 0).  Throws std::runtime_error on non-convergence.
@@ -195,6 +203,8 @@ public:
   enum RxnType { ELEMENTARY, THIRD_BODY, FALLOFF_TROE };
 
 private:
+
+  friend class MechanismCodeGen;   // build-time generator reads the tables
 
   ReactionMech(const ReactionMech&) = delete;
   ReactionMech& operator=(const ReactionMech&) = delete;

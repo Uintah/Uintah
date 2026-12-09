@@ -24,6 +24,7 @@
 
 
 #include <CCA/Components/Models/FluidsBased/gasCombustion.h>
+#include <CCA/Components/Models/FluidsBased/MechanismFactory.h>
 
 #include <CCA/Ports/ApplicationInterface.h>
 #include <CCA/Ports/Scheduler.h>
@@ -46,7 +47,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <dlfcn.h>
 #include <fstream>
 #include <iomanip>
 #include <map>
@@ -178,16 +178,13 @@ void gasCombustion::outputProblemSpec(ProblemSpecP& ps)
   // problemSetup looks the material up by this name; without it a restart
   // with more than one material fails ("Cannot find material section")
   gc_ps->appendElement("material",       d_matl->getName());
-  gc_ps->appendElement("mechanismFile",  d_mechFile);
+  gc_ps->appendElement("mechanism",      d_mechName);
   gc_ps->appendElement("closureSpecies", d_closureName);
   gc_ps->appendElement("Y_init",         d_Yinit_bg);
 
   gc_ps->appendElement("doChemistry",     d_doChemistry);
   gc_ps->appendElement("doDiffusion",     d_doDiffusion);
   gc_ps->appendElement("chemistryMethod", d_chemistryMethod);
-  if (d_chemistryMethod == "expRB32") {
-    gc_ps->appendElement("jacobianLibrary", d_jacobianLib);
-  }
   gc_ps->appendElement("debug",           d_debug);
 
   gc_ps->appendElement("rtol",   d_rtol);
@@ -234,7 +231,7 @@ void gasCombustion::problemSetup(GridP&, const bool)
   // comes from this file; the ups only supplies solver controls and
   // initial conditions.
   //----------------------------------------------------------------
-  gc_ps->require("mechanismFile", d_mechFile);
+  gc_ps->require("mechanism", d_mechName);
 
   if (!gc_ps->get("closureSpecies", d_closureName)) {
     throw ProblemSetupException(
@@ -245,8 +242,22 @@ void gasCombustion::problemSetup(GridP&, const bool)
         "instead.", __FILE__, __LINE__);
   }
 
+  // The mechanism is compiled into the library at build time (xml files in
+  // FluidsBased/Mechanisms/); look it up by name
+  const MechanismEntry* entry = MechanismFactory::find(d_mechName);
+  if (!entry) {
+    std::ostringstream warn;
+    warn << "gasCombustion: mechanism '" << d_mechName << "' is not compiled in. Available:";
+    for (const auto& name : MechanismFactory::available()) {
+      warn << " " << name;
+    }
+    warn << "\nDrop " << d_mechName << ".xml into "
+         << "src/CCA/Components/Models/FluidsBased/Mechanisms/ and rebuild.";
+    throw ProblemSetupException(warn.str(), __FILE__, __LINE__);
+  }
+
   try {
-    d_mech.parse(d_mechFile, d_closureName);
+    d_mech.parseXML(entry->xml, d_closureName, d_mechName);
   }
   catch (const std::exception& e) {
     throw ProblemSetupException(std::string("gasCombustion: mechanism parse failed:\n")
@@ -286,10 +297,8 @@ void gasCombustion::problemSetup(GridP&, const bool)
   if (d_chemistryMethod == "heun") {
     d_integrator.reset(new heunIntegrator());
   } else if (d_chemistryMethod == "expRB32") {
-    // Analytical Jacobian generated per mechanism by
-    // StandAlone/inputs/SPICE/RX_MODELS/mech2jac.py; path resolved like mechanismFile
-    gc_ps->require("jacobianLibrary", d_jacobianLib);
-    d_integrator.reset(new expRB32Integrator(d_jacobianLib, d_mech));
+    // Analytical Jacobian generated per mechanism at build time (mechGen)
+    d_integrator.reset(entry->makeExpRB32(d_mech));
   } else {
     throw ProblemSetupException(
       "gasCombustion: unknown chemistryMethod '" +
@@ -407,12 +416,7 @@ void gasCombustion::problemSetup(GridP&, const bool)
   //----------------------------------------------------------------
   d_init = createGasCombustionInit(gc_ps, d_mech);
 
-  std::string mechName = d_mechFile;
-  const std::string xmlExt = ".xml";
-  if (mechName.size() >= xmlExt.size() &&
-      mechName.compare(mechName.size() - xmlExt.size(), xmlExt.size(), xmlExt) == 0) {
-    mechName.erase(mechName.size() - xmlExt.size());
-  }
+  const std::string mechName = d_mechName;
 
   std::string initPath;
   if (d_init) {
@@ -922,366 +926,6 @@ void gasCombustion::heunIntegrator::subcycleChemistry(gasCombustion& model,
     }
   } // dt_advection time integration
 }
-
-//______________________________________________________________________
-// Load the per-mechanism analytical Jacobian library written by mech2jac.py.
-// dlopen is used directly (not Core/Util/soloader) so the path resolves
-// relative to the run directory like mechanismFile, and RTLD_LOCAL keeps
-// the generated uintahJac_* symbols out of the global namespace.
-gasCombustion::expRB32Integrator::expRB32Integrator(const std::string& libPath,
-                                                    const ReactionMech& mech)
-  : d_libPath(libPath)
-{
-  // A bare file name would make dlopen search LD_LIBRARY_PATH instead of cwd
-  std::string path = (libPath.find('/') == std::string::npos) ? "./" + libPath : libPath;
-
-  d_lib = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
-  if (!d_lib) {
-    throw ProblemSetupException("gasCombustion: could not load jacobianLibrary '" + libPath +
-                                "': " + dlerror() +
-                                "\nGenerate it with StandAlone/inputs/SPICE/RX_MODELS/mech2jac.py",
-                                __FILE__, __LINE__);
-  }
-
-  auto symbol = [&](const char* name) {
-    void* s = dlsym(d_lib, name);
-    if (!s) {
-      dlclose(d_lib);
-      d_lib = nullptr;
-      throw ProblemSetupException("gasCombustion: jacobianLibrary '" + libPath +
-                                  "' has no symbol " + name +
-                                  " (not a mech2jac.py library?)", __FILE__, __LINE__);
-    }
-    return s;
-  };
-
-  auto nAllFn    = reinterpret_cast<int (*)()>(symbol("uintahJac_nAll"));
-  auto closureFn = reinterpret_cast<int (*)()>(symbol("uintahJac_closure"));
-  auto nameFn    = reinterpret_cast<const char* (*)(int)>(symbol("uintahJac_speciesName"));
-  d_jacEval      = reinterpret_cast<JacEvalFn>(symbol("uintahJac_eval"));
-
-  // Bulletproofing: the library must be generated from this mechanism with
-  // this closure species, or J is the derivative of a different system
-  std::ostringstream err;
-  if (nAllFn() != mech.nAll()) {
-    err << "  species count: library " << nAllFn() << ", mechanism " << mech.nAll() << "\n";
-  } else {
-    for (int k = 0; k < mech.nAll(); k++) {
-      if (mech.name(k) != nameFn(k)) {
-        err << "  species " << k << ": library " << nameFn(k)
-            << ", mechanism " << mech.name(k) << "\n";
-      }
-    }
-    if (closureFn() != mech.closureIndex()) {
-      err << "  closure species: library " << nameFn(closureFn())
-          << ", mechanism " << mech.name(mech.closureIndex()) << "\n";
-    }
-  }
-  if (!err.str().empty()) {
-    dlclose(d_lib);
-    d_lib = nullptr;
-    throw ProblemSetupException("gasCombustion: jacobianLibrary '" + libPath +
-                                "' does not match the mechanism:\n" + err.str() +
-                                "Regenerate it with mech2jac.py (same mechanism file and --closure)",
-                                __FILE__, __LINE__);
-  }
-}
-
-gasCombustion::expRB32Integrator::~expRB32Integrator()
-{
-  if (d_lib) {
-    dlclose(d_lib);
-  }
-}
-
-// J = df/du at (T, Y) for u = [T, Y_tracked] at fixed rho.  The library is
-// stateless (static const tables, stack locals), so this is thread-safe.
-void gasCombustion::expRB32Integrator::evaluateJacobian(double T,
-                                                        const std::vector<double>& Y,
-                                                        double rho,
-                                                        std::vector<double>& fJac,
-                                                        std::vector<double>& J) const
-{
-  d_jacEval(T, Y.data(), rho, fJac.data(), J.data());
-}
-
-// The library re-implements chemStep's RHS so that J is its exact derivative.
-// Confirm once per process that the two RHS agree; a mismatch means the
-// library is stale or mech2jac.py has drifted from gasCombustionMechanism.cc.
-void gasCombustion::expRB32Integrator::checkLibraryRHS(const gasCombustion& model,
-                                                       const ChemStepResult& result,
-                                                       const std::vector<double>& fJac,
-                                                       const IntVector& c) const
-{
-  const int N = model.d_nTracked + 1;
-
-  double scale = std::abs(result.rhsEnergy);
-  for (int j = 0; j < model.d_nTracked; j++) {
-    scale = std::max(scale, std::abs(result.rhsMass[j]));
-  }
-
-  // Per-row relative tolerance with a floor tied to the largest row, so
-  // near-equilibrium rows (fwd - rev cancellation) don't trip it on roundoff
-  std::ostringstream err;
-  err << std::setprecision(17);
-  for (int i = 0; i < N; i++) {
-    double ref  = (i == 0) ? result.rhsEnergy : result.rhsMass[i-1];
-    double diff = std::abs(fJac[i] - ref);
-    double tol  = 1e-8 * std::max(std::abs(ref), 1e-6 * scale) + 1e-300;
-    if (diff > tol) {
-      std::string var = (i == 0) ? std::string("T")
-                                 : model.d_mech.name(model.d_mech.trackedToAll(i-1));
-      err << "  d" << var << "/dt: chemStep " << ref << ", library " << fJac[i] << "\n";
-    }
-  }
-  if (!err.str().empty()) {
-    std::ostringstream warn;
-    warn << "gasCombustion: jacobianLibrary '" << d_libPath << "' RHS disagrees with chemStep "
-         << "at cell " << c << ":\n" << err.str()
-         << "Regenerate the library with mech2jac.py";
-    throw InvalidValue(warn.str(), __FILE__, __LINE__);
-  }
-}
-
-// True if any species (closure included) is below -negativeY_tol, the same
-// threshold computeStableTimeStep uses to reject a timestep
-bool gasCombustion::expRB32Integrator::hasNegativeY(const gasCombustion& model,
-                                                    const std::vector<double>& Y) const
-{
-  for (int j = 0; j < model.d_nAll; j++){
-    if (Y[j] < -model.d_negYTol){
-      return true;
-    }
-  }
-  return false;
-}
-
-// The exponential Rosenbrock 32 method (exprb32, Hochbruck-Ostermann-Schweitzer).
-// Embedded pair for adaptive timestep control:
-//   predictor  y* = y0 + h phi1(hJ) f(y0)            (2nd order, exponential Rosenbrock-Euler)
-//   corrector  y1 = y* + 2h phi3(hJ) D_n             (3rd order, carried solution)
-// with D_n = f(y*) - f(y0) - J (y* - y0) and J = df/dy evaluated at y0.
-void gasCombustion::expRB32Integrator::subcycleChemistry(gasCombustion& model,
-                                                      const double Tstart,
-                                                      const std::vector<double>& Ystart,
-                                                      const double rho_kg,
-                                                      const double cellVol,
-                                                      const double dtSI,
-                                                      const IntVector& c,
-                                                      subcycleResult& res) const
-{
-  // ------------------------------------------------------------
-  // Constant-Volume ODE Integration t -> t + dt_advection using exprb32
-  // ------------------------------------------------------------
-  res.T = Tstart;
-  res.Y = Ystart;
-  res.engSrc = 0.0;
-  res.massSrc.assign(model.d_nTracked, 0.0);
-  res.dtChemMin   = dtSI;
-  res.iworstAtMin = -1;
-
-  // State size: temperature + tracked species. J is N x N with row/column
-  // 0 = T and row/column i >= 1 = tracked species i-1; the packed vectors
-  // below use the same order.
-  // Y is ALL-species ordered: map tracked -> all with trackedToAll().
-  const int N = model.d_nTracked + 1;
-
-  // short names for the reusable scratch
-  ChemStepResult& result1 = res.result1;
-  ChemStepResult& result2 = res.result2;
-  std::vector<double>& Yorig = res.Yorig;
-  std::vector<double>& Ypred = res.Ypred;
-  std::vector<double>& Ynew  = res.Yheun;   // reuses the Heun scratch slot for the 3rd-order solution
-  Ypred = Ystart;
-  Ynew  = Ystart;
-
-  std::vector<double>& fvec  = res.fvec;   // f(y0), packed [T, tracked]
-  std::vector<double>& du    = res.du;     // predictor increment y* - y0, packed
-  std::vector<double>& Dn    = res.Dn;     // nonlinear remainder D_n, packed
-  std::vector<double>& phiV  = res.phiV;   // phi_k(hJ) v, packed
-  std::vector<double>& fJac  = res.fJac;   // library RHS (for the one-time chemStep check)
-  std::vector<double>& J     = res.J;      // flat row-major N x N
-  std::vector<double>& stepJ = res.stepJ;
-  fvec.resize(N);
-  du.resize(N);
-  Dn.resize(N);
-  phiV.resize(N);
-  fJac.resize(N);
-  J.resize(N*N);
-  stepJ.resize(N*N);
-
-  double dtChem = dtSI;
-  double t      = 0.0;
-  double Torig;
-  double Tpred;              // 2nd-order exponential Euler predictor (embedded error estimate)
-  double Tnew;               // 3rd-order exprb32 solution
-  double Ysum;
-
-  double errNorm     = 1.0;   // weighted-RMS error over full state (normalized: accept if <= 1)
-  int    iworst      = -1;    // variable limiting the current trial (all-species index, or nAll = T)
-
-  if (model.d_doChemistry) while (t < dtSI){
-
-    // Change timestep if needed to end exactly at dt_advection
-    if ((t + dtChem) > dtSI){
-      dtChem = dtSI - t;
-      if (dtChem <= 1e-15) break;  // avoid machine-precision steps at end of interval
-    }
-
-    Torig = res.T;
-    Yorig = res.Y;
-    bool accepted = false;
-
-    // Rates and Jacobian depend only on the start state -- evaluate once per
-    // outer step and reuse on every trial step size
-    model.chemStep(Torig, Yorig, rho_kg, cellVol, result1);
-    evaluateJacobian(Torig, Yorig, rho_kg, fJac, J);
-    if (!d_rhsChecked.exchange(true)){
-      checkLibraryRHS(model, result1, fJac, c);
-    }
-    fvec[0] = result1.rhsEnergy;
-    for (int i = 1; i < N; i++){
-      fvec[i] = result1.rhsMass[i-1];
-    }
-
-    while (!accepted && dtChem > 1e-15){
-
-      // phi functions depend on h*J, so they must be rebuilt for every trial
-      // dtChem.  phiPrepare does the matrix work (balancing, scaling, e^(hJ/2^l));
-      // the two phiAction calls below are matrix-vector only (gasCombustionPhi.h)
-      for (int n = 0; n < N*N; n++){
-        stepJ[n] = dtChem * J[n];
-      }
-      phiPrepare(stepJ, N, res.phiWs);
-
-      // Predictor Step y* = y + dt * phi1(h Jn) fn
-      phiAction(res.phiWs, 1, fvec, phiV);
-      Tpred = Torig + dtChem * phiV[0];
-      Ypred = Yorig;
-      Ysum  = 0.0;
-      for (int i = 1; i < N; i++){
-        int a = model.d_mech.trackedToAll(i-1);
-        Ypred[a] += dtChem * phiV[i];
-        Ysum     += Ypred[a];
-      }
-      Ypred[model.d_closure] = 1.0 - Ysum;
-
-      // Positivity: exponential integrators do not preserve Y >= 0. A negative
-      // predictor would feed negative concentrations into chemStep (nonphysical
-      // rates, NaN for non-integer orders), so shrink and retry before evaluating it.
-      if (hasNegativeY(model, Ypred)){
-        dtChem *= model.d_max_shrink;
-        continue;
-      }
-
-      // Evaulate rates at predictor
-      model.chemStep(Tpred, Ypred, rho_kg, cellVol, result2);
-
-      // Predictor increment du = y* - y, packed [T, tracked]
-      du[0] = Tpred - Torig;
-      for (int i = 1; i < N; i++){
-        int a = model.d_mech.trackedToAll(i-1);
-        du[i] = Ypred[a] - Yorig[a];
-      }
-
-      // nonlinear remainder D_n = f(y*) - f(y) - J(y* - y)
-      Dn[0] = result2.rhsEnergy - result1.rhsEnergy;
-      for (int i = 1; i < N; i++){
-        Dn[i] = result2.rhsMass[i-1] - result1.rhsMass[i-1];
-      }
-      for (int i = 0; i < N; i++){
-        for (int k = 0; k < N; k++){
-          Dn[i] -= J[i*N + k] * du[k];
-        }
-      }
-
-      // Final update y_n+1 = y* + 2 dt * phi3(h Jn) Dn
-      phiAction(res.phiWs, 3, Dn, phiV);
-      Tnew = Tpred + 2 * dtChem * phiV[0];
-      Ynew = Ypred;
-      Ysum = 0.0;
-      for (int i = 1; i < N; i++){
-        int a = model.d_mech.trackedToAll(i-1);
-        Ynew[a] += 2 * dtChem * phiV[i];
-        Ysum    += Ynew[a];
-      }
-      Ynew[model.d_closure] = 1.0 - Ysum;
-
-      // Positivity of the carried solution: reject locally rather than relying on
-      // the global recompute in computeStableTimeStep, which shrinks delT for the
-      // whole domain and does not directly control dtChem
-      if (hasNegativeY(model, Ynew)){
-        dtChem *= model.d_max_shrink;
-        continue;
-      }
-
-      // ----------------------------------------------------------
-      // Weighted-RMS error over the WHOLE integrated state.
-      // Embedded estimate: e = y_new - y* = 2h phi3(hJ) D_n, the local
-      // error of the 2nd-order (exponential Euler) member; the 3rd-order
-      // exprb32 solution is what gets carried (local extrapolation).
-      // Same per-variable scale sc = rtol*|y| + atol as the Heun integrator.
-      // ----------------------------------------------------------
-      errNorm = 0.0;
-      double worst = 0.0;
-      iworst = -1;
-      int nNorm = 0;
-      for (int j = 0; j < model.d_nAll; j++){
-        if (j == model.d_closure) continue;          // closure species: set by difference, not integrated
-        double e  = Ynew[j] - Ypred[j];
-        double sc = model.d_rtol * std::abs(Ynew[j]) + model.d_atol_Y;
-        double r  = e / sc;
-        errNorm  += r * r;
-        if (std::abs(r) > worst){ worst = std::abs(r); iworst = j; }
-        nNorm++;
-      }
-      {                                        // temperature term, separate Kelvin floor
-        double e  = Tnew - Tpred;
-        double sc = model.d_rtol * std::abs(Tnew) + model.d_atol_T;
-        double r  = e / sc;
-        errNorm  += r * r;
-        if (std::abs(r) > worst){ worst = std::abs(r); iworst = model.d_nAll; } // nAll flags T
-        nNorm++;
-      }
-      errNorm = std::sqrt(errNorm / nNorm);
-
-      // h_new = safety * h * errNorm^(-1/(p+1)); estimate is for the
-      // 2nd-order member, so p=2 -> exponent -1/3
-      double fac = model.d_safety * std::pow(std::max(errNorm, 1e-300), -1.0/3.0);
-      fac        = std::min(model.d_max_grow, std::max(model.d_max_shrink, fac));
-
-      if (errNorm <= 1.0){ // accept exprb32 solution
-        // Mass source = actual change in carried Y (consistent with res.Y by construction)
-        for (int j = 0; j < model.d_nTracked; j++){
-          int a = model.d_mech.trackedToAll(j);
-          res.massSrc[j] += Ynew[a] - Yorig[a];
-        }
-        // Energy released this step as the exact state-function difference of the
-        // sensible energy at constant volume (same form the caller uses for the ICE
-        // source), so per-step increments telescope to that total. A trapezoid of
-        // q_dot is inaccurate over the large stiff steps this method takes.
-        res.engSrc += rho_kg * cellVol *
-                      ( model.d_mech.sensibleEnergy(Tnew, Ynew) - model.d_mech.sensibleEnergy(Torig, Yorig) );
-        res.Y       = Ynew;
-        res.T       = Tnew;
-        if (dtChem < res.dtChemMin){ res.dtChemMin = dtChem; res.iworstAtMin = iworst; }
-        t          += dtChem;
-        dtChem     *= fac;
-        accepted    = true;
-      } else { // reject: shrink and retry from the same start state (result1 and J still valid)
-        dtChem     *= fac;
-      }
-    } // adaptive time stepping
-
-    // Throw error if never converges
-    if (!accepted){
-      std::ostringstream warn;
-      warn << "Chemistry integration never converged! At cell " << c;
-      throw InvalidValue(warn.str(), __FILE__, __LINE__);
-    }
-  } // dt_advection time integration
-}
-
 
 //______________________________________________________________________
 //

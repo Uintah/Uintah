@@ -24,11 +24,14 @@
 
 #include <CCA/Components/Models/FluidsBased/gasCombustionMechanism.h>
 
-#include <CCA/Components/ProblemSpecification/ProblemSpecReader.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
+
+#include <libxml/parser.h>
+#include <libxml/tree.h>
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -172,26 +175,54 @@ double toJoulesPerMol(double value, const std::string& units, const std::string&
 } // unnamed namespace
 
 //______________________________________________________________________
-//  parse: single entry point.  Loads the XML mechanism file with
-//  Uintah's ProblemSpecReader, runs every parser stage in dependency
-//  order, then validates that the stages left the object consistent.
+//  parse: reads the XML mechanism file into a string and hands it to
+//  parseXML.
 //______________________________________________________________________
 void ReactionMech::parse(const std::string& filename,
                          const std::string& closureSpecies)
 {
-  d_filename = filename;
-
-  // Load the XML file.  The root element may either be <mechanism> or
-  // contain one (e.g. wrapped for reuse inside a larger file).
-  ProblemSpecP root = ProblemSpecReader().readInputFile(filename);
-  if (!root) {
+  std::ifstream in(filename, std::ios::in | std::ios::binary);
+  if (!in) {
     throw std::runtime_error("ReactionMech: could not read mechanism file: " + filename);
   }
+  std::ostringstream text;
+  text << in.rdbuf();
+  parseXML(text.str(), closureSpecies, filename);
+}
+
+//______________________________________________________________________
+//  parseXML: single entry point.  Parses the XML mechanism text from
+//  memory (same libxml2 flags as ProblemSpecReader), wraps the root in a
+//  ProblemSpec, runs every parser stage in dependency order, then
+//  validates that the stages left the object consistent.  sourceName is
+//  used only in messages.
+//______________________________________________________________________
+void ReactionMech::parseXML(const std::string& xmlText,
+                            const std::string& closureSpecies,
+                            const std::string& sourceName)
+{
+  d_filename = sourceName;
+
+  xmlDocPtr doc = xmlReadMemory(xmlText.c_str(), static_cast<int>(xmlText.size()), nullptr, nullptr,
+                                XML_PARSE_PEDANTIC | XML_PARSE_NOBLANKS);
+  if (doc == nullptr) {
+    throw std::runtime_error("ReactionMech: could not read mechanism file: " + sourceName);
+  }
+  xmlNode* rootNode = xmlDocGetRootElement(doc);
+  if (rootNode == nullptr) {
+    xmlFreeDoc(doc);
+    throw std::runtime_error("ReactionMech: could not read mechanism file: " + sourceName);
+  }
+
+  // The ProblemSpec owns the document (toplevel = true) and frees it on
+  // destruction.  The root element may either be <mechanism> or contain
+  // one (e.g. wrapped for reuse inside a larger file).
+  ProblemSpecP root = new ProblemSpec(rootNode, true);
 
   ProblemSpecP mech_ps = (root->getNodeName() == "mechanism")
                        ? root : root->findBlock("mechanism");
   if (!mech_ps) {
-    throw std::runtime_error("ReactionMech: no <mechanism> block in file: " + filename);
+    throw std::runtime_error("ReactionMech: no <mechanism> block in file: " + sourceName);
   }
 
   assignSpeciesIndices(mech_ps, closureSpecies);
@@ -1072,6 +1103,11 @@ void ReactionMech::sensibleEnthalpyAllSpecies(double T, std::vector<double>& hs)
 }
 
 double ReactionMech::sensibleEnergy(double T, const std::vector<double>& Y) const
+{
+  return sensibleEnergy(T, Y.data());
+}
+
+double ReactionMech::sensibleEnergy(double T, const double* Y) const
 {
   double e_s = 0.0;
   for (int k = 0; k < d_nAll; k++) {
