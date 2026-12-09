@@ -96,10 +96,19 @@ ifeq ($(BUILD_ICE),yes)
   # program: with --enable-sci-malloc (dbg builds) the Core libraries allocate
   # with scinew from the SCI allocator, so the tool's malloc/free/new/delete
   # must come from that library too, not glibc (else "munmap_chunk(): invalid pointer").
-  MECH_MALLOCLIB := $(subst /,_,$(MALLOCLIB))
-  MECH_CORELIBS := $(foreach l,$(MECH_MALLOCLIB) Core_ProblemSpec Core_Exceptions Core_Util Core_Math,$(LIBDIR)/lib$(l).$(SO_OR_A_FILE))
-  MECH_LINK     := -L$(LIBDIR) -l$(MECH_MALLOCLIB) -lCore_ProblemSpec -lCore_Exceptions -lCore_Util -lCore_Math \
-                   $(XML2_LIBRARY) $(MPI_LIBRARY) $(LDRUN_PREFIX)$(LIBDIR_ABS)
+  #
+  # Static builds link .a archives, which carry no dependencies of their own:
+  # use the ordered Core list and system libraries from configVars, as the
+  # static testprograms do (e.g. Core_Exceptions needs $(DL_LIBRARY) for dladdr).
+  ifeq ($(IS_STATIC_BUILD),yes)
+    MECH_PSELIBS  := $(CORE_STATIC_PSELIBS)
+    MECH_SYSLIBS  := $(CORE_STATIC_LIBS)
+  else
+    MECH_PSELIBS  := $(subst /,_,$(MALLOCLIB)) Core_ProblemSpec Core_Exceptions Core_Util Core_Math
+    MECH_SYSLIBS  := $(XML2_LIBRARY) $(MPI_LIBRARY)
+  endif
+  MECH_CORELIBS := $(foreach l,$(MECH_PSELIBS),$(LIBDIR)/lib$(l).$(SO_OR_A_FILE))
+  MECH_LINK     := -L$(LIBDIR) $(addprefix -l,$(MECH_PSELIBS)) $(MECH_SYSLIBS) $(LDRUN_PREFIX)$(LIBDIR_ABS)
   MECH_MECHSRC  := $(SRCTOP)/$(MECH_FB)/gasCombustionMechanism.cc \
                    $(SRCTOP)/$(MECH_FB)/gasCombustionMechanism.h
 
