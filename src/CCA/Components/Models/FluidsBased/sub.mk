@@ -92,8 +92,13 @@ ifeq ($(BUILD_ICE),yes)
   # rewrite the names file only if the set of names changed
   MECH_DUMMY := $(shell mkdir -p $(MECH_GENDIR); if [ "`cat $(MECH_NAMEFILE) 2>/dev/null`" != "$(MECH_NAMES)" ]; then echo "$(MECH_NAMES)" > $(MECH_NAMEFILE); fi)
 
-  MECH_CORELIBS := $(foreach l,Core_ProblemSpec Core_Exceptions Core_Util Core_Math,$(LIBDIR)/lib$(l).$(SO_OR_A_FILE))
-  MECH_LINK     := -L$(LIBDIR) -lCore_ProblemSpec -lCore_Exceptions -lCore_Util -lCore_Math \
+  # The malloc library ($(MALLOCLIB)) goes first, as program.mk does for every
+  # program: with --enable-sci-malloc (dbg builds) the Core libraries allocate
+  # with scinew from the SCI allocator, so the tool's malloc/free/new/delete
+  # must come from that library too, not glibc (else "munmap_chunk(): invalid pointer").
+  MECH_MALLOCLIB := $(subst /,_,$(MALLOCLIB))
+  MECH_CORELIBS := $(foreach l,$(MECH_MALLOCLIB) Core_ProblemSpec Core_Exceptions Core_Util Core_Math,$(LIBDIR)/lib$(l).$(SO_OR_A_FILE))
+  MECH_LINK     := -L$(LIBDIR) -l$(MECH_MALLOCLIB) -lCore_ProblemSpec -lCore_Exceptions -lCore_Util -lCore_Math \
                    $(XML2_LIBRARY) $(MPI_LIBRARY) $(LDRUN_PREFIX)$(LIBDIR_ABS)
   MECH_MECHSRC  := $(SRCTOP)/$(MECH_FB)/gasCombustionMechanism.cc \
                    $(SRCTOP)/$(MECH_FB)/gasCombustionMechanism.h
