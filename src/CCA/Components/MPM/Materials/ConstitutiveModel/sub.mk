@@ -60,7 +60,6 @@ SRCS   += \
         $(SRCDIR)/JWLppMPM.cc                   \
         $(SRCDIR)/UCNH.cc                       \
         $(SRCDIR)/UCNHVar.cc                   \
-        $(SRCDIR)/Diamm.cc                       \
         $(SRCDIR)/P_Alpha.cc                    \
         $(SRCDIR)/SoilFoam.cc                   \
         $(SRCDIR)/NonLocalDruckerPrager.cc      \
@@ -78,7 +77,8 @@ SRCS   += \
 ifneq ($(NO_FORTRAN),yes)
   SRCS   += \
        $(SRCDIR)/HypoElasticFortran.cc         \
-       $(SRCDIR)/Kayenta.cc
+       $(SRCDIR)/Kayenta.cc                    \
+       $(SRCDIR)/Diamm.cc
 endif
 
 SUBDIRS := \
