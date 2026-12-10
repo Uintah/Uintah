@@ -47,6 +47,7 @@
 #define TNT_VEC_H
 
 #include "tnt_subscript.h"
+#include <Core/Malloc/Allocator.h>  // scinew
 #include <cstdlib>
 #include <cassert>
 #include <iostream>

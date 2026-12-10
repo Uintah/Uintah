@@ -31,6 +31,14 @@
 
 #include <sci_defs/uintah_defs.h> // For FIX_NAME
 
+#include <cmath>
+#include <iostream>
+#include <sstream>
+#include <Core/Exceptions/InvalidValue.h>
+#include <vector>
+
+namespace Uintah {}  // lets the using-directives below stand alone
+
 // declare lapack eigenvalue solver
 extern "C"{
 # define DSYEV FIX_NAME(dsyev)

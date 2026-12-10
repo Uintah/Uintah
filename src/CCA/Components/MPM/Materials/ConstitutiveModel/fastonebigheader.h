@@ -95,6 +95,7 @@
 #ifdef __SSE2__
 
 #include <emmintrin.h>
+#include <iostream>
 
 #ifdef __cplusplus
 namespace {

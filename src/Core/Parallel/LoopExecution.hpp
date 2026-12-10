@@ -38,6 +38,7 @@
 #include <Core/Parallel/ExecutionObject.h>
 #include <Core/Parallel/Parallel.h>
 #include <Core/Exceptions/InternalError.h>
+#include <Core/Geometry/IntVector.h>  // IntVector used in the iterSpace overloads
 
 #include <sci_defs/gpu_defs.h>
 

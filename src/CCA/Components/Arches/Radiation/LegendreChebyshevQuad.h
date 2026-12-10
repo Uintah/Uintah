@@ -1,5 +1,10 @@
 #ifndef Gauss_Legendre_Chebyshev_quadrature_h
 #define Gauss_Legendre_Chebyshev_quadrature_h
+
+#include <sci_defs/uintah_defs.h>  // FIX_NAME
+
+#include <cmath>
+#include <vector>
 extern "C"{
 # define DGEEV FIX_NAME(dgeev)
 void DGEEV( char* jobvl, char* jobvr, int* n, double* a,

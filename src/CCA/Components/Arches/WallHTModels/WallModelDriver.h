@@ -4,6 +4,10 @@
 #include <Core/Grid/LevelP.h>
 #include <Core/Util/DebugStream.h>
 #include <Core/Grid/MaterialManagerP.h>
+#include <CCA/Ports/SchedulerP.h>
+#include <CCA/Ports/DataWarehouse.h>
+#include <Core/Exceptions/InvalidValue.h>
+#include <Core/Grid/Variables/CCVariable.h>
 #include <Core/ProblemSpec/ProblemSpecP.h>
 #include <Core/GeometryPiece/GeometryPiece.h>
 #include <Core/GeometryPiece/GeometryPieceFactory.h>

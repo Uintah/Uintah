@@ -26,6 +26,7 @@
 #define JAMA_CHOLESKY_H
 
 #include "math.h"
+#include "tnt.h"
         /* needed for sqrt() below. */
 
 

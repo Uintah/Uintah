@@ -31,9 +31,11 @@
 #include "tnt_array2d.h"
 #include "tnt_array2d_utils.h"
 #include "tnt_math_utils.h"
+#include <algorithm>
 
 
 using namespace TNT;
+using std::max;  // TNT only provides min (and MAX)
 
 namespace JAMA
 {

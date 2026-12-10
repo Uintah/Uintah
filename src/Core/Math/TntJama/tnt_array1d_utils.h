@@ -47,6 +47,9 @@
 /*#include <cstdlib> */
 /*#include <cassert> */
 
+#include <iostream>
+#include "tnt_array1d.h"
+
 namespace TNT
 {
 

@@ -28,6 +28,7 @@
 #define Uintah_Component_Arches_ClassicTableInterface_h
 
 #include <CCA/Components/Arches/ChemMixV2/ClassicTable.h>
+#include <CCA/Components/Arches/ChemMix/MixingRxnModel.h>  // base class
 
 #define MAX_NUM_DEP_VARS 15
 

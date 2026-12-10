@@ -6,6 +6,7 @@
 #include <CCA/Ports/DataWarehouseP.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Grid/MaterialManagerP.h>
+#include <Core/Grid/MaterialManager.h>  // complete type for inline MaterialManagerP use
 #include <Core/Grid/Variables/VarLabel.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Parallel/Parallel.h>

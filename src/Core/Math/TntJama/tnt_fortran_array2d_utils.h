@@ -46,6 +46,7 @@
 #define TNT_FORTRAN_ARRAY2D_UTILS_H
 
 #include <iostream>
+#include "tnt_fortran_array2d.h"
 
 namespace TNT
 {

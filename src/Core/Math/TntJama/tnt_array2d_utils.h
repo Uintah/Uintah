@@ -44,6 +44,9 @@
 #ifndef TNT_ARRAY2D_UTILS_H
 #define TNT_ARRAY2D_UTILS_H
 
+#include <iostream>
+#include "tnt_array2d.h"
+
 namespace TNT
 {
 

@@ -38,6 +38,7 @@
 #include <Core/Grid/MaterialManagerP.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <typeinfo>
+#include <vector>
 
 namespace Uintah {
 
@@ -106,7 +107,7 @@ namespace Uintah {
                                                              
   void Lodi_maxMach_patchSubset(const LevelP& level,
                                  MaterialManagerP& materialManager,
-                                 vector<PatchSubset*> &);
+                                 std::vector<PatchSubset*> &);
                                   
   bool is_LODI_face(const Patch* patch,
                   Patch::FaceType face,
@@ -134,7 +135,7 @@ namespace Uintah {
 
   void getBoundaryEdges(const Patch* patch,
                         const Patch::FaceType face,
-                        vector<Patch::FaceType>& face0);
+                        std::vector<Patch::FaceType>& face0);
                                  
   int remainingVectorComponent(int dir1, int dir2);
   

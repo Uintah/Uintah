@@ -26,6 +26,7 @@
 #define JAMA_LU_H
 
 #include "tnt.h"
+#include "tnt_math_utils.h"  // TNT::min
 
 using namespace TNT;
 
