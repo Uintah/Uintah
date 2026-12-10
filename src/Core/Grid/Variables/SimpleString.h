@@ -26,6 +26,7 @@
 #define UINTAH_HOMEBREW_SimpleString_H
 
 #include <string>
+#include <cstring>
 
 namespace Uintah {
    /**************************************

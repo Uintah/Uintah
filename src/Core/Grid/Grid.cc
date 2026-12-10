@@ -24,6 +24,7 @@
 
 
 #include <Core/Grid/Grid.h>
+#include <CCA/Ports/LoadBalancer.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 
 #include <Core/Exceptions/InvalidGrid.h>

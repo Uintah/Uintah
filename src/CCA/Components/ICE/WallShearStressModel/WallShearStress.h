@@ -26,6 +26,7 @@
 #define _WALLSHEARSTRESS_H
 
 #include <Core/Grid/Variables/CCVariable.h>
+#include <CCA/Ports/SchedulerP.h>
 #include <Core/Grid/Variables/SFCXVariable.h>
 #include <Core/Grid/Variables/SFCYVariable.h>
 #include <Core/Grid/Variables/SFCZVariable.h>
@@ -34,7 +35,6 @@
 #include <Core/Grid/Patch.h>
 #include <Core/Grid/MaterialManagerP.h>
 
-#include <Core/Grid/Patch.h>
 #include <Core/Geometry/Vector.h>
 
 

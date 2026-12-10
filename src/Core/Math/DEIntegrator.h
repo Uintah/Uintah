@@ -3,6 +3,7 @@
 
 #include <Core/Math/DEIntegrationConstants.h>
 #include <float.h>
+#include <cmath>
 
 /*! Numerical integration in one dimension using the double expontial method of M. Mori. */
 /* Source: http://www.codeproject.com/KB/recipes/FastNumericalIntegration.aspx */

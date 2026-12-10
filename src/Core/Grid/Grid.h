@@ -25,8 +25,6 @@
 #ifndef UINTAH_HOMEBREW_GRID_H
 #define UINTAH_HOMEBREW_GRID_H
 
-#include <CCA/Ports/LoadBalancer.h>
-
 #include <Core/Geometry/BBox.h>
 #include <Core/Geometry/IntVector.h>
 #include <Core/Geometry/Point.h>
@@ -44,6 +42,7 @@
 namespace Uintah {
 
   class ProcessorGroup;
+  class LoadBalancer;
   class Patch;
 /**************************************
 

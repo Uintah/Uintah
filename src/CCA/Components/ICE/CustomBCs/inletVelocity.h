@@ -26,6 +26,7 @@
 #define ICE_CUSTOMBCS_INLETVELOCITY_H
 
 #include <CCA/Ports/DataWarehouse.h>
+#include <Core/Grid/MaterialManagerP.h>
 #include <CCA/Components/ICE/Core/ICELabel.h>
 
 #include <Core/Grid/Patch.h>

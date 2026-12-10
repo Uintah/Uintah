@@ -1,6 +1,7 @@
 #ifndef UT_CoalModelFactory_h
 #define UT_CoalModelFactory_h
 #include <CCA/Components/Arches/ArchesLabel.h>
+#include <CCA/Ports/SchedulerP.h>
 #include <CCA/Components/Arches/ArchesVariables.h>
 #include <CCA/Ports/DataWarehouseP.h>
 #include <Core/ProblemSpec/ProblemSpec.h>

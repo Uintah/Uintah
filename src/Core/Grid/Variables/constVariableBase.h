@@ -25,6 +25,8 @@
 #ifndef UINTAH_HOMEBREW_CONSTVARIABLEBASE_H
 #define UINTAH_HOMEBREW_CONSTVARIABLEBASE_H
 
+#include <cstddef>
+
 
 namespace Uintah {
 

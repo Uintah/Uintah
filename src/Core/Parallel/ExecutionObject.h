@@ -45,6 +45,7 @@
 #ifndef EXECUTIONOBJECT_H_
 #define EXECUTIONOBJECT_H_
 #include <Core/Exceptions/InternalError.h>
+#include <iostream>
 
 #include <sci_defs/gpu_defs.h>
 

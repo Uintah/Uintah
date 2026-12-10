@@ -27,6 +27,7 @@
 
 // Headers
 #include <Core/Util/Assert.h>
+#include <Core/Malloc/Allocator.h>
 
 // Base Class
 #include <Core/Math/StaticObjectArray.h>

@@ -32,6 +32,7 @@
 #include <Core/Grid/Variables/ComputeSet.h>
 
 namespace Uintah {
+  class DataArchive;
 
   class DataWarehouse;
   class Material;

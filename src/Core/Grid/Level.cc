@@ -23,6 +23,7 @@
  */
 
 #include <Core/Grid/Level.h>
+#include <CCA/Ports/LoadBalancer.h>
 
 #include <Core/Exceptions/InvalidGrid.h>
 #include <Core/Exceptions/ProblemSetupException.h>

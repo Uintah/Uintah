@@ -26,6 +26,7 @@
 #define _TURBULENCE_H
 
 #include <CCA/Ports/DataWarehouse.h>
+#include <Core/Grid/MaterialManagerP.h>
 #include <Core/Grid/Variables/ComputeSet.h>
 #include <Core/Grid/Variables/CCVariable.h>
 #include <Core/Grid/Variables/SFCXVariable.h>

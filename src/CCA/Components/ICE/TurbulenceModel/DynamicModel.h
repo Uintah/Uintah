@@ -26,6 +26,7 @@
 #define UINTAH_DYNAMICMODEL_H
 
 #include <CCA/Components/ICE/TurbulenceModel/Turbulence.h>
+#include <Core/Grid/MaterialManagerP.h>
 #include <CCA/Components/ICE/TurbulenceModel/SmagorinskyModel.h>
 
 namespace Uintah {
