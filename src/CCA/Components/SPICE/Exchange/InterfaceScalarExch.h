@@ -27,53 +27,105 @@
 
 #include <CCA/Components/Models/MultiMatlExchange/Scalar.h>
 
-#include <Core/Grid/Variables/CCVariable.h>
-#include <Core/Grid/Variables/CellIterator.h>
-
-#include <vector>
+#include <algorithm>
 
 namespace Uintah {
 
   class ExchangeCoefficients;
-  class VarLabel;
 
 namespace ExchangeModels{
 
 /*______________________________________________________________________
- InterfaceScalarExch: the scalar (Kashiwa) exchange model plus the gas-solid
- interface options of FSPICE (SPICE + MPM), from <CFD><SPICE><CentralUpwind>.
- SPICE swaps it in for ICE's ScalarExch when MPM materials and one of the
- options below are on; with all of them off it is ScalarExch.
+ InterfaceScalarExch (FSPICE): ICE's scalar exchange, applied to the mass each
+ material really has in the cell.
 
-   setParticleAware (<interfaceExchange> particles/conduction)
-       no gas-MPM HEAT exchange in a cell without particles (sharp particle
-       solid fraction solidVolFracP_CC below particleExchMin and not inside
-       the solid by the node test solidInteriorP_CC, all 8 nodes at least
-       5% solid), and no gas-MPM FACE momentum exchange
-       between two particle-free cells.  Heat moves at the material
-       interface; a cell without particles holds only the node-averaged
-       smear of the solid's mass, and the stock 1e15 lock there cooled the
-       gas next to a wall into a dense layer that KT spread over ~4 cells,
-       and held its face velocity at the smear's, so gas could not refill
-       the cell in front of a wall that cooled it.  Cell-centred momentum
-       exchange stays stock: without the drag tying the smear to the gas,
-       the smear's velocity change, mapped onto the front nodes, crushed the
-       wall's front particle layer (T2, to 3.5-5% of its volume).
-       noGasSolidHeatExch (<interfaceExchange> conduction): no gas-MPM heat
-       exchange in any cell; SPICE::interfaceConduction moves the heat.
+ The multi-material exchange is a force (heat) per unit volume,
+     f = K theta_m theta_n (u_n - u_m),       h = H theta_m theta_n (T_n - T_m)
+ (Guilkey et al. 2004, Eqs. 2-3).  ScalarExch turns it into a change per unit
+ mass of m with the factor theta_n K v_m, i.e. it assumes m's mass in the cell
+ is theta_m V/v_m.  In FSPICE the solid's volume fraction follows its particles
+ (FSPICE::interpolateNCToCC_0) while its Lagrangian cell mass stays the MPMICE
+ node average (the CC->NC round trip of the exchange needs that mass: the node
+ average of the mass and the node average of the cell rates are adjoint, so
+ the solid's momentum and energy are conserved).  The two differ next to a
+ surface: the node average puts some of the solid's mass in the gas cell in
+ front of it, where theta_s = 0.  With v_m there that mass was locked to the
+ gas (theta_g K v_s) while the gas did not feel it (theta_s = 0): energy and
+ momentum were created, and the wall heated through its surface nodes.
 
-   setTangentialSlip (<interfaceShear> slip/model)
-       in a cell without particles the gas-MPM momentum exchange acts only
-       along the surface normal (grad solidVolFracP_CC); its tangential part
-       is scaled by 1 - the particle-free weight.  Cut cells (gas and
-       particles) keep the full lock.  With the stock lock the gas in the
-       cell in front of a wall moves with the wall in every direction: a
-       no-slip wall half a cell off the surface at any viscosity.
+ Here the per-mass factor uses the material's exchange specific volume
+     v_m,ex = theta_m V / M_m        (M_m = mass_L, the mass the task updates)
+ so that M_m dU_m = dt K theta_m theta_n V dU exactly, equal and opposite.  For
+ ICE materials theta = rho v, so v_ex = sp_vol: the stock value is kept and
+ gas-only results are unchanged.
+
+ No mixture lock across a sharp surface.  The exchange coefficients K, H
+ model materials that interpenetrate in a cell (Kashiwa's mixture): at 1e15
+ they lock the gas to the solid's velocity and temperature.  With the solid's
+ volume fraction from its particles, a cell the surface cuts holds the gas on
+ one side of the surface, not mixed with the solid, and the lock forced that
+ gas to move with the solid: it could neither flow around an advancing
+ surface nor leave ahead of it faster than the surface arrived, and was left
+ inside the solid (moving wedge: 10% gas by volume in every cell the base
+ swept).  So gas-solid K and H are scaled by lockWeight: 1 in a cell where the
+ only gas is trace gas (the placeholder inside the solid, which rides with
+ it), 0 where real gas shares the cell with the solid.  There the solid acts
+ on the gas through the surface only: the kinematic face condition below,
+ SPICE::interfaceShear / interfaceConduction, and the gas's own pressure as
+ the solid takes or frees volume (FSPICE::computeEquilibrationPressure).
+ Exchange among the ICE materials is unchanged.
+
+ Face exchange: at a face between a cell holding the solid with only trace
+ gas and a cell with real gas the face is the solid's surface, and the gas's
+ normal velocity there is the solid's (no-penetration).  The stock face lock
+ reaches that only approximately (face theta = 1/2 on each side, so the gas's
+ own pressure-driven face velocity leaks through with weight ~
+ theta_g v_s/v_g): next to a pure solid cell that leak is a volume flux the
+ pressure equation divides by the solid's compressibility, an explicit
+ solid-acoustic loop that grows as (dt c_s/dx)^2 per step when the time step
+ follows the gas.  So after the stock exchange every material takes the
+ solid's face velocity there (its own, pre-exchange face velocity: the lock
+ would otherwise pull it toward the gas), weighted by
+ |lockWeight_L - lockWeight_R|.  A face next to a cut cell is not the surface
+ (the surface is inside the cell) and keeps the unlocked velocities.
 ______________________________________________________________________*/
-
   class InterfaceScalarExch : public ScalarExch {
-
   public:
+    //  trace gas: the gas volume fraction at or below which the gas in a cell
+    //  with solid is the solid's placeholder (as LODI2.cc, gasCombustion and
+    //  FSPICE::computeEquilibrationPressure); 10x that is real gas
+    static constexpr double traceVolFrac = 1.0e-3;
+    static constexpr double solidTiny    = 1.0e-9;    // MPM vol_frac below this: no solid
+
+    //  weight of the gas-solid mixture lock in a cell: 1 inside the solid, i.e.
+    //  where it holds only trace gas (linear in the gas fraction between 10
+    //  traceVolFrac and traceVolFrac), or where FSPICE's equilibration treats
+    //  the cell as MPMICE's mixture (gas room below phiMin/2, phiMin =
+    //  1 - coveredSolid: linear in the solid fraction from 1 - phiMin/2 to
+    //  1 - phiMin/4, the reverse of FSPICE::computeEquilibrationPressure's
+    //  cut-cell weight); 0 in a cut cell with real gas and where there is no
+    //  solid.  A cell the surface covers sends its gas away before its room
+    //  drops below phiMin (SPICE::computeCentralFluxes), so the mixture form
+    //  holds real gas only where the surface outran its predicted room (C6
+    //  wedge base at the domain's corner: unlocked, that gas took the solid's
+    //  pressure work and reached 1e8 K).  (The ramp used to start at room
+    //  1.5 phiMin: the lock on gas still held in the cut-cell form threw away
+    //  the kinetic energy of its slip, -0.5% of the inflow energy per ms in the
+    //  riding piston.)
+    double lockWeight( const double gasFrac, const double solidFrac ) const
+    {
+      if( !( solidFrac > solidTiny ) ){
+        return 0.0;
+      }
+      const double phiMin  = 1.0 - d_coveredSolid;
+      const double wTrace  = ( 10.0*traceVolFrac - gasFrac )/( 9.0*traceVolFrac );
+      const double wMixed  = ( solidFrac - ( 1.0 - 0.5*phiMin ) )/( 0.25*phiMin );
+      return std::min( 1.0, std::max( 0.0, std::max( wTrace, wMixed ) ) );
+    }
+
+    //  SPICE's d_ktCoveredSolid (fixed at 0.9; not an input)
+    void setCoveredSolid( const double s ){ d_coveredSolid = s; }
+
     InterfaceScalarExch( const ProblemSpecP     & prob_spec,
                          const MaterialManagerP & materialManager,
                          const bool               with_mpm );
@@ -82,51 +134,15 @@ ______________________________________________________________________*/
 
     virtual void problemSetup( const ProblemSpecP & prob_spec );
 
-    //  solidVolFracP_CC / solidInteriorP_CC (SPICELabel), stored with the
-    //  ICE material and computed by FSPICE::computeSolidVolFracP
-    void setSolidLabels( const VarLabel * solidVolFracP,
-                         const VarLabel * solidInteriorP )
-    {
-      d_solidVolFracPLabel  = solidVolFracP;
-      d_solidInteriorPLabel = solidInteriorP;
-    };
-
-    void setParticleAware( const double particleExchMin,
-                           const bool   noGasSolidHeatExch )
-    {
-      d_particleAwareExch  = true;
-      d_particleExchMin    = particleExchMin;
-      d_noGasSolidHeatExch = noGasSolidHeatExch;
-    };
-
-    void setTangentialSlip( const double particleExchMin )
-    {
-      d_tangentialSlip  = true;
-      d_particleExchMin = particleExchMin;
-    };
-
-    virtual void sched_AddExch_VelFC( SchedulerP           & sched,
-                                      const PatchSet       * patches,
-                                      const MaterialSubset * ice_matls,
-                                      const MaterialSubset * mpm_matls,
-                                      const MaterialSet    * all_matls,
-                                      customBC_globalVars  * BC_globalVars,
-                                      const bool recursion );
-
+    //  ScalarExch's face exchange, then the kinematic condition at a sharp
+    //  surface face (see below)
     virtual void addExch_VelFC( const ProcessorGroup * pg,
-                                const PatchSubset    * patch,
+                                const PatchSubset    * patches,
                                 const MaterialSubset * matls,
                                 DataWarehouse        * old_dw,
                                 DataWarehouse        * new_dw,
                                 customBC_globalVars  * BC_globalVars,
-                                const bool recursion );
-
-    virtual void sched_AddExch_Vel_Temp_CC( SchedulerP           & sched,
-                                            const PatchSet       * patches,
-                                            const MaterialSubset * ice_matls,
-                                            const MaterialSubset * mpm_matls,
-                                            const MaterialSet    * all_matls,
-                                            customBC_globalVars  * BC_globalVars );
+                                const bool             recursion );
 
     virtual void addExch_Vel_Temp_CC( const ProcessorGroup * pg,
                                       const PatchSubset    * patches,
@@ -134,40 +150,10 @@ ______________________________________________________________________*/
                                       DataWarehouse        * old_dw,
                                       DataWarehouse        * new_dw,
                                       customBC_globalVars  * BC_globalVars );
-
   private:
-    //  1 where a cell holds no particles, 0 where it does, a linear ramp
-    //  in between (see the .cc)
-    constCCVariable<double> particleFree( const constCCVariable<double> & boxFrac,
-                                          const constCCVariable<double> & interior,
-                                          const Patch                   * patch,
-                                          DataWarehouse                 * new_dw );
-
-    template<class constSFC, class SFC>
-    void vel_FC_exchange( CellIterator  iter,
-                          IntVector     adj_offset,
-                          int           numMatls,
-                          FastMatrix  & K,
-                          double        delT,
-                          std::vector<constCCVariable<double> >& vol_frac_CC,
-                          std::vector<constCCVariable<double> >& sp_vol_CC,
-                          std::vector< constSFC>               & vel_FC,
-                          std::vector< SFC >                   & sp_vol_FC,
-                          std::vector< SFC >                   & vel_FCME,
-                          const CCVariable<double>             * noParticles = nullptr,
-                          const std::vector<bool>              * isMPM       = nullptr );
-
-    ExchangeCoefficients * d_ifExchCoeff{nullptr};
-
-    const VarLabel * d_solidVolFracPLabel{nullptr};
-    const VarLabel * d_solidInteriorPLabel{nullptr};
-
-    bool   d_particleAwareExch{false};
-    double d_particleExchMin{0.1};
-    bool   d_noGasSolidHeatExch{false};
-    bool   d_tangentialSlip{false};
+    ExchangeCoefficients * d_ifExchCoeff{nullptr};   // ScalarExch's own copy is private
+    double d_coveredSolid{0.9};                       // SPICE's d_ktCoveredSolid (setCoveredSolid)
   };
 }
 }
-
 #endif

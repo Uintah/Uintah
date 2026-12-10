@@ -57,7 +57,7 @@
 #include <cmath>
 #include <vector>
 
-#define MAX_MATLS 8
+#define MAX_MATLS 8   // as in Scalar.cc
 
 using namespace Uintah;
 using namespace ExchangeModels;
@@ -91,447 +91,198 @@ void InterfaceScalarExch::problemSetup( const ProblemSpecP & prob_spec )
 }
 
 //______________________________________________________________________
-//
-constCCVariable<double> InterfaceScalarExch::particleFree( const constCCVariable<double> & boxFrac,
-                                                  const constCCVariable<double> & interior,
-                                                  const Patch                   * patch,
-                                                  DataWarehouse                 * new_dw )
-{
-  CCVariable<double> flag;
-  new_dw->allocateTemporary( flag, patch, Ghost::AroundCells, 1 );
-  flag.initialize( 0.0 );
-  //  cells where both inputs exist (boxFrac carries a ghost layer for
-  //  <interfaceShear> slip, interior none)
-  const IntVector l = Max( Max( flag.getLowIndex(),  boxFrac.getLowIndex() ),  interior.getLowIndex() );
-  const IntVector h = Min( Min( flag.getHighIndex(), boxFrac.getHighIndex() ), interior.getHighIndex() );
-  const double rampHalf = 0.05;
-  for( CellIterator it( l, h ); !it.done(); it++ ){
-    const IntVector c = *it;
-    const double w = ( d_particleExchMin + rampHalf - boxFrac[c] )/( 2.0*rampHalf );
-    flag[c] = ( interior[c] < 0.5 ) ? std::min( 1.0, std::max( 0.0, w ) ) : 0.0;
-  }
-  constCCVariable<double> out = flag;
-  return out;
-}
-
-//______________________________________________________________________
-//
-void InterfaceScalarExch::sched_AddExch_VelFC( SchedulerP            & sched,
-                                      const PatchSet        * patches,
-                                      const MaterialSubset  * ice_matls,
-                                      const MaterialSubset  * mpm_matls,
-                                      const MaterialSet     * all_matls,
-                                      customBC_globalVars   * BC_globalVars,
-                                      const bool recursion )
-{
-  Task* t = scinew Task( "ScalarExch::addExch_VelFC", this, &InterfaceScalarExch::addExch_VelFC,
-                         BC_globalVars, recursion);
-
-  printSchedule( patches, dbgExch, "InterfaceScalarExch::sched_AddExch_VelFC" );
-
-  if(recursion) {
-    t->requiresVar(Task::ParentOldDW, Ilb->delTLabel,getLevel(patches));
-  } else {
-    t->requiresVar(Task::OldDW,       Ilb->delTLabel,getLevel(patches));
-  }
-
-  Ghost::GhostType  gac   = Ghost::AroundCells;
-  Ghost::GhostType  gaf_X = Ghost::AroundFacesX;
-  Ghost::GhostType  gaf_Y = Ghost::AroundFacesY;
-  Ghost::GhostType  gaf_Z = Ghost::AroundFacesZ;
-  //__________________________________
-  // define parent data warehouse
-  // change the definition of parent(old/new)DW
-  // when using semi-implicit pressure solve
-  Task::WhichDW pNewDW = Task::NewDW;
-  if(recursion) {
-    pNewDW  = Task::ParentNewDW;
-  }
-
-  // All matls
-  t->requiresVar( pNewDW,      Ilb->sp_vol_CCLabel,  gac,   1);
-  t->requiresVar( pNewDW,      Ilb->vol_frac_CCLabel,gac,   1);
-  t->requiresVar( Task::NewDW, Ilb->uvel_FCLabel,    gaf_X, 1);
-  t->requiresVar( Task::NewDW, Ilb->vvel_FCLabel,    gaf_Y, 1);
-  t->requiresVar( Task::NewDW, Ilb->wvel_FCLabel,    gaf_Z, 1);
-
-  //  <interfaceExchange> particles/conduction: particle-free faces
-  if( d_particleAwareExch && mpm_matls ){
-    t->requiresVar( pNewDW, d_solidVolFracPLabel,  ice_matls, gac, 1 );
-    t->requiresVar( pNewDW, d_solidInteriorPLabel, ice_matls, gac, 1 );
-  }
-
-  computesRequires_CustomBCs(t, "velFC_Exchange", Ilb, ice_matls,
-                             BC_globalVars, recursion);
-
-  t->computesVar( Ilb->sp_volX_FCLabel );
-  t->computesVar( Ilb->sp_volY_FCLabel );
-  t->computesVar( Ilb->sp_volZ_FCLabel );
-  t->computesVar( Ilb->uvel_FCMELabel );
-  t->computesVar( Ilb->vvel_FCMELabel );
-  t->computesVar( Ilb->wvel_FCMELabel );
-
-  sched->addTask(t, patches, all_matls);
-}
-
-//______________________________________________________________________
-//
-template<class constSFC, class SFC>
-void InterfaceScalarExch::vel_FC_exchange( CellIterator    iter,
-                                  IntVector       adj_offset,
-                                  int             numMatls,
-                                  FastMatrix  &   K,
-                                  double          delT,
-                                  std::vector<constCCVariable<double> >& vol_frac_CC,
-                                  std::vector<constCCVariable<double> >& sp_vol_CC,
-                                  std::vector< constSFC>               & vel_FC,
-                                  std::vector< SFC >                   & sp_vol_FC,
-                                  std::vector< SFC >                   & vel_FCME,
-                                  const CCVariable<double>             * noParticles,
-                                  const std::vector<bool>              * isMPM )
-{
-  //__________________________________
-  //          Single Material
-  if (numMatls == 1){
-
-    // put in tmp arrays for speed!
-    constCCVariable<double>& sp_vol_tmp = sp_vol_CC[0];
-    constSFC& vel_FC_tmp  = vel_FC[0];
-    SFC& vel_FCME_tmp     = vel_FCME[0];
-    SFC& sp_vol_FC_tmp    = sp_vol_FC[0];
-
-    for(;!iter.done(); iter++){
-      IntVector c = *iter;
-      IntVector adj = c + adj_offset;
-      double sp_vol     = sp_vol_tmp[c];
-      double sp_vol_adj = sp_vol_tmp[adj];
-      double sp_volFC   = 2.0 * (sp_vol_adj * sp_vol)/
-                                (sp_vol_adj + sp_vol);
-
-      sp_vol_FC_tmp[c] = sp_volFC;
-      vel_FCME_tmp[c] = vel_FC_tmp[c];
-    }
-  }
-  else{         // Multi-material
-    double b[MAX_MATLS];
-    double b_sp_vol[MAX_MATLS];
-    double vel[MAX_MATLS];
-    double tmp[MAX_MATLS];
-    FastMatrix a(numMatls, numMatls);
-
-    FastMatrix Kface(numMatls, numMatls);
-
-    for(;!iter.done(); iter++){
-      IntVector c = *iter;
-      IntVector adj = c + adj_offset;
-
-      //  <interfaceExchange> particles/conduction: no gas-MPM exchange on a
-      //  face whose two cells hold no particles (only the node-averaged smear
-      //  of a solid's mass).  There the 1e15 lock held the gas's face velocity
-      //  at the smear's, so gas could not flow into the cell in front of a
-      //  wall: cooled by the wall it lost pressure and was never refilled
-      //  (hot gas on a steel wall, verification MW_steel).  keep = 1 - the
-      //  smaller particle-free weight of the two cells, so a face touching
-      //  real particles keeps the full exchange (no penetration).
-      const FastMatrix* Kuse = &K;
-      if( noParticles ){
-        const double keep = 1.0 - std::min( (*noParticles)[c], (*noParticles)[adj] );
-        if( keep < 1.0 ){
-          for(int m = 0; m < numMatls; m++){
-            for(int n = 0; n < numMatls; n++){
-              Kface(m,n) = ( (*isMPM)[m] != (*isMPM)[n] ) ? keep*K(m,n) : K(m,n);
-            }
-          }
-          Kuse = &Kface;
-        }
-      }
-
-      //__________________________________
-      //   Compute beta and off diagonal term of
-      //   Matrix A, this includes b[m][m].
-      //  You need to make sure that mom_exch_coeff[m][m] = 0
-
-      // - Form diagonal terms of Matrix (A)
-      //  - Form RHS (b)
-      for(int m = 0; m < numMatls; m++)  {
-        b_sp_vol[m] = 2.0 * (sp_vol_CC[m][adj] * sp_vol_CC[m][c])/
-                            (sp_vol_CC[m][adj] + sp_vol_CC[m][c]);
-
-        tmp[m] = -0.5 * delT * (vol_frac_CC[m][adj] + vol_frac_CC[m][c]);
-        vel[m] = vel_FC[m][c];
-      }
-
-      for(int m = 0; m < numMatls; m++)  {
-        double betasum = 1;
-        double bsum    = 0;
-        double bm      = b_sp_vol[m];
-        double vm      = vel[m];
-
-        for(int n = 0; n < numMatls; n++)  {
-          double b = bm * tmp[n] * (*Kuse)(n,m);
-          a(m,n)   = b;
-          betasum -= b;
-          bsum    -= b * (vel[n] - vm);
-        }
-        a(m,m) = betasum;
-        b[m] = bsum;
-      }
-
-      //__________________________________
-      //  - solve and backout velocities
-
-      a.destructiveSolve(b, b_sp_vol);
-      //  For implicit solve we need sp_vol_FC
-      for(int m = 0; m < numMatls; m++) {
-        vel_FCME[m][c]  = vel_FC[m][c] + b[m];
-        sp_vol_FC[m][c] = b_sp_vol[m];        // only needed by implicit Pressure
-      }
-    }  // iterator
-  }  // multiple materials
-}
-
-//______________________________________________________________________
-//
+//  ScalarExch's face exchange, then on the faces at a solid:
+//   1) the mixture lock is released toward real gas: a face with no cell that
+//      holds the solid with only trace gas (lockWeight, header) takes the
+//      unlocked face velocities (the ICE materials exchange among themselves,
+//      the MPM materials keep theirs), blended by the larger lock weight of its
+//      two cells;
+//   2) the kinematic condition at the surface: where exactly one side holds the
+//      solid with only trace gas, every material takes the solid's own face
+//      velocity (before the exchange; theta-weighted over the MPM materials),
+//      weighted by |lockWeight_L - lockWeight_R|.  The solid's value is the
+//      pre-exchange one because the face lock would otherwise pull it toward
+//      the gas's pressure-driven face velocity, a volume flux into the pure
+//      solid cell.
+//  A face between two cells with no solid is ScalarExch's.
+//  (review.md item 5, weighting 2) by the face's closed part 1 - alpha_f, was
+//  tried 2026-12-08 and reverted: at near-aligned walls (9.5 and 5.7 deg) it let
+//  gas into 95%-solid cells at full speed through their partly open faces, which
+//  over-compressed them (V1b n4: 4993 K at step 16).  Retried 2026-12-09 on top
+//  of the redistribution (review.md D), only between cells with room >= 1/2: no
+//  measurable gain at n8, and with B a late crash of the C6 wedge; dropped.)
 void InterfaceScalarExch::addExch_VelFC( const ProcessorGroup * pg,
-                                const PatchSubset    * patches,
-                                const MaterialSubset * matls,
-                                DataWarehouse        * old_dw,
-                                DataWarehouse        * new_dw,
-                                customBC_globalVars  * BC_globalVars,
-                                const bool recursion )
+                                         const PatchSubset    * patches,
+                                         const MaterialSubset * matls,
+                                         DataWarehouse        * old_dw,
+                                         DataWarehouse        * new_dw,
+                                         customBC_globalVars  * BC_globalVars,
+                                         const bool             recursion )
 {
-  const Level* level = getLevel(patches);
+  ScalarExch::addExch_VelFC( pg, patches, matls, old_dw, new_dw, BC_globalVars, recursion );
+
+  FastMatrix K( d_numMatls, d_numMatls ), junk( d_numMatls, d_numMatls );
+  K.zero();
+  d_ifExchCoeff->getConstantExchangeCoeff( K, junk );
+
+  const Level* level = getLevel( patches );
   for(int p=0;p<patches->size();p++){
     const Patch* patch = patches->get(p);
-
-    printTask(patches, patch, dbgExch, "Doing InterfaceScalarExch::addExch_VelFC" );
-
-    // change the definition of parent(old/new)DW
-    // when implicit
-    DataWarehouse* pNewDW;
-    DataWarehouse* pOldDW;
-    if(recursion) {
-      pNewDW  = new_dw->getOtherDataWarehouse(Task::ParentNewDW);
-      pOldDW  = new_dw->getOtherDataWarehouse(Task::ParentOldDW);
-    } else {
-      pNewDW  = new_dw;
-      pOldDW  = old_dw;
-    }
+    DataWarehouse* pNewDW = recursion ? new_dw->getOtherDataWarehouse(Task::ParentNewDW) : new_dw;
+    DataWarehouse* pOldDW = recursion ? new_dw->getOtherDataWarehouse(Task::ParentOldDW) : old_dw;
 
     delt_vartype delT;
-    pOldDW->get(delT, Ilb->delTLabel, level);
+    pOldDW->get( delT, Ilb->delTLabel, level );
 
-    std::vector< constCCVariable<double> >   sp_vol_CC(d_numMatls);
-    std::vector< constCCVariable<double> >   vol_frac_CC(d_numMatls);
-    std::vector< constSFCXVariable<double> > uvel_FC(d_numMatls);
-    std::vector< constSFCYVariable<double> > vvel_FC(d_numMatls);
-    std::vector< constSFCZVariable<double> > wvel_FC(d_numMatls);
-
-    std::vector< SFCXVariable<double> > uvel_FCME(d_numMatls);
-    std::vector< SFCYVariable<double> > vvel_FCME(d_numMatls);
-    std::vector< SFCZVariable<double> > wvel_FCME(d_numMatls);
-
-    std::vector< SFCXVariable<double> > sp_vol_XFC(d_numMatls);
-    std::vector< SFCYVariable<double> > sp_vol_YFC(d_numMatls);
-    std::vector< SFCZVariable<double> > sp_vol_ZFC(d_numMatls);
-
-    // lowIndex is the same for all vel_FC
-    IntVector lowIndex(patch->getExtraSFCXLowIndex());
-
-    // Extract the momentum exchange coefficients
-    FastMatrix K(d_numMatls, d_numMatls), junk(d_numMatls, d_numMatls);
-
-    K.zero();
-
-    d_ifExchCoeff->getConstantExchangeCoeff( K, junk);
-
-    Ghost::GhostType  gac   = Ghost::AroundCells;
-    Ghost::GhostType  gaf_X = Ghost::AroundFacesX;
-    Ghost::GhostType  gaf_Y = Ghost::AroundFacesY;
-    Ghost::GhostType  gaf_Z = Ghost::AroundFacesZ;
-
-    for(int m = 0; m < d_numMatls; m++) {
+    std::vector< constCCVariable<double> > vol_frac(d_numMatls);
+    std::vector< constCCVariable<double> > sp_vol(d_numMatls);
+    std::vector< constSFCXVariable<double> > uvel0(d_numMatls);
+    std::vector< constSFCYVariable<double> > vvel0(d_numMatls);
+    std::vector< constSFCZVariable<double> > wvel0(d_numMatls);
+    std::vector< SFCXVariable<double> > uvel(d_numMatls);
+    std::vector< SFCYVariable<double> > vvel(d_numMatls);
+    std::vector< SFCZVariable<double> > wvel(d_numMatls);
+    std::vector<bool> isMPM(d_numMatls, false);
+    std::vector<int>  iceM;                       // the ICE materials, in matl order
+    for (int m = 0; m < d_numMatls; m++) {
       Material* matl = d_matlManager->getMaterial( m );
-      int indx = matl->getDWIndex();
-
-      pNewDW->get( sp_vol_CC[m],    Ilb->sp_vol_CCLabel,  indx, patch, gac,   1 );
-      pNewDW->get( vol_frac_CC[m],  Ilb->vol_frac_CCLabel,indx, patch, gac,   1 );
-      new_dw->get( uvel_FC[m],      Ilb->uvel_FCLabel,    indx, patch, gaf_X, 1 );
-      new_dw->get( vvel_FC[m],      Ilb->vvel_FCLabel,    indx, patch, gaf_Y, 1 );
-      new_dw->get( wvel_FC[m],      Ilb->wvel_FCLabel,    indx, patch, gaf_Z, 1 );
-
-      new_dw->allocateAndPut( uvel_FCME[m],  Ilb->uvel_FCMELabel, indx, patch );
-      new_dw->allocateAndPut( vvel_FCME[m],  Ilb->vvel_FCMELabel, indx, patch );
-      new_dw->allocateAndPut( wvel_FCME[m],  Ilb->wvel_FCMELabel, indx, patch );
-
-      new_dw->allocateAndPut( sp_vol_XFC[m], Ilb->sp_volX_FCLabel,indx, patch );
-      new_dw->allocateAndPut( sp_vol_YFC[m], Ilb->sp_volY_FCLabel,indx, patch );
-      new_dw->allocateAndPut( sp_vol_ZFC[m], Ilb->sp_volZ_FCLabel,indx, patch );
-
-      uvel_FCME[m].initialize(0.0,  lowIndex,patch->getExtraSFCXHighIndex());
-      vvel_FCME[m].initialize(0.0,  lowIndex,patch->getExtraSFCYHighIndex());
-      wvel_FCME[m].initialize(0.0,  lowIndex,patch->getExtraSFCZHighIndex());
-
-      sp_vol_XFC[m].initialize(0.0, lowIndex,patch->getExtraSFCXHighIndex());
-      sp_vol_YFC[m].initialize(0.0, lowIndex,patch->getExtraSFCYHighIndex());
-      sp_vol_ZFC[m].initialize(0.0, lowIndex,patch->getExtraSFCZHighIndex());
-    }
-
-    vector<IntVector> adj_offset(3);
-    adj_offset[0] = IntVector(-1, 0, 0);    // X faces
-    adj_offset[1] = IntVector(0, -1, 0);    // Y faces
-    adj_offset[2] = IntVector(0,  0, -1);   // Z faces
-
-    CellIterator XFC_iterator = patch->getSFCXIterator();
-    CellIterator YFC_iterator = patch->getSFCYIterator();
-    CellIterator ZFC_iterator = patch->getSFCZIterator();
-
-    //  <interfaceExchange> particles/conduction: particle-free weights
-    CCVariable<double> noPart;
-    std::vector<bool>  isMPM( d_numMatls, false );
-    const CCVariable<double>* noPartPtr = nullptr;
-    const bool particleAware = d_particleAwareExch &&
-                               d_matlManager->getNumMatls( "MPM" ) > 0;
-    if( particleAware ){
-      for(int m = 0; m < d_numMatls; m++){
-        isMPM[m] = dynamic_cast<MPMMaterial*>( d_matlManager->getMaterial( m ) ) != nullptr;
+      const int indx = matl->getDWIndex();
+      isMPM[m] = ( dynamic_cast<MPMMaterial*>( matl ) != nullptr );
+      if( !isMPM[m] ){
+        iceM.push_back( m );
       }
-      const int iceIndx = d_matlManager->getMaterial( "ICE", 0 )->getDWIndex();
-      constCCVariable<double> boxFrac, interior;
-      pNewDW->get( boxFrac,  d_solidVolFracPLabel,  iceIndx, patch, gac, 1 );
-      pNewDW->get( interior, d_solidInteriorPLabel, iceIndx, patch, gac, 1 );
-      constCCVariable<double> w = particleFree( boxFrac, interior, patch, new_dw );
-      new_dw->allocateTemporary( noPart, patch, gac, 1 );
-      noPart.copyData( w );
-      noPartPtr = &noPart;
+      pNewDW->get( vol_frac[m], Ilb->vol_frac_CCLabel, indx, patch, Ghost::AroundCells, 1 );
+      pNewDW->get( sp_vol[m],   Ilb->sp_vol_CCLabel,   indx, patch, Ghost::AroundCells, 1 );
+      new_dw->get( uvel0[m], Ilb->uvel_FCLabel, indx, patch, Ghost::AroundFacesX, 1 );
+      new_dw->get( vvel0[m], Ilb->vvel_FCLabel, indx, patch, Ghost::AroundFacesY, 1 );
+      new_dw->get( wvel0[m], Ilb->wvel_FCLabel, indx, patch, Ghost::AroundFacesZ, 1 );
+      new_dw->getModifiable( uvel[m], Ilb->uvel_FCMELabel, indx, patch );
+      new_dw->getModifiable( vvel[m], Ilb->vvel_FCMELabel, indx, patch );
+      new_dw->getModifiable( wvel[m], Ilb->wvel_FCMELabel, indx, patch );
     }
+    const int nICE = (int)iceM.size();
 
-    //__________________________________
-    //  tack on exchange contribution
-    vel_FC_exchange<constSFCXVariable<double>, SFCXVariable<double> >
-                    (XFC_iterator,
-                    adj_offset[0],  d_numMatls,    K,
-                    delT,           vol_frac_CC, sp_vol_CC,
-                    uvel_FC,        sp_vol_XFC,  uvel_FCME, noPartPtr, &isMPM);
+    IntVector loI, hiI;
+    patch->getLevel()->findInteriorCellIndexRange( loI, hiI );
+    const IntVector periodic = patch->getLevel()->getPeriodicBoundaries();
+    auto interior = [&]( const IntVector & c ) -> bool {
+      for( int k = 0; k < 3; k++ ){
+        if( periodic[k] == 0 && ( c[k] < loI[k] || c[k] >= hiI[k] ) ){
+          return false;
+        }
+      }
+      return true;
+    };
+    auto solidFrac = [&]( const IntVector & c ) -> double {
+      double f = 0.0;
+      for (int m = 0; m < d_numMatls; m++) {
+        if( isMPM[m] ){
+          f += vol_frac[m][c];
+        }
+      }
+      return f;
+    };
+    auto lockW = [&]( const IntVector & c ) -> double {
+      double fg = 0.0;
+      for (int m = 0; m < d_numMatls; m++) {
+        if( !isMPM[m] ){
+          fg += vol_frac[m][c];
+        }
+      }
+      return lockWeight( fg, solidFrac( c ) );
+    };
 
-    vel_FC_exchange<constSFCYVariable<double>, SFCYVariable<double> >
-                    (YFC_iterator,
-                    adj_offset[1],  d_numMatls,    K,
-                    delT,           vol_frac_CC, sp_vol_CC,
-                    vvel_FC,        sp_vol_YFC,  vvel_FCME, noPartPtr, &isMPM);
+    //  the unlocked face velocities: ScalarExch::vel_FC_exchange among the ICE
+    //  materials only; the MPM materials keep their face velocities
+    auto freeFaceVel = [&]( const IntVector & L, const IntVector & R, const auto & vel0, double * out ){
+      for (int m = 0; m < d_numMatls; m++) {
+        out[m] = vel0[m][R];
+      }
+      if( nICE < 2 ){
+        return;
+      }
+      FastMatrix a( nICE, nICE );
+      double b[MAX_MATLS], bSpVol[MAX_MATLS], tmp[MAX_MATLS], vel[MAX_MATLS];
+      for( int i = 0; i < nICE; i++ ){
+        const int m = iceM[i];
+        bSpVol[i] = 2.0*( sp_vol[m][L]*sp_vol[m][R] )/( sp_vol[m][L] + sp_vol[m][R] );
+        tmp[i]    = -0.5*delT*( vol_frac[m][L] + vol_frac[m][R] );
+        vel[i]    = vel0[m][R];
+      }
+      for( int i = 0; i < nICE; i++ ){
+        double betasum = 1.0;
+        double bsum    = 0.0;
+        for( int j = 0; j < nICE; j++ ){
+          const double bb = bSpVol[i]*tmp[j]*K( iceM[j], iceM[i] );
+          a(i,j)   = bb;
+          betasum -= bb;
+          bsum    -= bb*( vel[j] - vel[i] );
+        }
+        a(i,i) = betasum;
+        b[i]   = bsum;
+      }
+      a.destructiveSolve( b );
+      for( int i = 0; i < nICE; i++ ){
+        out[ iceM[i] ] = vel[i] + b[i];
+      }
+    };
 
-    vel_FC_exchange<constSFCZVariable<double>, SFCZVariable<double> >
-                    (ZFC_iterator,
-                    adj_offset[2],  d_numMatls,    K,
-                    delT,           vol_frac_CC, sp_vol_CC,
-                    wvel_FC,        sp_vol_ZFC,  wvel_FCME, noPartPtr, &isMPM);
+    auto solidFaces = [&]( CellIterator iter, const IntVector & adj, const auto & vel0, auto & vel ){
+      for( ; !iter.done(); iter++ ){
+        const IntVector R = *iter;
+        const IntVector L = R + adj;
+        if( !interior( L ) || !interior( R ) ){
+          continue;
+        }
+        const double sL = solidFrac( L );
+        const double sR = solidFrac( R );
+        if( !( sL > solidTiny || sR > solidTiny ) ){
+          continue;                                  // no solid at this face
+        }
+        const double wL = lockW( L );
+        const double wR = lockW( R );
 
-    //________________________________
-    //  Boundary Conditons
-    for (int m = 0; m < d_numMatls; m++)  {
-      Material* matl = d_matlManager->getMaterial( m );
-      int indx = matl->getDWIndex();
+        //  1) mixture lock released toward real gas
+        const double w = std::max( wL, wR );
+        if( w < 1.0 ){
+          double vFree[MAX_MATLS];
+          freeFaceVel( L, R, vel0, vFree );
+          for (int m = 0; m < d_numMatls; m++) {
+            vel[m][R] = w*vel[m][R] + ( 1.0 - w )*vFree[m];
+          }
+        }
 
-      customBC_localVars* BC_localVars = scinew customBC_localVars();
-      BC_localVars->recursiveTask = recursion;
-
-      preprocess_CustomBCs("velFC_Exchange",pOldDW, pNewDW, Ilb,  patch, indx,
-                            BC_globalVars, BC_localVars);
-
-      setBC<SFCXVariable<double> >(uvel_FCME[m], "Velocity", patch, indx,
-                                    d_matlManager, BC_globalVars, BC_localVars);
-      setBC<SFCYVariable<double> >(vvel_FCME[m], "Velocity", patch, indx,
-                                    d_matlManager, BC_globalVars, BC_localVars);
-      setBC<SFCZVariable<double> >(wvel_FCME[m], "Velocity", patch, indx,
-                                    d_matlManager, BC_globalVars, BC_localVars);
-      delete_CustomBCs( BC_globalVars, BC_localVars );
-    }
-  }  // patch loop
+        //  2) the kinematic condition at the surface
+        const double k = std::fabs( wL - wR );
+        if( !( k > 0.0 ) ){
+          continue;
+        }
+        double num = 0.0, den = 0.0;
+        for (int m = 0; m < d_numMatls; m++) {
+          if( isMPM[m] ){
+            const double wm = vol_frac[m][L] + vol_frac[m][R];
+            num += wm*vel0[m][R];
+            den += wm;
+          }
+        }
+        if( !( den > 0.0 ) ){
+          continue;
+        }
+        const double uSolid = num/den;
+        for (int m = 0; m < d_numMatls; m++) {
+          vel[m][R] = k*uSolid + ( 1.0 - k )*vel[m][R];
+        }
+      }
+    };
+    solidFaces( patch->getSFCXIterator(), IntVector(-1, 0, 0), uvel0, uvel );
+    solidFaces( patch->getSFCYIterator(), IntVector( 0,-1, 0), vvel0, vvel );
+    solidFaces( patch->getSFCZIterator(), IntVector( 0, 0,-1), wvel0, wvel );
+  }
 }
 
 //______________________________________________________________________
-//
-void InterfaceScalarExch::sched_AddExch_Vel_Temp_CC( SchedulerP           & sched,
-                                            const PatchSet       * patches,
-                                            const MaterialSubset * ice_matls,
-                                            const MaterialSubset * mpm_matls,
-                                            const MaterialSet    * all_matls,
-                                            customBC_globalVars  * BC_globalVars )
-{
-  //  a single material has no gas-solid interface: ScalarExch's own task
-  if( d_numMatls == 1 ){
-    ScalarExch::sched_AddExch_Vel_Temp_CC( sched, patches, ice_matls, mpm_matls,
-                                           all_matls, BC_globalVars );
-    return;
-  }
-
-  Task* t = 0;
-  string tName = "ScalarExch::addExch_Vel_Temp_CC";
-  t = scinew Task( tName, this, &InterfaceScalarExch::addExch_Vel_Temp_CC, BC_globalVars );
-
-  printSchedule(patches, dbgExch, tName);
-
-  Ghost::GhostType gn  = Ghost::None;
-  Ghost::GhostType gac = Ghost::AroundCells;
-
-  t->requiresVar(Task::OldDW, Ilb->timeStepLabel);
-  t->requiresVar(Task::OldDW, Ilb->delTLabel,getLevel(patches));
-
-  if(d_ifExchCoeff->convective() && mpm_matls ){
-    t->requiresVar( Task::NewDW, d_isSurfaceCellLabel, d_zero_matl, gac, 1 );
-  }
-                                // I C E
-  t->requiresVar(Task::OldDW,  Ilb->temp_CCLabel,      ice_matls, gn);
-  t->requiresVar(Task::NewDW,  Ilb->specific_heatLabel,ice_matls, gn);
-  t->requiresVar(Task::NewDW,  Ilb->gammaLabel,        ice_matls, gn);
-                                // A L L  M A T L S
-  t->requiresVar(Task::NewDW,  Ilb->mass_L_CCLabel,    gn);
-  t->requiresVar(Task::NewDW,  Ilb->mom_L_CCLabel,     gn);
-  t->requiresVar(Task::NewDW,  Ilb->int_eng_L_CCLabel, gn);
-  t->requiresVar(Task::NewDW,  Ilb->sp_vol_CCLabel,    gn);
-  t->requiresVar(Task::NewDW,  Ilb->vol_frac_CCLabel,  gn);
-
-  //  <interfaceShear> slip: the surface normal from the solid fraction's gradient
-  if( ( d_particleAwareExch || d_tangentialSlip ) && mpm_matls ){
-    if( d_tangentialSlip ){
-      t->requiresVar(Task::NewDW, d_solidVolFracPLabel,  ice_matls, gac, 1);
-    } else {
-      t->requiresVar(Task::NewDW, d_solidVolFracPLabel,  ice_matls, gn);
-    }
-    t->requiresVar(Task::NewDW, d_solidInteriorPLabel, ice_matls, gn);
-  }
-
-  //__________________________________
-  //  A model owning a material's caloric EOS converts T <-> e_s(T,Y) inside
-  //  this task, so it needs its composition scalars in Lagrangian form.
-  //  These requires also force computeLagrangian_Transported_Vars to run first.
-  for( auto& model : d_fbModels ){
-    for( auto& tvar : model->getTransportedVars() ){
-      bool owned = false;
-      for(int i = 0; i < tvar->matls->size(); i++){
-        owned |= model->ownsCaloricEOS( tvar->matls->get(i) );
-      }
-      if( owned ){
-        t->requiresVar( Task::NewDW, tvar->var_Lagrangian, tvar->matls, gn );
-      }
-    }
-  }
-
-  computesRequires_CustomBCs(t, "CC_Exchange", Ilb, ice_matls, BC_globalVars);
-
-  t->computesVar(Ilb->Tdot_CCLabel);
-  t->computesVar(Ilb->mom_L_ME_CCLabel);
-  t->computesVar(Ilb->eng_L_ME_CCLabel);
-
-  if (mpm_matls && mpm_matls->size() > 0){
-    t->modifiesVar(Ilb->temp_CCLabel, mpm_matls);
-    t->modifiesVar(Ilb->vel_CCLabel,  mpm_matls);
-  }
-  sched->addTask(t, patches, all_matls);
-}
-
-//______________________________________________________________________
-//
+//  ScalarExch::addExch_Vel_Temp_CC with the per-mass factor v_ex (header).
+//  Copied from ScalarExch::addExch_Vel_Temp_CC; keep it diffable.
 void InterfaceScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
                                       const PatchSubset    * patches,
                                       const MaterialSubset * matls,
@@ -548,7 +299,7 @@ void InterfaceScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
   for(int p=0;p<patches->size();p++){
     const Patch* patch = patches->get(p);
 
-    printTask(patches, patch, dbgExch, "Doing InterfaceScalarExch::addExch_Vel_Temp_CC" );
+    printTask(patches, patch, dbgExch, "Doing ScalarExch::addExch_Vel_Temp_CC" );
 
     int numMPMMatls = d_matlManager->getNumMatls( "MPM" );
     int numICEMatls = d_matlManager->getNumMatls( "ICE" );
@@ -598,75 +349,6 @@ void InterfaceScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
 
     d_ifExchCoeff->getConstantExchangeCoeff( K, H);
 
-    //  <interfaceExchange> particles: no ICE-MPM heat exchange in a cell
-    //  without particles (see ExchangeModel::d_particleAwareExch)
-    //  <interfaceShear> slip: there the ICE-MPM momentum exchange acts only
-    //  along the surface normal (ExchangeModel::d_tangentialSlip)
-    const bool particleAware = d_particleAwareExch && numMPMMatls > 0;
-    const bool slip          = d_tangentialSlip && numMPMMatls > 0;
-    std::vector<bool> isMPM(numALLMatls, false);
-    constCCVariable<double> solidP;
-    constCCVariable<double> boxFrac;
-    FastMatrix Hc(numALLMatls, numALLMatls);
-    FastMatrix Kt(numALLMatls, numALLMatls);
-    FastMatrix betaT(numALLMatls, numALLMatls);
-    FastMatrix aT(numALLMatls, numALLMatls);
-    if( particleAware || slip ){
-      for (int m = 0; m < numALLMatls; m++) {
-        isMPM[m] = dynamic_cast<MPMMaterial*>( d_matlManager->getMaterial( m ) ) != nullptr;
-      }
-      const int iceIndx = d_matlManager->getMaterial( "ICE", 0 )->getDWIndex();
-      constCCVariable<double> interior;
-      if( slip ){
-        new_dw->get( boxFrac, d_solidVolFracPLabel, iceIndx, patch, Ghost::AroundCells, 1 );
-      } else {
-        new_dw->get( boxFrac, d_solidVolFracPLabel, iceIndx, patch, gn, 0 );
-      }
-      new_dw->get( interior, d_solidInteriorPLabel, iceIndx, patch, gn, 0 );
-      solidP = particleFree( boxFrac, interior, patch, new_dw );
-    }
-
-    //  slip: the unit surface normal of cell c, grad solidVolFracP_CC by
-    //  central differences (one-sided at a non-periodic domain face); false
-    //  where the gradient vanishes (no surface nearby)
-    const Level* slipLevel = patch->getLevel();
-    IntVector loI, hiI;
-    slipLevel->findInteriorCellIndexRange( loI, hiI );
-    const IntVector periodic = slipLevel->getPeriodicBoundaries();
-    auto inDomain = [&]( const IntVector & c ) -> bool {
-      for( int k = 0; k < 3; k++ ){
-        if( periodic[k] == 0 && ( c[k] < loI[k] || c[k] >= hiI[k] ) ){
-          return false;
-        }
-      }
-      return true;
-    };
-    auto surfaceNormal = [&]( const IntVector & c, Vector & nrm ) -> bool {
-      const IntVector unit[3] = { IntVector(1,0,0), IntVector(0,1,0), IntVector(0,0,1) };
-      double gs[3] = { 0.0, 0.0, 0.0 };
-      double gs2   = 0.0;
-      for( int d = 0; d < 3; d++ ){
-        const IntVector pl = inDomain( c + unit[d] ) ? c + unit[d] : c;
-        const IntVector mi = inDomain( c - unit[d] ) ? c - unit[d] : c;
-        gs[d] = boxFrac[pl] - boxFrac[mi];
-        gs2  += gs[d]*gs[d];
-      }
-      if( !( gs2 > 0.0 ) ){
-        return false;
-      }
-      const double len = std::sqrt( gs2 );
-      nrm = Vector( gs[0]/len, gs[1]/len, gs[2]/len );
-      return true;
-    };
-    //  copy of M with the ICE-MPM entries scaled by keep (0 = removed)
-    auto scaleCross = [&]( const FastMatrix & M, double keep, FastMatrix & Mc ){
-      for(int m = 0; m < numALLMatls; m++){
-        for(int n = 0; n < numALLMatls; n++){
-          Mc(m,n) = ( isMPM[m] != isMPM[n] ) ? keep*M(m,n) : M(m,n);
-        }
-      }
-    };
-
     for (int m = 0; m < numALLMatls; m++) {
       Material* matl = d_matlManager->getMaterial( m );
       ICEMaterial* ice_matl = dynamic_cast<ICEMaterial*>(matl);
@@ -707,6 +389,25 @@ void InterfaceScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
       new_dw->allocateAndPut(int_eng_L_ME[m],Ilb->eng_L_ME_CCLabel,indx,patch);
     }
 
+    //__________________________________
+    //  InterfaceScalarExch: each material's exchange specific volume (see the
+    //  header), v_ex = theta V/M for MPM materials, sp_vol for ICE materials
+    const Vector dxCell  = patch->dCell();
+    const double cellVol = dxCell.x()*dxCell.y()*dxCell.z();
+    std::vector<CCVariable<double> > spVolEx(numALLMatls);
+    for (int m = 0; m < numALLMatls; m++) {
+      new_dw->allocateTemporary( spVolEx[m], patch );
+      const bool isMPM = ( dynamic_cast<MPMMaterial*>( d_matlManager->getMaterial( m ) ) != nullptr );
+      for(CellIterator iter = patch->getExtraCellIterator(); !iter.done();iter++){
+        const IntVector c = *iter;
+        if( isMPM ){
+          spVolEx[m][c] = ( mass_L[m][c] > 0.0 ) ? vol_frac_CC[m][c]*cellVol/mass_L[m][c] : 0.0;
+        } else {
+          spVolEx[m][c] = sp_vol_CC[m][c];
+        }
+      }
+    }
+
     // Convert momenta to velocities and internal energy to Temp
     for (int m = 0; m < numALLMatls; m++) {
       if( eosOwner[m] ){    // carrier is e_s(T,Y): model inverts it
@@ -733,9 +434,35 @@ void InterfaceScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
     }
 
     //__________________________________
+    //  gas-solid coupling only where the solid holds trace gas (lockWeight)
+    std::vector<bool> isMPMc( numALLMatls, false );
+    for(int m = 0; m < numALLMatls; m++) {
+      isMPMc[m] = ( dynamic_cast<MPMMaterial*>( d_matlManager->getMaterial( m ) ) != nullptr );
+    }
+    FastMatrix Kc( numALLMatls, numALLMatls );
+    FastMatrix Hc( numALLMatls, numALLMatls );
+    auto scaleGasSolid = [&]( const FastMatrix & X, FastMatrix & Xc, const double w ){
+      for(int m = 0; m < numALLMatls; m++) {
+        for(int n = 0; n < numALLMatls; n++) {
+          Xc(m,n) = ( isMPMc[m] != isMPMc[n] ) ? w*X(m,n) : X(m,n);
+        }
+      }
+    };
+
+    //__________________________________
     //
     for(CellIterator iter = patch->getCellIterator(); !iter.done();iter++){
       IntVector c = *iter;
+
+      double gasFrac = 0.0, solidFrac = 0.0;
+      for(int m = 0; m < numALLMatls; m++) {
+        if( isMPMc[m] ){
+          solidFrac += vol_frac_CC[m][c];
+        } else {
+          gasFrac   += vol_frac_CC[m][c];
+        }
+      }
+      const double wLock = lockWeight( gasFrac, solidFrac );
 
       //---------- M O M E N T U M   E X C H A N G E
       //   Form BETA matrix (a), off diagonal terms
@@ -743,18 +470,12 @@ void InterfaceScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
       if(d_ifExchCoeff->d_momExchCoeffModel == ExchangeCoefficients::linearVariation){
         d_ifExchCoeff->getVariableExchangeCoeff( K, c, mass_L);
       }
-
-      //  particleFree() weight: 1 = no particles (no ICE-MPM heat exchange).
-      //  With a huge coefficient (1e15) any keep > ~1e-10 still saturates the
-      //  exchange, so the ramp only smooths a finite coefficient.
-      const double noParticles = !particleAware        ? 0.0 :
-                                 d_noGasSolidHeatExch ? 1.0 : solidP[c];
-      const FastMatrix& Kuse = K;     // momentum exchange stays stock (see ExchangeModel.h)
+      scaleGasSolid( K, Kc, wLock );
 
       for(int m = 0; m < numALLMatls; m++)  {
-        tmp = delT*sp_vol_CC[m][c];
+        tmp = delT*spVolEx[m][c];
         for(int n = 0; n < numALLMatls; n++) {
-          beta(m,n) = vol_frac_CC[n][c]  * Kuse(n,m) * tmp;
+          beta(m,n) = vol_frac_CC[n][c]  * Kc(n,m) * tmp;
           a(m,n) = -beta(m,n);
         }
       }
@@ -766,87 +487,31 @@ void InterfaceScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
         }
       }
 
-      //  <interfaceShear> slip: without particles, the tangential part of the
-      //  ICE-MPM exchange is scaled by 1 - the particle-free weight.  Not in cut
-      //  cells (gas and particles): there the pressure force on the gas comes
-      //  from face pressures that include the solid cells', and only the lock
-      //  keeps the gas with the solid.  Freed, a gas sliver uncovered by the
-      //  deforming solid accelerated to 2500 m/s and heated to 4900 K (C3 shock
-      //  over a soft cylinder; C6 moving wedge: 158 K at 2.7 us)
-      const double slipW = slip ? solidP[c] : 0.0;
-      Vector nrm( 0.0, 0.0, 0.0 );
-      const bool split = ( slipW > 0.0 ) && surfaceNormal( c, nrm );
-
-      if( !split ){
-        for(int m = 0; m < numALLMatls; m++) {
-          Vector sum(0,0,0);
-          const Vector& vel_m = vel_CC[m][c];
-          for(int n = 0; n < numALLMatls; n++) {
-            sum += beta(m,n) *(vel_CC[n][c] - vel_m);
-          }
-          bb[m] = sum;
+      for(int m = 0; m < numALLMatls; m++) {
+        Vector sum(0,0,0);
+        const Vector& vel_m = vel_CC[m][c];
+        for(int n = 0; n < numALLMatls; n++) {
+          sum += beta(m,n) *(vel_CC[n][c] - vel_m);
         }
+        bb[m] = sum;
+      }
 
-        a.destructiveSolve(bb);
+      a.destructiveSolve(bb);
 
-        for(int m = 0; m < numALLMatls; m++) {
-          vel_CC[m][c] += bb[m];
-        }
-      } else {
-        //  the same implicit exchange for the normal components (a, beta) and,
-        //  with the scaled coefficients, for the tangential ones (aT, betaT)
-        scaleCross( Kuse, 1.0 - slipW, Kt );
-        for(int m = 0; m < numALLMatls; m++)  {
-          tmp = delT*sp_vol_CC[m][c];
-          for(int n = 0; n < numALLMatls; n++) {
-            betaT(m,n) = vol_frac_CC[n][c] * Kt(n,m) * tmp;
-            aT(m,n)    = -betaT(m,n);
-          }
-        }
-        for(int m = 0; m < numALLMatls; m++) {
-          aT(m,m) = 1.0;
-          for(int n = 0; n < numALLMatls; n++) {
-            aT(m,m) += betaT(m,n);
-          }
-        }
-
-        Vector bt[MAX_MATLS];
-        for(int m = 0; m < numALLMatls; m++) {
-          const Vector vnm = Dot( vel_CC[m][c], nrm )*nrm;
-          const Vector vtm = vel_CC[m][c] - vnm;
-          Vector sumN( 0.0, 0.0, 0.0 );
-          Vector sumT( 0.0, 0.0, 0.0 );
-          for(int n = 0; n < numALLMatls; n++) {
-            const Vector vnn = Dot( vel_CC[n][c], nrm )*nrm;
-            sumN += beta(m,n) *( vnn - vnm );
-            sumT += betaT(m,n)*( ( vel_CC[n][c] - vnn ) - vtm );
-          }
-          bb[m] = sumN;
-          bt[m] = sumT;
-        }
-
-        a.destructiveSolve(bb);
-        aT.destructiveSolve(bt);
-
-        for(int m = 0; m < numALLMatls; m++) {
-          vel_CC[m][c] += bb[m] + bt[m];
-        }
+      for(int m = 0; m < numALLMatls; m++) {
+        vel_CC[m][c] += bb[m];
       }
 
       //---------- E N E R G Y   E X C H A N G E
       if(d_ifExchCoeff->d_heatExchCoeffModel == ExchangeCoefficients::linearVariation){
         d_ifExchCoeff->getVariableExchangeCoeff( H, c, mass_L);
       }
-
-      if( noParticles > 0.0 ){
-        scaleCross( H, 1.0 - noParticles, Hc );
-      }
-      const FastMatrix& Huse = ( noParticles > 0.0 ) ? Hc : H;
+      scaleGasSolid( H, Hc, wLock );
 
       for(int m = 0; m < numALLMatls; m++) {
-        tmp = delT*sp_vol_CC[m][c] / cv[m][c];
+        tmp = delT*spVolEx[m][c] / cv[m][c];
         for(int n = 0; n < numALLMatls; n++)  {
-          beta(m,n) = vol_frac_CC[n][c] * Huse(n,m)*tmp;
+          beta(m,n) = vol_frac_CC[n][c] * Hc(n,m)*tmp;
           a(m,n) = -beta(m,n);
         }
       }
@@ -928,8 +593,8 @@ void InterfaceScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
               if(patch->findCell(adja_cell_pos, q)){
 
                 cet(0,0) = 0.;
-                cet(0,1) = delT * vol_frac_CC[gm][q] * H(sm,gm) * sp_vol_CC[sm][c]/cv[sm][c];
-                cet(1,0) = delT * vol_frac_CC[sm][c] * H(gm,sm) * sp_vol_CC[gm][q]/cv[gm][q];
+                cet(0,1) = delT * vol_frac_CC[gm][q] * H(sm,gm) * spVolEx[sm][c]/cv[sm][c];
+                cet(1,0) = delT * vol_frac_CC[sm][c] * H(gm,sm) * spVolEx[gm][q]/cv[gm][q];
                 cet(1,1) = 0.;
 
                 ac(0,1) = -cet(0,1);

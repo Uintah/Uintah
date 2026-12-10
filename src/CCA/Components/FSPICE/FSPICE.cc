@@ -75,7 +75,10 @@
 #include <Core/Parallel/Parallel.h>
 #include <Core/Util/DebugStream.h>
 
+#include <algorithm>
+#include <array>
 #include <cfloat>
+#include <cmath>
 #include <cstdio>
 #include <iomanip>
 #include <errno.h>
@@ -509,6 +512,15 @@ FSPICE::scheduleTimeAdvance(const LevelP& inlevel, SchedulerP& sched)
   }
   d_mpm->scheduleExMomInterpolated(           sched, mpm_patches, mpm_matls);
 
+  // where the particles are (time n): the solid's volume fraction
+  // (interpolateNCToCC_0), the surface for the face shear and heat, and the
+  // no-penetration gas transport
+  scheduleComputeSolidVolFracP(               sched, mpm_patches, ice_mss,
+                                                                  mpm_mss,
+                                                                  all_matls );
+  scheduleComputeSurfaceGeometry(             sched, mpm_patches, ice_mss,
+                                                                  all_matls );
+
   // schedule the interpolation of mass and volume to the cell centers
   scheduleInterpolateNCToCC_0(                sched, mpm_patches, one_matl,
                                                                   mpm_matls);
@@ -516,13 +528,6 @@ FSPICE::scheduleTimeAdvance(const LevelP& inlevel, SchedulerP& sched)
   if( d_spice->d_pitchOuter > 1 ){
     // freeze the solid's time-n CC state before EqPress/exchange modify it
     schedulePitchCaptureSolid0(              sched, mpm_patches, mpm_matls );
-  }
-
-  if( d_spice->d_ktInterfaceDA ){
-    // where the particles are (time n), for no-penetration gas transport
-    scheduleComputeSolidVolFracP(             sched, mpm_patches, ice_mss,
-                                                                  mpm_mss,
-                                                                  all_matls );
   }
 
 
@@ -614,7 +619,7 @@ FSPICE::scheduleTimeAdvance(const LevelP& inlevel, SchedulerP& sched)
 
     d_ice->scheduleVelTau_CC(                 sched, ice_patches, ice_matls);
 
-    d_ice->scheduleViscousShearStress(        sched, ice_patches, ice_matls);
+    d_spice->scheduleViscousShearStress(      sched, ice_patches, ice_matls);
 
     d_spice->scheduleAccumulateMomentumSourceSinks(
                                               sched, ice_patches, press_matl,
@@ -703,6 +708,7 @@ FSPICE::scheduleTimeAdvance(const LevelP& inlevel, SchedulerP& sched)
 
     d_spice->scheduleAdvectAndAdvanceInTime(   sched, ice_patches,ice_mss,
                                                                 ice_matls);
+    d_spice->scheduleRedistributeCutCells(     sched, ice_patches, ice_mss, mpm_mss, ice_matls);
 
     if( d_spice->d_pitchOuter > 1 ){
       d_spice->scheduleCapturePitchAdv0(      sched, ice_level,  ice_matls);
@@ -878,10 +884,15 @@ void FSPICE::pitchFrozenSolidRequires( Task* t )
   t->requiresVar( Task::NewDW, Ilb->mom_L_CCLabel,           mpm_mss, Ghost::None, 0 );
   t->requiresVar( Task::NewDW, Ilb->int_eng_L_CCLabel,       mpm_mss, Ghost::None, 0 );
 
-  if( d_spice->d_ktInterfaceDA ){
+  {
     const MaterialSubset* ice_mss = m_materialManager->allMaterials("ICE")->getUnion();
     t->requiresVar( Task::NewDW, Slb->solidVolFracP_CCLabel,  ice_mss, Ghost::None, 0 );
     t->requiresVar( Task::NewDW, Slb->solidInteriorP_CCLabel, ice_mss, Ghost::None, 0 );
+    //  step A: the face pressures' open-part centroids, read only inside the
+    //  sub-graph (no main-graph task holds them, so they were scrubbed)
+    t->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCXLabel, ice_mss, Ghost::None, 0 );
+    t->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCYLabel, ice_mss, Ghost::None, 0 );
+    t->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCZLabel, ice_mss, Ghost::None, 0 );
   }
 }
 
@@ -926,7 +937,6 @@ void FSPICE::scheduleComputeSolidVolFracP( SchedulerP           & sched,
                         this, &FSPICE::computeSolidVolFracP);
 
   t->requiresVar( Task::NewDW, Mlb->gVolumeLabel,    mpm_matls,          Ghost::AroundCells, 1 );
-  t->requiresVar( Task::OldDW, Mlb->NC_CCweightLabel, d_ice->d_press_matl, Ghost::AroundCells, 1 );
 
   t->computesVar( Slb->solidVolFracP_CCLabel,  ice_matls );
   t->computesVar( Slb->solidInteriorP_CCLabel, ice_matls );
@@ -961,8 +971,6 @@ void FSPICE::computeSolidVolFracP( const ProcessorGroup *,
     NCVariable<double> rNode;
     new_dw->allocateTemporary( rNode, patch, Ghost::AroundCells, 1 );
     rNode.initialize( 0.0 );
-    constNCVariable<double> NC_CCweight;
-    old_dw->get( NC_CCweight, Mlb->NC_CCweightLabel, 0, patch, Ghost::AroundCells, 1 );
 
     for(unsigned int m = 0; m < numMPM; m++){
       const int indx = m_materialManager->getMaterial( "MPM", m )->getDWIndex();
@@ -990,8 +998,8 @@ void FSPICE::computeSolidVolFracP( const ProcessorGroup *,
 
     for( NodeIterator it = patch->getExtraNodeIterator(1); !it.done(); it++ ){
       const IntVector n = *it;
-      if( n.x() >= NC_CCweight.getLowIndex().x() && n.y() >= NC_CCweight.getLowIndex().y() && n.z() >= NC_CCweight.getLowIndex().z() &&
-          n.x() <  NC_CCweight.getHighIndex().x() && n.y() <  NC_CCweight.getHighIndex().y() && n.z() <  NC_CCweight.getHighIndex().z() ){
+      if( n.x() >= rNode.getLowIndex().x() && n.y() >= rNode.getLowIndex().y() && n.z() >= rNode.getLowIndex().z() &&
+          n.x() <  rNode.getHighIndex().x() && n.y() <  rNode.getHighIndex().y() && n.z() <  rNode.getHighIndex().z() ){
         double faceFactor = 1.0;
         for( int k = 0; k < 3; k++ ){
           if( periodic[k] == 0 && ( n[k] == loI[k] || n[k] == hiI[k] ) ){
@@ -1017,6 +1025,23 @@ void FSPICE::computeSolidVolFracP( const ProcessorGroup *,
     //  3dRDE the y- inflow piled into that layer and burned there.)
     const double rInterior = 0.05;
 
+    //  the sample grid of a cell whose 8 nodal values r straddle 1/2:
+    //  directions along which r varies get samples, constant ones one
+    auto sampleCounts = []( const double r[2][2][2], int kd[3] ){
+      bool active[3];
+      active[0] = std::fabs(r[1][0][0]-r[0][0][0]) + std::fabs(r[1][1][0]-r[0][1][0]) +
+                  std::fabs(r[1][0][1]-r[0][0][1]) + std::fabs(r[1][1][1]-r[0][1][1]) > 1e-9;
+      active[1] = std::fabs(r[0][1][0]-r[0][0][0]) + std::fabs(r[1][1][0]-r[1][0][0]) +
+                  std::fabs(r[0][1][1]-r[0][0][1]) + std::fabs(r[1][1][1]-r[1][0][1]) > 1e-9;
+      active[2] = std::fabs(r[0][0][1]-r[0][0][0]) + std::fabs(r[1][0][1]-r[1][0][0]) +
+                  std::fabs(r[0][1][1]-r[0][1][0]) + std::fabs(r[1][1][1]-r[1][1][0]) > 1e-9;
+      const int nActive = (int)active[0] + (int)active[1] + (int)active[2];
+      const int kAct    = ( nActive <= 1 ) ? 64 : ( nActive == 2 ) ? 16 : 8;
+      for( int d = 0; d < 3; d++ ){
+        kd[d] = active[d] ? kAct : 1;
+      }
+    };
+
     for( CellIterator iter = patch->getExtraCellIterator(); !iter.done(); iter++ ){
       const IntVector c = *iter;
       double r[2][2][2];
@@ -1040,20 +1065,8 @@ void FSPICE::computeSolidVolFracP( const ProcessorGroup *,
         solidFrac[c] = 0.0;
         continue;
       }
-      //  directions along which r varies get samples; constant ones one
-      bool active[3];
-      active[0] = std::fabs(r[1][0][0]-r[0][0][0]) + std::fabs(r[1][1][0]-r[0][1][0]) +
-                  std::fabs(r[1][0][1]-r[0][0][1]) + std::fabs(r[1][1][1]-r[0][1][1]) > 1e-9;
-      active[1] = std::fabs(r[0][1][0]-r[0][0][0]) + std::fabs(r[1][1][0]-r[1][0][0]) +
-                  std::fabs(r[0][1][1]-r[0][0][1]) + std::fabs(r[1][1][1]-r[1][0][1]) > 1e-9;
-      active[2] = std::fabs(r[0][0][1]-r[0][0][0]) + std::fabs(r[1][0][1]-r[1][0][0]) +
-                  std::fabs(r[0][1][1]-r[0][1][0]) + std::fabs(r[1][1][1]-r[1][1][0]) > 1e-9;
-      const int nActive = (int)active[0] + (int)active[1] + (int)active[2];
-      const int kAct    = ( nActive <= 1 ) ? 64 : ( nActive == 2 ) ? 16 : 8;
       int kd[3];
-      for( int d = 0; d < 3; d++ ){
-        kd[d] = active[d] ? kAct : 1;
-      }
+      sampleCounts( r, kd );
       int inside = 0;
       for( int a = 0; a < kd[0]; a++ ){
         const double x = (a + 0.5)/kd[0];
@@ -1074,6 +1087,618 @@ void FSPICE::computeSolidVolFracP( const ProcessorGroup *,
       }
       solidFrac[c] = (double)inside/(double)( kd[0]*kd[1]*kd[2] );
     }
+
+  }  // patches
+}
+
+namespace {
+  //______________________________________________________________________
+  //  Fraction of the box prod_i [-L_i/2, L_i/2] where sum_i a_i u_i < d:
+  //  the analytic inclusion-exclusion volume of a box cut by a plane
+  //  (Scardovelli & Zaleski, J. Comput. Phys. 164, 2000), in 1, 2 or 3
+  //  dimensions (directions with a_i ~ 0 drop out).
+  double boxFractionBelow( const double a[3], const double L[3], const double d )
+  {
+    double m[3];
+    double mMax = 0.0;
+    for( int i = 0; i < 3; i++ ){
+      m[i] = std::fabs( a[i] )*L[i];
+      mMax = std::max( mMax, m[i] );
+    }
+    if( !( mMax > 0.0 ) ){
+      return ( d > 0.0 ) ? 1.0 : 0.0;
+    }
+    double mk[3] = { 0.0, 0.0, 0.0 };
+    int    nm = 0;
+    double alpha = d;
+    for( int i = 0; i < 3; i++ ){
+      if( m[i] > 1.0e-12*mMax ){
+        mk[nm++] = m[i];
+        alpha   += 0.5*m[i];
+      }
+    }
+    double S = 0.0;
+    for( int i = 0; i < nm; i++ ){
+      S += mk[i];
+    }
+    if( !( alpha > 0.0 ) ){
+      return 0.0;
+    }
+    if( !( alpha < S ) ){
+      return 1.0;
+    }
+    auto pos = []( double v, int p ) -> double {
+      return ( v > 0.0 ) ? std::pow( v, p ) : 0.0;
+    };
+    double f = 0.0;
+    if( nm == 1 ){
+      f = alpha/mk[0];
+    } else if( nm == 2 ){
+      f = ( pos( alpha, 2 ) - pos( alpha - mk[0], 2 ) - pos( alpha - mk[1], 2 )
+            + pos( alpha - mk[0] - mk[1], 2 ) )/( 2.0*mk[0]*mk[1] );
+    } else {
+      f = ( pos( alpha, 3 ) - pos( alpha - mk[0], 3 ) - pos( alpha - mk[1], 3 ) - pos( alpha - mk[2], 3 )
+            + pos( alpha - mk[0] - mk[1], 3 ) + pos( alpha - mk[0] - mk[2], 3 ) + pos( alpha - mk[1] - mk[2], 3 )
+            - pos( alpha - S, 3 ) )/( 6.0*mk[0]*mk[1]*mk[2] );
+    }
+    return std::min( 1.0, std::max( 0.0, f ) );
+  }
+
+  //  PLIC: the offset c of the plane n.u = c that leaves gas fraction gasFrac
+  //  of the box on its n.u < c side (n into the solid)
+  double plicOffset( const double n[3], const double L[3], const double gasFrac )
+  {
+    double R = 0.0;
+    for( int i = 0; i < 3; i++ ){
+      R += 0.5*std::fabs( n[i] )*L[i];
+    }
+    double lo = -R, hi = R;
+    for( int it = 0; it < 64; it++ ){
+      const double mid = 0.5*( lo + hi );
+      if( boxFractionBelow( n, L, mid ) < gasFrac ){
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return 0.5*( lo + hi );
+  }
+
+  //  Centroid of the part of face k (the box prod_i [-L_i/2, L_i/2] with
+  //  u_k = 0) where sum_i a_i u_i < d, relative to the face centre: the open
+  //  part's centroid (Colella et al. 2006, eq. 19).  The face rectangle in its
+  //  two tangential directions is clipped by the line and the polygon's area
+  //  centroid taken.  Returns the clipped fraction; cen[k] = 0.
+  double faceOpenCentroid( const double a[3], const double L[3], const int k,
+                           const double d, double cen[3] )
+  {
+    cen[0] = cen[1] = cen[2] = 0.0;
+    const int t1 = ( k + 1 )%3;
+    const int t2 = ( k + 2 )%3;
+    //  rectangle corners in (u_t1, u_t2), counter-clockwise
+    double px[8], py[8];
+    int    np = 4;
+    px[0] = -0.5*L[t1];  py[0] = -0.5*L[t2];
+    px[1] =  0.5*L[t1];  py[1] = -0.5*L[t2];
+    px[2] =  0.5*L[t1];  py[2] =  0.5*L[t2];
+    px[3] = -0.5*L[t1];  py[3] =  0.5*L[t2];
+    //  Sutherland-Hodgman against a_t1 u1 + a_t2 u2 < d
+    double qx[8], qy[8];
+    int    nq = 0;
+    for( int i = 0; i < np; i++ ){
+      const int    j  = ( i + 1 )%np;
+      const double fi = a[t1]*px[i] + a[t2]*py[i] - d;
+      const double fj = a[t1]*px[j] + a[t2]*py[j] - d;
+      if( fi < 0.0 ){
+        qx[nq] = px[i];  qy[nq] = py[i];  nq++;
+      }
+      if( ( fi < 0.0 && fj >= 0.0 ) || ( fi >= 0.0 && fj < 0.0 ) ){
+        const double r = fi/( fi - fj );
+        qx[nq] = px[i] + r*( px[j] - px[i] );
+        qy[nq] = py[i] + r*( py[j] - py[i] );
+        nq++;
+      }
+    }
+    if( nq < 3 ){
+      return 0.0;
+    }
+    double A = 0.0, cx = 0.0, cy = 0.0;
+    for( int i = 0; i < nq; i++ ){
+      const int    j = ( i + 1 )%nq;
+      const double w = qx[i]*qy[j] - qx[j]*qy[i];
+      A  += w;
+      cx += ( qx[i] + qx[j] )*w;
+      cy += ( qy[i] + qy[j] )*w;
+    }
+    A *= 0.5;
+    const double full = L[t1]*L[t2];
+    if( !( std::fabs( A ) > 1.0e-14*full ) ){
+      return 0.0;
+    }
+    cen[t1] = cx/( 6.0*A );
+    cen[t2] = cy/( 6.0*A );
+    return std::min( 1.0, std::max( 0.0, A/full ) );
+  }
+}
+
+//______________________________________________________________________
+//  The cut-cell surface geometry, from the sharp solid fraction s
+//  (computeSolidVolFracP).  In each cell the surface cuts (0 < s < 1) the wall
+//  is a flat piece: a plane n.(x - x_cell) = c leaving the cell's solid
+//  fraction on its solid side (PLIC).  The normal is ELVIRA's (Pilliod &
+//  Puckett, J. Comput. Phys. 199, 2004): candidates from 3-cell column
+//  heights of s along each active axis, with backward, central and forward
+//  differences across them, plus Youngs' gradient of s; the one whose plane
+//  best reproduces the s of the 3x3(x3) block (least squares) wins.  A flat
+//  wall's column heights are linear, so a flat wall comes out flat at any
+//  angle.  (The 1/2-contour of the nodal particle volume, taken per cell, was
+//  wavy, +-4-6 deg at a 2:1 slope whatever the particle count, and the flow
+//  along it put stagnation and suction pressures on alternate cut cells: a
+//  drag as large as the wall shear that did not shrink with refinement.)
+//  From the planes:
+//    gasAperture_FC*        a face's gas fraction: the gas side of its cut
+//                           cell's plane (the mean of the two where both cells
+//                           are cut); between uncut cells 0 if both are solid,
+//                           else 1 (a face-aligned surface counts as open: no
+//                           gas crosses it, its normal velocity is the solid's)
+//    surfaceAreaN_CC        the closure -sum_f alpha_f A_f n_f of those
+//                           apertures: the cell's surface piece, area times
+//                           normal into the solid; zero where it holds none (or
+//                           two pieces that cancel)
+//    surfacePlane_CC        the piece's plane along that normal (PLIC again);
+//                           at a face-aligned surface the face itself
+//    gas/solidCentroid_CC   the centroids of the cell's gas and solid parts by
+//                           the plane, minus the cell centre
+//  Directions with a single interior cell (a 2D or 1D problem) are inactive:
+//  no offsets, no normal component, their faces take the interior cell's
+//  fraction.
+void FSPICE::scheduleComputeSurfaceGeometry( SchedulerP           & sched,
+                                             const PatchSet       * patches,
+                                             const MaterialSubset * ice_matls,
+                                             const MaterialSet    * all_matls )
+{
+  printSchedule(patches, cout_doing, "FSPICE::scheduleComputeSurfaceGeometry");
+
+  Task* t = scinew Task("FSPICE::computeSurfaceGeometry",
+                        this, &FSPICE::computeSurfaceGeometry);
+
+  t->requiresVar( Task::NewDW, Slb->solidVolFracP_CCLabel, ice_matls, Ghost::AroundCells, 2 );
+
+  t->computesVar( Slb->gasAperture_FCXLabel,   ice_matls );
+  t->computesVar( Slb->gasAperture_FCYLabel,   ice_matls );
+  t->computesVar( Slb->gasAperture_FCZLabel,   ice_matls );
+  t->computesVar( Slb->gasFaceCentroid_FCXLabel, ice_matls );
+  t->computesVar( Slb->gasFaceCentroid_FCYLabel, ice_matls );
+  t->computesVar( Slb->gasFaceCentroid_FCZLabel, ice_matls );
+  t->computesVar( Slb->surfaceAreaN_CCLabel,   ice_matls );
+  t->computesVar( Slb->surfacePlane_CCLabel,   ice_matls );
+  t->computesVar( Slb->gasCentroid_CCLabel,    ice_matls );
+  t->computesVar( Slb->solidCentroid_CCLabel,  ice_matls );
+
+  sched->addTask(t, patches, all_matls);
+}
+
+//______________________________________________________________________
+//
+void FSPICE::computeSurfaceGeometry( const ProcessorGroup *,
+                                     const PatchSubset    * patches,
+                                     const MaterialSubset *,
+                                     DataWarehouse        *,
+                                     DataWarehouse        * new_dw )
+{
+  const int iceIndx = m_materialManager->getMaterial( "ICE", 0 )->getDWIndex();
+  const IntVector unit[3] = { IntVector(1,0,0), IntVector(0,1,0), IntVector(0,0,1) };
+
+  for(int p=0;p<patches->size();p++){
+    const Patch* patch = patches->get(p);
+    printTask(patches,patch,cout_doing,"Doing computeSurfaceGeometry");
+
+    const Vector dx = patch->dCell();
+    const double L[3]     = { dx.x(), dx.y(), dx.z() };
+    const double faceA[3] = { dx.y()*dx.z(), dx.x()*dx.z(), dx.x()*dx.y() };
+
+    constCCVariable<double> s;
+    new_dw->get( s, Slb->solidVolFracP_CCLabel, iceIndx, patch, Ghost::AroundCells, 2 );
+    const IntVector sLo = s.getLowIndex();
+    const IntVector sHi = s.getHighIndex();
+    //  the geometry sees the domain's own cells: along a non-periodic direction
+    //  a cell outside the domain (an extra cell) takes the solid fraction of
+    //  the interior cell next to it.  (Extra cells hold no particles, so the
+    //  nodal level set gave them fractional s at a solid that reaches the
+    //  boundary, e.g. a plate at its inflow face: planes fitted to those cut
+    //  the interior faces there open and closed at random.)
+    IntVector loI, hiI;
+    patch->getLevel()->findInteriorCellIndexRange( loI, hiI );
+    const IntVector periodic = patch->getLevel()->getPeriodicBoundaries();
+    auto sAt = [&]( const IntVector & c ) -> double {
+      IntVector q = c;
+      for( int k = 0; k < 3; k++ ){
+        if( periodic[k] == 0 ){
+          q[k] = std::min( hiI[k] - 1, std::max( loI[k], q[k] ) );
+        }
+        q[k] = std::min( sHi[k] - 1, std::max( sLo[k], q[k] ) );
+      }
+      return s[q];
+    };
+    auto isCut = [&]( const IntVector & c ) -> bool {
+      const double v = sAt( c );
+      return v > 0.0 && v < 1.0;
+    };
+
+    //  active directions: more than one interior cell
+    bool active[3];
+    for( int k = 0; k < 3; k++ ){
+      active[k] = ( hiI[k] - loI[k] ) > 1;
+    }
+    //  offsets of the 3x3(x3) block in the active directions
+    std::vector<IntVector> block;
+    for( int i = ( active[0] ? -1 : 0 ); i <= ( active[0] ? 1 : 0 ); i++ ){
+      for( int j = ( active[1] ? -1 : 0 ); j <= ( active[1] ? 1 : 0 ); j++ ){
+        for( int k = ( active[2] ? -1 : 0 ); k <= ( active[2] ? 1 : 0 ); k++ ){
+          block.push_back( IntVector( i, j, k ) );
+        }
+      }
+    }
+
+    //__________________________________
+    //  ELVIRA planes of the cut cells of the patch plus one layer
+    CCVariable<Vector> nrm;
+    CCVariable<double> pln;
+    new_dw->allocateTemporary( nrm, patch, Ghost::AroundCells, 1 );
+    new_dw->allocateTemporary( pln, patch, Ghost::AroundCells, 1 );
+    nrm.initialize( Vector( 0.0, 0.0, 0.0 ) );
+    pln.initialize( 0.0 );
+
+    auto blockError = [&]( const IntVector & c, const double n[3], double & cOut ) -> double {
+      const double cc = plicOffset( n, L, 1.0 - sAt( c ) );
+      cOut = cc;
+      double err = 0.0;
+      for( const IntVector & o : block ){
+        const double shift = n[0]*o.x()*L[0] + n[1]*o.y()*L[1] + n[2]*o.z()*L[2];
+        const double sPred = 1.0 - boxFractionBelow( n, L, cc - shift );
+        const double e     = sPred - sAt( c + o );
+        err += e*e;
+      }
+      return err;
+    };
+
+    for( CellIterator it( nrm.getLowIndex(), nrm.getHighIndex() ); !it.done(); it++ ){
+      const IntVector c = *it;
+      if( !isCut( c ) ){
+        continue;
+      }
+      std::vector< std::array<double,3> > cand;
+
+      //  Youngs: the gradient of s (into the solid), weights 1-2-1 across
+      double gY[3] = { 0.0, 0.0, 0.0 };
+      for( const IntVector & o : block ){
+        double w = 1.0;
+        for( int k = 0; k < 3; k++ ){
+          if( active[k] && o[k] == 0 ){
+            w *= 2.0;
+          }
+        }
+        for( int k = 0; k < 3; k++ ){
+          if( active[k] && o[k] != 0 ){
+            gY[k] += o[k]*w*sAt( c + o )/L[k];
+          }
+        }
+      }
+      cand.push_back( { gY[0], gY[1], gY[2] } );
+
+      //  column heights along each active axis k
+      for( int k = 0; k < 3; k++ ){
+        if( !active[k] ){
+          continue;
+        }
+        double side = sAt( c + unit[k] ) - sAt( c - unit[k] );
+        if( side == 0.0 ){
+          side = gY[k];
+        }
+        if( side == 0.0 ){
+          continue;
+        }
+        const double sg = ( side > 0.0 ) ? 1.0 : -1.0;
+        int t[2];
+        int nt = 0;
+        for( int q = 0; q < 3; q++ ){
+          if( q != k && active[q] ){
+            t[nt++] = q;
+          }
+        }
+        //  solid height of the column through c + a e_t1 + b e_t2
+        auto height = [&]( int a, int b ) -> double {
+          IntVector base = c;
+          if( nt > 0 ){ base = base + unit[t[0]]*a; }
+          if( nt > 1 ){ base = base + unit[t[1]]*b; }
+          return L[k]*( sAt( base - unit[k] ) + sAt( base ) + sAt( base + unit[k] ) );
+        };
+        //  slopes dH/dt: backward, central, forward
+        auto slopes = [&]( int which, double out[3] ){
+          const double h0 = height( 0, 0 );      // the centre column, either direction
+          const double hm = ( which == 0 ) ? height( -1, 0 ) : height( 0, -1 );
+          const double hp = ( which == 0 ) ? height(  1, 0 ) : height( 0,  1 );
+          const double Lt = L[t[which]];
+          out[0] = ( h0 - hm )/Lt;
+          out[1] = 0.5*( hp - hm )/Lt;
+          out[2] = ( hp - h0 )/Lt;
+        };
+        if( nt == 0 ){
+          double n[3] = { 0.0, 0.0, 0.0 };
+          n[k] = sg;
+          cand.push_back( { n[0], n[1], n[2] } );
+        } else if( nt == 1 ){
+          double sl[3];
+          slopes( 0, sl );
+          for( int a = 0; a < 3; a++ ){
+            double n[3] = { 0.0, 0.0, 0.0 };
+            n[k]    = sg;
+            n[t[0]] = sl[a];
+            cand.push_back( { n[0], n[1], n[2] } );
+          }
+        } else {
+          double sl1[3], sl2[3];
+          slopes( 0, sl1 );
+          slopes( 1, sl2 );
+          for( int a = 0; a < 3; a++ ){
+            for( int b = 0; b < 3; b++ ){
+              double n[3] = { 0.0, 0.0, 0.0 };
+              n[k]    = sg;
+              n[t[0]] = sl1[a];
+              n[t[1]] = sl2[b];
+              cand.push_back( { n[0], n[1], n[2] } );
+            }
+          }
+        }
+      }
+
+      double best = 1e300;
+      double bestN[3] = { 0.0, 0.0, 0.0 };
+      double bestC = 0.0;
+      for( auto & v : cand ){
+        const double len = std::sqrt( v[0]*v[0] + v[1]*v[1] + v[2]*v[2] );
+        if( !( len > 0.0 ) ){
+          continue;
+        }
+        const double n[3] = { v[0]/len, v[1]/len, v[2]/len };
+        double cc;
+        const double e = blockError( c, n, cc );
+        if( e < best ){
+          best = e;
+          bestC = cc;
+          for( int k = 0; k < 3; k++ ){
+            bestN[k] = n[k];
+          }
+        }
+      }
+      //  the offset of the plane that sets the apertures: fitted to the whole
+      //  block (least squares), not to this cell's s alone, so the pieces of a
+      //  flat wall in neighbouring cells line up.  (With each cell's own PLIC
+      //  offset, the slight waviness of s shifted neighbouring pieces by a few
+      //  hundredths of a cell; the shared faces averaged two planes and the
+      //  cells' closures tilted by up to 3.6 deg at a 3:1 slope, so uniform flow
+      //  along the wall pushed a net volume into or out of every cut cell.)
+      //  The cell's own volume stays s: the wall-flux plane and the centroids
+      //  below are PLIC.
+      auto fitError = [&]( double cc ) -> double {
+        double err = 0.0;
+        for( const IntVector & o : block ){
+          const double shift = bestN[0]*o.x()*L[0] + bestN[1]*o.y()*L[1] + bestN[2]*o.z()*L[2];
+          const double e = ( 1.0 - boxFractionBelow( bestN, L, cc - shift ) ) - sAt( c + o );
+          err += e*e;
+        }
+        return err;
+      };
+      const double hMin = std::min( L[0], std::min( L[1], L[2] ) );
+      double ga = bestC - 0.5*hMin, gb = bestC + 0.5*hMin;
+      const double gr = 0.5*( std::sqrt( 5.0 ) - 1.0 );
+      double gc = gb - gr*( gb - ga ), gd = ga + gr*( gb - ga );
+      double fc = fitError( gc ), fd = fitError( gd );
+      for( int it = 0; it < 60; it++ ){
+        if( fc < fd ){
+          gb = gd; gd = gc; fd = fc;
+          gc = gb - gr*( gb - ga ); fc = fitError( gc );
+        } else {
+          ga = gc; gc = gd; fc = fd;
+          gd = ga + gr*( gb - ga ); fd = fitError( gd );
+        }
+      }
+      const double cFit = 0.5*( ga + gb );
+      nrm[c] = Vector( bestN[0], bestN[1], bestN[2] );
+      pln[c] = ( fitError( cFit ) <= fitError( bestC ) ) ? cFit : bestC;
+    }
+
+    //__________________________________
+    //  face apertures from the planes
+    const IntVector nLo = nrm.getLowIndex();
+    const IntVector nHi = nrm.getHighIndex();
+    auto havePlane = [&]( const IntVector & c ) -> bool {
+      for( int k = 0; k < 3; k++ ){
+        if( c[k] < nLo[k] || c[k] >= nHi[k] ){
+          return false;
+        }
+      }
+      return isCut( c ) && nrm[c].length2() > 0.0;
+    };
+    //  gas fraction of face (k, side) of cut cell c (side +1: its high face)
+    auto planeFaceGas = [&]( const IntVector & c, int k, int side ) -> double {
+      const Vector nv = nrm[c];
+      double a[3] = { nv.x(), nv.y(), nv.z() };
+      const double d = pln[c] - a[k]*side*0.5*L[k];
+      a[k] = 0.0;
+      return boxFractionBelow( a, L, d );
+    };
+    //  face k with index f: between cells f - e_k (low) and f (high)
+    auto faceAperture = [&]( int k, const IntVector & f ) -> double {
+      const IntVector lc = f - unit[k];
+      const IntVector hc = f;
+      if( !active[k] ){
+        //  the interior cell's fraction
+        const IntVector ic = ( lc[k] >= loI[k] && lc[k] < hiI[k] ) ? lc : hc;
+        if( havePlane( ic ) ){
+          return planeFaceGas( ic, k, ( ic == lc ) ? 1 : -1 );
+        }
+        return ( sAt( ic ) >= 1.0 ) ? 0.0 : 1.0;
+      }
+      const bool cl = havePlane( lc );
+      const bool ch = havePlane( hc );
+      if( !cl && !ch ){
+        return ( sAt( lc ) >= 1.0 && sAt( hc ) >= 1.0 ) ? 0.0 : 1.0;
+      }
+      double sum = 0.0;
+      int    nn  = 0;
+      if( cl ){
+        sum += planeFaceGas( lc, k,  1 );
+        nn++;
+      }
+      if( ch ){
+        sum += planeFaceGas( hc, k, -1 );
+        nn++;
+      }
+      return sum/nn;
+    };
+
+    SFCXVariable<double> aperX;
+    SFCYVariable<double> aperY;
+    SFCZVariable<double> aperZ;
+    new_dw->allocateAndPut( aperX, Slb->gasAperture_FCXLabel, iceIndx, patch );
+    new_dw->allocateAndPut( aperY, Slb->gasAperture_FCYLabel, iceIndx, patch );
+    new_dw->allocateAndPut( aperZ, Slb->gasAperture_FCZLabel, iceIndx, patch );
+    for( CellIterator it( aperX.getLowIndex(), aperX.getHighIndex() ); !it.done(); it++ ){
+      aperX[*it] = faceAperture( 0, *it );
+    }
+    for( CellIterator it( aperY.getLowIndex(), aperY.getHighIndex() ); !it.done(); it++ ){
+      aperY[*it] = faceAperture( 1, *it );
+    }
+    for( CellIterator it( aperZ.getLowIndex(), aperZ.getHighIndex() ); !it.done(); it++ ){
+      aperZ[*it] = faceAperture( 2, *it );
+    }
+
+    //  the centroid of each face's open part (minus the face centre), from the
+    //  same planes: the flux through a partly open face is interpolated to it
+    //  (SPICE::computeCentralFluxes; Colella et al. 2006, eqs. 18-21).  Where
+    //  both cells have planes, the two estimates are weighted by their areas.
+    auto planeFaceCentroid = [&]( const IntVector & c, int k, int side, double cen[3] ) -> double {
+      const Vector nv = nrm[c];
+      double a[3] = { nv.x(), nv.y(), nv.z() };
+      const double d = pln[c] - a[k]*side*0.5*L[k];
+      a[k] = 0.0;
+      return faceOpenCentroid( a, L, k, d, cen );
+    };
+    auto faceCentroid = [&]( int k, const IntVector & f ) -> Vector {
+      const IntVector lc = f - unit[k];
+      const IntVector hc = f;
+      double cen[3] = { 0.0, 0.0, 0.0 };
+      if( !active[k] ){
+        const IntVector ic = ( lc[k] >= loI[k] && lc[k] < hiI[k] ) ? lc : hc;
+        if( havePlane( ic ) ){
+          planeFaceCentroid( ic, k, ( ic == lc ) ? 1 : -1, cen );
+        }
+        return Vector( cen[0], cen[1], cen[2] );
+      }
+      double wSum = 0.0, acc[3] = { 0.0, 0.0, 0.0 };
+      if( havePlane( lc ) ){
+        const double w = planeFaceCentroid( lc, k,  1, cen );
+        for( int i = 0; i < 3; i++ ){ acc[i] += w*cen[i]; }
+        wSum += w;
+      }
+      if( havePlane( hc ) ){
+        const double w = planeFaceCentroid( hc, k, -1, cen );
+        for( int i = 0; i < 3; i++ ){ acc[i] += w*cen[i]; }
+        wSum += w;
+      }
+      if( !( wSum > 0.0 ) ){
+        return Vector( 0.0, 0.0, 0.0 );
+      }
+      return Vector( acc[0]/wSum, acc[1]/wSum, acc[2]/wSum );
+    };
+    SFCXVariable<Vector> cenX;
+    SFCYVariable<Vector> cenY;
+    SFCZVariable<Vector> cenZ;
+    new_dw->allocateAndPut( cenX, Slb->gasFaceCentroid_FCXLabel, iceIndx, patch );
+    new_dw->allocateAndPut( cenY, Slb->gasFaceCentroid_FCYLabel, iceIndx, patch );
+    new_dw->allocateAndPut( cenZ, Slb->gasFaceCentroid_FCZLabel, iceIndx, patch );
+    for( CellIterator it( cenX.getLowIndex(), cenX.getHighIndex() ); !it.done(); it++ ){
+      const double a = aperX[*it];
+      cenX[*it] = ( a > 0.0 && a < 1.0 ) ? faceCentroid( 0, *it ) : Vector( 0.0, 0.0, 0.0 );
+    }
+    for( CellIterator it( cenY.getLowIndex(), cenY.getHighIndex() ); !it.done(); it++ ){
+      const double a = aperY[*it];
+      cenY[*it] = ( a > 0.0 && a < 1.0 ) ? faceCentroid( 1, *it ) : Vector( 0.0, 0.0, 0.0 );
+    }
+    for( CellIterator it( cenZ.getLowIndex(), cenZ.getHighIndex() ); !it.done(); it++ ){
+      const double a = aperZ[*it];
+      cenZ[*it] = ( a > 0.0 && a < 1.0 ) ? faceCentroid( 2, *it ) : Vector( 0.0, 0.0, 0.0 );
+    }
+
+    //__________________________________
+    //  each cell's surface piece: the closure of its apertures, the plane
+    //  along that normal, and the centroids of its gas and solid parts
+    CCVariable<Vector> surfAreaN, gasCentroid, solidCentroid;
+    CCVariable<double> surfPlane;
+    new_dw->allocateAndPut( surfAreaN,     Slb->surfaceAreaN_CCLabel,  iceIndx, patch );
+    new_dw->allocateAndPut( surfPlane,     Slb->surfacePlane_CCLabel,  iceIndx, patch );
+    new_dw->allocateAndPut( gasCentroid,   Slb->gasCentroid_CCLabel,   iceIndx, patch );
+    new_dw->allocateAndPut( solidCentroid, Slb->solidCentroid_CCLabel, iceIndx, patch );
+    surfAreaN.initialize( Vector( 0.0, 0.0, 0.0 ) );
+    surfPlane.initialize( 0.0 );
+    gasCentroid.initialize( Vector( 0.0, 0.0, 0.0 ) );
+    solidCentroid.initialize( Vector( 0.0, 0.0, 0.0 ) );
+
+    const double tinyA = 1.0e-9*std::min( faceA[0], std::min( faceA[1], faceA[2] ) );
+    const int    nSmp  = ( active[0] + active[1] + active[2] >= 3 ) ? 16 : 32;
+    for( CellIterator it = patch->getExtraCellIterator(); !it.done(); it++ ){
+      const IntVector c = *it;
+      Vector aN( 0.0, 0.0, 0.0 );
+      for( int k = 0; k < 3; k++ ){
+        aN[k] = faceA[k]*( faceAperture( k, c ) - faceAperture( k, c + unit[k] ) );
+      }
+      const double aLen = aN.length();
+      if( !( aLen > tinyA ) ){
+        continue;
+      }
+      surfAreaN[c] = aN;
+      const double n[3] = { aN.x()/aLen, aN.y()/aLen, aN.z()/aLen };
+      const double sc = sAt( c );
+      if( !( sc > 0.0 && sc < 1.0 ) ){
+        //  a face-aligned piece (or a cell its neighbours' planes open): the
+        //  cell's extreme projection on the gas side, -R for a solid cell
+        double R = 0.0;
+        for( int k = 0; k < 3; k++ ){
+          R += 0.5*std::fabs( n[k] )*L[k];
+        }
+        surfPlane[c] = ( sc >= 1.0 ) ? -R : R;
+        continue;
+      }
+      const double cc = plicOffset( n, L, 1.0 - sc );
+      surfPlane[c] = cc;
+      //  centroids of the two sides of the plane, sampled in the active directions
+      Vector sumG( 0.0, 0.0, 0.0 ), sumS( 0.0, 0.0, 0.0 );
+      int nG = 0, nS = 0;
+      const int ka = active[0] ? nSmp : 1;
+      const int kb = active[1] ? nSmp : 1;
+      const int kc = active[2] ? nSmp : 1;
+      for( int a = 0; a < ka; a++ ){
+        for( int b = 0; b < kb; b++ ){
+          for( int e = 0; e < kc; e++ ){
+            const Vector off( ( (a + 0.5)/ka - 0.5 )*L[0], ( (b + 0.5)/kb - 0.5 )*L[1], ( (e + 0.5)/kc - 0.5 )*L[2] );
+            if( n[0]*off.x() + n[1]*off.y() + n[2]*off.z() < cc ){
+              sumG += off;
+              nG++;
+            } else {
+              sumS += off;
+              nS++;
+            }
+          }
+        }
+      }
+      if( nG > 0 ){
+        gasCentroid[c] = sumG/(double)nG;
+      }
+      if( nS > 0 ){
+        solidCentroid[c] = sumS/(double)nS;
+      }
+    }
   }  // patches
 }
 
@@ -1090,8 +1715,28 @@ void FSPICE::schedulePitchCopySolidVolFracP( SchedulerP        & sched,
 
   t->requiresVar( Task::ParentNewDW, Slb->solidVolFracP_CCLabel,  Ghost::None, 0 );
   t->requiresVar( Task::ParentNewDW, Slb->solidInteriorP_CCLabel, Ghost::None, 0 );
+  t->requiresVar( Task::ParentNewDW, Slb->gasAperture_FCXLabel,   Ghost::None, 0 );
+  t->requiresVar( Task::ParentNewDW, Slb->gasAperture_FCYLabel,   Ghost::None, 0 );
+  t->requiresVar( Task::ParentNewDW, Slb->gasAperture_FCZLabel,   Ghost::None, 0 );
+  t->requiresVar( Task::ParentNewDW, Slb->gasFaceCentroid_FCXLabel, Ghost::None, 0 );
+  t->requiresVar( Task::ParentNewDW, Slb->gasFaceCentroid_FCYLabel, Ghost::None, 0 );
+  t->requiresVar( Task::ParentNewDW, Slb->gasFaceCentroid_FCZLabel, Ghost::None, 0 );
+  t->requiresVar( Task::ParentNewDW, Slb->surfaceAreaN_CCLabel,   Ghost::None, 0 );
+  t->requiresVar( Task::ParentNewDW, Slb->surfacePlane_CCLabel,   Ghost::None, 0 );
+  t->requiresVar( Task::ParentNewDW, Slb->gasCentroid_CCLabel,    Ghost::None, 0 );
+  t->requiresVar( Task::ParentNewDW, Slb->solidCentroid_CCLabel,  Ghost::None, 0 );
   t->computesVar( Slb->solidVolFracP_CCLabel );
   t->computesVar( Slb->solidInteriorP_CCLabel );
+  t->computesVar( Slb->gasAperture_FCXLabel );
+  t->computesVar( Slb->gasAperture_FCYLabel );
+  t->computesVar( Slb->gasAperture_FCZLabel );
+  t->computesVar( Slb->gasFaceCentroid_FCXLabel );
+  t->computesVar( Slb->gasFaceCentroid_FCYLabel );
+  t->computesVar( Slb->gasFaceCentroid_FCZLabel );
+  t->computesVar( Slb->surfaceAreaN_CCLabel );
+  t->computesVar( Slb->surfacePlane_CCLabel );
+  t->computesVar( Slb->gasCentroid_CCLabel );
+  t->computesVar( Slb->solidCentroid_CCLabel );
 
   sched->addTask(t, patches, ice_matls);
 }
@@ -1110,12 +1755,46 @@ void FSPICE::pitchCopySolidVolFracP( const ProcessorGroup *,
     const Patch* patch = patches->get(p);
     for(int m=0;m<matls->size();m++){
       const int indx = matls->get(m);
-      const VarLabel* labels[2] = { Slb->solidVolFracP_CCLabel, Slb->solidInteriorP_CCLabel };
-      for( int l = 0; l < 2; l++ ){
+      const VarLabel* labels[3] = { Slb->solidVolFracP_CCLabel, Slb->solidInteriorP_CCLabel,
+                                    Slb->surfacePlane_CCLabel };
+      for( int l = 0; l < 3; l++ ){
         constCCVariable<double> src;
         CCVariable<double>      dst;
         pNewDW->get( src, labels[l], indx, patch, Ghost::None, 0 );
         new_dw->allocateAndPut( dst, labels[l], indx, patch );
+        dst.copyData( src );
+      }
+      constSFCXVariable<double> ax;  SFCXVariable<double> axN;
+      constSFCYVariable<double> ay;  SFCYVariable<double> ayN;
+      constSFCZVariable<double> az;  SFCZVariable<double> azN;
+      pNewDW->get( ax, Slb->gasAperture_FCXLabel, indx, patch, Ghost::None, 0 );
+      pNewDW->get( ay, Slb->gasAperture_FCYLabel, indx, patch, Ghost::None, 0 );
+      pNewDW->get( az, Slb->gasAperture_FCZLabel, indx, patch, Ghost::None, 0 );
+      new_dw->allocateAndPut( axN, Slb->gasAperture_FCXLabel, indx, patch );
+      new_dw->allocateAndPut( ayN, Slb->gasAperture_FCYLabel, indx, patch );
+      new_dw->allocateAndPut( azN, Slb->gasAperture_FCZLabel, indx, patch );
+      axN.copyData( ax );
+      ayN.copyData( ay );
+      azN.copyData( az );
+      constSFCXVariable<Vector> cx;  SFCXVariable<Vector> cxN;
+      constSFCYVariable<Vector> cy;  SFCYVariable<Vector> cyN;
+      constSFCZVariable<Vector> cz;  SFCZVariable<Vector> czN;
+      pNewDW->get( cx, Slb->gasFaceCentroid_FCXLabel, indx, patch, Ghost::None, 0 );
+      pNewDW->get( cy, Slb->gasFaceCentroid_FCYLabel, indx, patch, Ghost::None, 0 );
+      pNewDW->get( cz, Slb->gasFaceCentroid_FCZLabel, indx, patch, Ghost::None, 0 );
+      new_dw->allocateAndPut( cxN, Slb->gasFaceCentroid_FCXLabel, indx, patch );
+      new_dw->allocateAndPut( cyN, Slb->gasFaceCentroid_FCYLabel, indx, patch );
+      new_dw->allocateAndPut( czN, Slb->gasFaceCentroid_FCZLabel, indx, patch );
+      cxN.copyData( cx );
+      cyN.copyData( cy );
+      czN.copyData( cz );
+      const VarLabel* vLabels[3] = { Slb->surfaceAreaN_CCLabel, Slb->gasCentroid_CCLabel,
+                                     Slb->solidCentroid_CCLabel };
+      for( int l = 0; l < 3; l++ ){
+        constCCVariable<Vector> src;
+        CCVariable<Vector>      dst;
+        pNewDW->get( src, vLabels[l], indx, patch, Ghost::None, 0 );
+        new_dw->allocateAndPut( dst, vLabels[l], indx, patch );
         dst.copyData( src );
       }
     }
@@ -1139,9 +1818,7 @@ void FSPICE::scheduleGasChainForPitch( SchedulerP   & sched,
 
   schedulePitchCopyFrozenSolid(              sched, ice_patches, mpm_matls);
 
-  if( d_spice->d_ktInterfaceDA ){
-    schedulePitchCopySolidVolFracP(          sched, ice_patches, ice_matls);
-  }
+  schedulePitchCopySolidVolFracP(            sched, ice_patches, ice_matls);
 
   d_ice->scheduleComputeThermoTransportProperties(sched, level,  ice_matls);
 
@@ -1188,7 +1865,7 @@ void FSPICE::scheduleGasChainForPitch( SchedulerP   & sched,
 
   d_ice->scheduleVelTau_CC(                   sched, ice_patches, ice_matls);
 
-  d_ice->scheduleViscousShearStress(          sched, ice_patches, ice_matls);
+  d_spice->scheduleViscousShearStress(        sched, ice_patches, ice_matls);
 
   d_spice->scheduleAccumulateMomentumSourceSinks(
                                               sched, ice_patches, press_matl,
@@ -1220,6 +1897,7 @@ void FSPICE::scheduleGasChainForPitch( SchedulerP   & sched,
 
   d_spice->scheduleAdvectAndAdvanceInTime(      sched, ice_patches, ice_mss,
                                                                   ice_matls);
+  d_spice->scheduleRedistributeCutCells(        sched, ice_patches, ice_mss, mpm_mss, ice_matls);
 }
 
 
@@ -1424,7 +2102,6 @@ void FSPICE::scheduleInterpolateNCToCC_0(SchedulerP& sched,
                         this, &FSPICE::interpolateNCToCC_0);
     const MaterialSubset* mss = mpm_matls->getUnion();
     t->requiresVar(Task::NewDW, Mlb->gMassLabel,       Ghost::AroundCells, 1);
-    t->requiresVar(Task::NewDW, Mlb->gVolumeLabel,     Ghost::AroundCells, 1);
     t->requiresVar(Task::NewDW, Mlb->gVelocityBCLabel, Ghost::AroundCells, 1);
     t->requiresVar(Task::NewDW, Mlb->gTemperatureLabel,Ghost::AroundCells, 1);
     t->requiresVar(Task::NewDW, Mlb->gSp_volLabel,     Ghost::AroundCells, 1);
@@ -1432,6 +2109,9 @@ void FSPICE::scheduleInterpolateNCToCC_0(SchedulerP& sched,
                                                     Ghost::AroundCells, 1);
     t->requiresVar(Task::OldDW, Ilb->sp_vol_CCLabel,   Ghost::None, 0);
     t->requiresVar(Task::OldDW, MIlb->temp_CCLabel,    Ghost::None, 0);
+    // the solid's volume fraction: where the particles are
+    const MaterialSubset* ice_mss = m_materialManager->allMaterials("ICE")->getUnion();
+    t->requiresVar(Task::NewDW, Slb->solidVolFracP_CCLabel, ice_mss, Task::OutOfDomain, Ghost::None, 0);
 
     t->requiresVar(Task::OldDW, Ilb->timeStepLabel);
 
@@ -1679,13 +2359,18 @@ void FSPICE::scheduleComputePressure(SchedulerP& sched,
 
   t->requiresVar(Task::OldDW,Ilb->press_CCLabel,      press_matl, gn);
 
-  // enclosed trace gas test for f_theta in computeEquilibrationPressure
-  t->requiresVar(Task::OldDW,Ilb->vol_frac_CCLabel,   ice_matls,  Ghost::AroundCells, 1);
+  // enclosed trace gas test for f_theta in computeEquilibrationPressure (upwind
+  // transport only; donorAcceptor uses the placeholder weight instead)
+  if( !d_spice->d_ktInterfaceDA ){
+    t->requiresVar(Task::OldDW,Ilb->vol_frac_CCLabel,   ice_matls,  Ghost::AroundCells, 1);
+  }
+
+  // the sharp solid fraction: cells without solid take ICE's volume fractions
+  t->requiresVar(Task::NewDW,Slb->solidVolFracP_CCLabel,  ice_matls, gn);
 
   // interfaceTransport: which cells the particles cover (trace-gas placeholder)
   if( d_spice->d_ktInterfaceDA ){
     t->requiresVar(Task::NewDW,Slb->solidInteriorP_CCLabel, ice_matls, gn);
-    t->requiresVar(Task::NewDW,Slb->solidVolFracP_CCLabel,  ice_matls, gn);   // gas volume
   }
 
 
@@ -1992,11 +2677,54 @@ void FSPICE::interpolateNCToCC_0(const ProcessorGroup*,
     constNCVariable<double> NC_CCweight;
     old_dw->get(NC_CCweight, Mlb->NC_CCweightLabel,  0, patch, gac, 1);
 
+    //__________________________________
+    //  The solid's volume fraction is where its particles are: the sharp
+    //  fraction s of computeSolidVolFracP, not the node average of the mass.
+    //  The node average spreads a face-aligned surface over two cells (with
+    //  linear shape functions a quarter of a cell's solid lands in the gas
+    //  cell in front of it and is missing from the surface cell), and every
+    //  gas-solid term of the multi-material equations is weighted by the
+    //  volume fraction.  rho_CC (the solid's mass per cell volume as the gas
+    //  equations see it: EqPress, the mixture density) is therefore
+    //  theta_m/sp_vol with theta_m = s times material m's share of the node-
+    //  averaged solid volume.  cMass, vel_CC, Temp_CC and sp_vol_CC stay node
+    //  averages: they carry the solid's momentum and energy through the
+    //  exchange and back to the nodes, as in MPMICE.
+    const int iceIndx = m_materialManager->getMaterial( "ICE", 0 )->getDWIndex();
+    constCCVariable<double> solidFrac;
+    new_dw->get( solidFrac, Slb->solidVolFracP_CCLabel, iceIndx, patch, Ghost::None, 0 );
+
+    //  each MPM material's share of the solid: its node-averaged volume
+    std::vector< CCVariable<double> > nodeVolFrac( numMatls );
+    CCVariable<double> nodeVolFracSum;
+    new_dw->allocateTemporary( nodeVolFracSum, patch );
+    nodeVolFracSum.initialize( 0.0 );
+    {
+      IntVector nodeIdx[8];
+      for(unsigned int m = 0; m < numMatls; m++){
+        const int indx = m_materialManager->getMaterial( "MPM", m )->getDWIndex();
+        constNCVariable<double> gmass, gSp_vol;
+        new_dw->get( gmass,   Mlb->gMassLabel,   indx, patch, gac, 1 );
+        new_dw->get( gSp_vol, Mlb->gSp_volLabel, indx, patch, gac, 1 );
+        new_dw->allocateTemporary( nodeVolFrac[m], patch );
+        for(CellIterator iter = patch->getExtraCellIterator(); !iter.done(); iter++){
+          const IntVector c = *iter;
+          patch->findNodesFromCell( c, nodeIdx );
+          double v = 0.0;
+          for (int in = 0; in < 8; in++){
+            v += NC_CCweight[nodeIdx[in]] * gmass[nodeIdx[in]] * gSp_vol[nodeIdx[in]];
+          }
+          nodeVolFrac[m][c]  = v/cell_vol;
+          nodeVolFracSum[c] += v/cell_vol;
+        }
+      }
+    }
+
     for(unsigned int m = 0; m < numMatls; m++){
       MPMMaterial* mpm_matl = (MPMMaterial*) m_materialManager->getMaterial( "MPM",  m );
       int indx = mpm_matl->getDWIndex();
       // Create arrays for the grid data
-      constNCVariable<double> gmass, gvolume, gtemperature, gSp_vol;
+      constNCVariable<double> gmass, gtemperature, gSp_vol;
       constNCVariable<Vector> gvelocity;
       CCVariable<double> cmass,Temp_CC, sp_vol_CC, rho_CC;
       CCVariable<Vector> vel_CC;
@@ -2012,7 +2740,6 @@ void FSPICE::interpolateNCToCC_0(const ProcessorGroup*,
       cmass.initialize(very_small_mass);
 
       new_dw->get(gmass,        Mlb->gMassLabel,        indx, patch,gac, 1);
-      new_dw->get(gvolume,      Mlb->gVolumeLabel,      indx, patch,gac, 1);
       new_dw->get(gvelocity,    Mlb->gVelocityBCLabel,  indx, patch,gac, 1);
       new_dw->get(gtemperature, Mlb->gTemperatureLabel, indx, patch,gac, 1);
       new_dw->get(gSp_vol,      Mlb->gSp_volLabel,      indx, patch,gac, 1);
@@ -2059,7 +2786,11 @@ void FSPICE::interpolateNCToCC_0(const ProcessorGroup*,
         sp_vol_CC[c]=(1.0-one_or_zero)*sp_vol_CC_ice[c]+one_or_zero*sp_vol_mpm;
 
         vel_CC[c]   =vel_CC_mpm;
-        rho_CC[c]   = cmass[c]/cell_vol;
+
+        //  the solid's volume fraction from where the particles are (above)
+        const double share = ( nodeVolFracSum[c] > 0.0 ) ? nodeVolFrac[m][c]/nodeVolFracSum[c] : 0.0;
+        const double theta = solidFrac[c]*share;
+        rho_CC[c]   = std::max( theta/sp_vol_CC[c], very_small_mass/cell_vol );
       }
 
       //  Set BC's
@@ -2488,7 +3219,7 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
     std::vector<constCCVariable<double> > vol_frac_old(numALLMatls);   // ICE matls, previous step
 
     constCCVariable<double> press;
-    CCVariable<double> press_new, delPress_tmp, sumKappa, TMV_CC;
+    CCVariable<double> press_new, sumKappa, TMV_CC;
     CCVariable<double> sum_imp_delP;
     CCVariable<int>  nIterations;
 
@@ -2500,7 +3231,6 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
     new_dw->allocateAndPut( sumKappa,    Ilb->sumKappaLabel,       0,patch );
     new_dw->allocateAndPut( sum_imp_delP,Ilb->sum_imp_delPLabel,   0,patch );
     new_dw->allocateAndPut( nIterations, Ilb->eq_press_itersLabel, 0,patch );
-    new_dw->allocateTemporary(delPress_tmp, patch);
 
     sum_imp_delP.initialize(0.0);
     nIterations.initialize(0);
@@ -2520,7 +3250,9 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
         old_dw->get( Temp[m],      Ilb->temp_CCLabel,      indx, patch, gn,0 );
         old_dw->get( rho_CC_old[m],Ilb->rho_CCLabel,       indx, patch, gn,0 );
         old_dw->get( sp_vol_CC[m], Ilb->sp_vol_CCLabel,    indx, patch, gn,0 );
-        old_dw->get( vol_frac_old[m], Ilb->vol_frac_CCLabel, indx, patch, Ghost::AroundCells,1 );
+        if( !d_spice->d_ktInterfaceDA ){        // enclosedTrace (upwind transport) only
+          old_dw->get( vol_frac_old[m], Ilb->vol_frac_CCLabel, indx, patch, Ghost::AroundCells,1 );
+        }
         new_dw->get( cv[m],        Ilb->specific_heatLabel,indx, patch, gn,0 );
         new_dw->get( gamma[m],     Ilb->gammaLabel,        indx, patch, gn,0 );
         new_dw->allocateAndPut(rho_CC_new[m], Ilb->rho_CCLabel,  indx,patch);
@@ -2546,19 +3278,35 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
     //  cover is a placeholder (see 'placeholder' below)
     const bool usePlaceholder = d_spice->d_ktInterfaceDA;
     const double traceVolFrac = 1.0e-3;    // same threshold as LODI2.cc and gasCombustion
+    const int iceIndx0 = m_materialManager->getMaterial( "ICE", 0 )->getDWIndex();
     constCCVariable<double> solidInterior;
     constCCVariable<double> solidFracP;
-    int gasM = -1;                       // the ICE matl in the all-matls ordering
+    new_dw->get( solidFracP, Slb->solidVolFracP_CCLabel, iceIndx0, patch, gn, 0 );
     if( usePlaceholder ){
-      const int iceIndx = m_materialManager->getMaterial( "ICE", 0 )->getDWIndex();
-      new_dw->get( solidInterior, Slb->solidInteriorP_CCLabel, iceIndx, patch, gn, 0 );
-      new_dw->get( solidFracP,    Slb->solidVolFracP_CCLabel,  iceIndx, patch, gn, 0 );
-      for (unsigned int m = 0; m < numALLMatls; m++) {
-        if( ice_matl[m] && gasM < 0 ){
-          gasM = m;
-        }
-      }
+      new_dw->get( solidInterior, Slb->solidInteriorP_CCLabel, iceIndx0, patch, gn, 0 );
     }
+
+    //  Cells with real gas: ICE's volume fractions.  MPMICE normalizes the
+    //  material volumes by their total (TMV) because the node-averaged solid
+    //  volume does not tile the cell; the pressure iteration then starts at
+    //  sum(vol_frac) = 1, so a cell keeps the pressure of its materials'
+    //  advected specific volumes whatever volume they actually have: in a gas
+    //  cell nothing pulls the pressure back to the gas's mass (next to a cold
+    //  wall the gas piled up toward the wall at uniform pressure), and in a cell
+    //  a surface advances into the solid's arrival is hidden (moving wedge: the
+    //  cell held its solid plus 11% more gas at unchanged pressure).  Where real
+    //  gas is present FSPICE takes ICE::computeEquilibrationPressure's start,
+    //  vol_frac = rho_CC sp_vol (theta = rho v): the iteration drives
+    //  sum(vol_frac) to 1, so the gas's pressure follows its mass over the
+    //  volume the solid leaves it.  With the solid's volume fraction from its
+    //  particles (interpolateNCToCC_0) this is the gas between the surface and
+    //  the cell faces.  Weight wICE = wReal*wCut, each linear so that nothing
+    //  switches:  wReal 0 for trace gas (gas volume <= traceVolFrac of its
+    //  room: the solid's placeholder, which keeps MPMICE's form) .. 1 at 10
+    //  traceVolFrac; wCut 1 in cut cells with room >= phiMin/2 .. 0 at room
+    //  phiMin/4 (phiMin = 1 - coveredSolid), where the cell is MPMICE's mixture
+    //  (InterfaceScalarExch::lockWeight locks its gas to the solid there).
+    const double phiMin = 1.0 - d_spice->d_ktCoveredSolid;   // a cut cell's smallest room
     std::vector<double> placeholder(numALLMatls, 0.0);   // placeholder weight, 0..1
     std::vector<double> rhoFrozen(numALLMatls, 0.0);     // start-of-step micro density
 
@@ -2568,6 +3316,32 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
     //  a step early on round-off)
     auto placeholderWeight = [&]( double f ) -> double {
       return std::min( 1.0, std::max( 0.0, ( 10.0*traceVolFrac - f )/( 9.0*traceVolFrac ) ) );
+    };
+
+    //  wICE per cell; in a cut cell (wICE > 0) the solids' volume is held at
+    //  its start value (their particles') through the pressure iteration, like
+    //  the placeholder's below, and the gas's pressure is the one that fills
+    //  the rest of the cell.  Gas and solid on the two sides of a surface need
+    //  not share a cell pressure: letting the solid's EOS fill a volume the gas
+    //  had not yet reached (behind a receding surface) put it in tension it
+    //  cannot represent (UCNH: nan).
+    CCVariable<double> wICE_CC;
+    new_dw->allocateTemporary( wICE_CC, patch );
+    wICE_CC.initialize( 0.0 );
+
+    //  extra cells: the solid's density there is a boundary copy, not its
+    //  particles' fraction, so they keep the solid-free rule (ICE's form for real
+    //  gas where s < 0.05, MPMICE's otherwise) and no held solid
+    IntVector loI, hiI;
+    patch->getLevel()->findInteriorCellIndexRange( loI, hiI );
+    const IntVector periodicBC = patch->getLevel()->getPeriodicBoundaries();
+    auto interiorCell = [&]( const IntVector & c ) -> bool {
+      for( int k = 0; k < 3; k++ ){
+        if( periodicBC[k] == 0 && ( c[k] < loI[k] || c[k] >= hiI[k] ) ){
+          return false;
+        }
+      }
+      return true;
     };
 
     //__________________________________
@@ -2592,9 +3366,115 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
 
       TMV_CC[c] = total_mat_vol;
 
+      //  the gas's content: its volume at this pressure by its EOS.  Not its
+      //  advected specific volume: trace gas inside a solid takes the solid's
+      //  dilatation (its f_theta share) and inflates, until its volume reads
+      //  as real gas (riding piston: 8% at 1e-22 kg, which then took the
+      //  cut-cell pressure force and a velocity of 4e13 m/s).
+      //  (at no less than the reference pressure: inside a solid in tension the
+      //  cell pressure falls to ~1e-7 Pa, and trace gas read as filling its cell,
+      //  T5 wall at 85 us)
+      const double pTrace = std::max( press_new[c], press_ref );
+      double gasVolEOS = 0.0;
       for (unsigned int m = 0; m < numALLMatls; m++) {
-        vol_frac[m][c]   = mat_volume[m]/total_mat_vol;
+        if( ice_matl[m] ){
+          const double rhoEOS = ice_matl[m]->getEOS()->computeRhoMicro( pTrace, gamma[m][c], cv[m][c],
+                                                                        Temp[m][c], rho_micro[m][c] );
+          gasVolEOS += rho_CC_old[m][c]*cell_vol/rhoEOS;
+        }
+      }
+      //  real gas vs trace: the share of the gas's room (1 - s, at least 5%)
+      //  it fills at this pressure.  Not the share of the cell: a cut cell's
+      //  old pressure is often its solid's (it was dead, trace gas, a step
+      //  before), and gas at its own density in a 12% room read as 0.8% of the
+      //  cell, half held, and the Newton iteration with the solid's EOS
+      //  diverged (C6 wedge, copper at 4e159 Pa).
+      const double fGas  = gasVolEOS/( cell_vol*std::max( 1.0 - solidFracP[c], 0.05 ) );
+      const double wReal = std::min( 1.0, std::max( 0.0, ( fGas - traceVolFrac )/( 9.0*traceVolFrac ) ) );
+
+      //  trace gas in a cell holding solid: its volume is its EOS volume (as
+      //  above), so its vol_frac stays trace for every task that reads it
+      if( solidFracP[c] > 0.0 && wReal < 1.0 ){
+        total_mat_vol = 0.0;
+        for (unsigned int m = 0; m < numALLMatls; m++) {
+          if( ice_matl[m] ){
+            const double rhoEOS = ice_matl[m]->getEOS()->computeRhoMicro( pTrace, gamma[m][c], cv[m][c],
+                                                                          Temp[m][c], rho_micro[m][c] );
+            rho_micro[m][c] = wReal*rho_micro[m][c] + ( 1.0 - wReal )*rhoEOS;
+            mat_volume[m]   = rho_CC_old[m][c]*cell_vol/rho_micro[m][c];
+          }
+          total_mat_vol += mat_volume[m];
+        }
+        TMV_CC[c] = total_mat_vol;
+      }
+      const bool   inner = interiorCell( c );
+      //  interior cells: the cut-cell form wherever real gas has room; below a
+      //  room of phiMin/2 MPMICE's form (squeezing gas into the last few
+      //  percent of the cell in the cut-cell form ran the iteration to
+      //  1e16 Pa), linear in the room between phiMin/4 and phiMin/2.  Extra
+      //  cells: the solid-free rule.
+      const double room  = 1.0 - solidFracP[c];
+      //  (small cut cells are mixed with their neighbours at their end-of-step
+      //  room, and a cell the surface covers this step sends its gas away
+      //  (SPICE::computeCentralFluxes), so real gas is left in a room below
+      //  phiMin only by a surface that moved faster than predicted)
+      const double wCut  = inner ? std::min( 1.0, std::max( 0.0, ( room - 0.25*phiMin )/( 0.25*phiMin ) ) )
+                                 : std::min( 1.0, std::max( 0.0, ( 0.05 - solidFracP[c] )/0.05 ) );
+      const double wICE  = wReal*wCut;
+      //  held weight of the solids: the cut-cell geometry alone (a receding
+      //  surface leaves room before gas reaches it; the solid's volume is still
+      //  its particles')
+      wICE_CC[c] = ( inner && solidFracP[c] > 0.0 ) ? wICE : 0.0;
+
+      //  a held solid's volume is its particles' (s share V): micro density
+      //  1/sp_vol_CC, the node average of its particles' specific volume.  Its
+      //  EOS at the gas's pressure is a different state (a soft wall at 1/3 bar:
+      //  held fraction 1.10 at s = 0.78).
+      if( wICE_CC[c] > 0.0 ){
+        total_mat_vol = 0.0;
+        for (unsigned int m = 0; m < numALLMatls; m++) {
+          if( mpm_matl[m] && sp_vol_CC[m][c] > 0.0 ){
+            rho_micro[m][c] = wICE_CC[c]/sp_vol_CC[m][c] + ( 1.0 - wICE_CC[c] )*rho_micro[m][c];
+            mat_volume[m]   = ( rho_CC_old[m][c]*cell_vol )/rho_micro[m][c];
+          }
+          total_mat_vol += mat_volume[m];
+        }
+      }
+      const double normV = wICE*cell_vol + ( 1.0 - wICE )*total_mat_vol;
+      for (unsigned int m = 0; m < numALLMatls; m++) {
+        vol_frac[m][c]   = mat_volume[m]/normV;
         rho_CC_new[m][c] = vol_frac[m][c]*rho_micro[m][c];
+      }
+
+      //  Cut cell: start the iteration at the gas pressure that fills the room
+      //  the held solid leaves (ideal gas at fixed T: p ~ 1/volume), so Newton
+      //  starts near sum(vol_frac) = 1.  From MPMICE's normalized start it always
+      //  did; from ICE's, a gas that must expand several fold made the first
+      //  step overshoot below zero and the iteration diverge.
+      if( wICE > 0.0 ){
+        //  the gas's volume at this pressure by its EOS (not its advected
+        //  specific volume, which need not match the cell's pressure)
+        double solidFrac = 0.0, gasFrac = 0.0;
+        for (unsigned int m = 0; m < numALLMatls; m++) {
+          if( mpm_matl[m] ){
+            solidFrac += vol_frac[m][c];
+          } else {
+            const double rhoEOS = ice_matl[m]->getEOS()->computeRhoMicro( press_new[c], gamma[m][c], cv[m][c],
+                                                                          Temp[m][c], rho_micro[m][c] );
+            gasFrac += rho_CC_new[m][c]/rhoEOS;
+          }
+        }
+        const double room = std::max( 1.0 - solidFrac, 10.0*traceVolFrac );
+        if( gasFrac > 0.0 ){
+          press_new[c] *= 1.0 + wICE*( gasFrac/room - 1.0 );
+          for (unsigned int m = 0; m < numALLMatls; m++) {
+            if( ice_matl[m] ){
+              rho_micro[m][c] = ice_matl[m]->getEOS()->computeRhoMicro( press_new[c], gamma[m][c], cv[m][c],
+                                                                        Temp[m][c], rho_micro[m][c] );
+              vol_frac[m][c]  = rho_CC_new[m][c]/rho_micro[m][c];
+            }
+          }
+        }
       }
     }  // cell iterator
 
@@ -2658,7 +3538,7 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
 
         for (unsigned int m = 0; m < numALLMatls; m++)   {
           A   +=  vol_frac[m][c];
-          const double part = 1.0 - placeholder[m];
+          const double part = mpm_matl[m] ? 1.0 - wICE_CC[c] : 1.0 - placeholder[m];
           if( part <= 0.0 ){
             continue;
           }
@@ -2670,7 +3550,9 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
           C   +=  part * inv_y;
         }
         double vol_frac_not_close_packed = 1.;
-        delPress = (A - vol_frac_not_close_packed - B)/C;
+        //  every material held (a cut cell's solid, placeholder trace gas): the
+        //  volumes are fixed and the pressure stays
+        delPress = ( C > 0.0 ) ? (A - vol_frac_not_close_packed - B)/C : 0.0;
 
         press_new[c] += delPress;
 
@@ -2692,10 +3574,15 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
                                            cv[m][c],Temp[m][c],rho_micro[m][c]);
            rho_micro[m][c] = ( placeholder[m] > 0.0 ) ?
                              placeholder[m]*rhoFrozen[m] + ( 1.0 - placeholder[m] )*rhoEOS : rhoEOS;
-         } if(mpm_matl[m]){
-           rho_micro[m][c] =
-             mpm_matl[m]->getConstitutiveModel()->computeRhoMicroCM(
+         } else if(mpm_matl[m]){
+           if( wICE_CC[c] >= 1.0 ){
+             // cut cell: the solid's volume held (wICE_CC above)
+           } else {
+             const double rhoEOS =
+               mpm_matl[m]->getConstitutiveModel()->computeRhoMicroCM(
                                           press_new[c],press_ref,mpm_matl[m],Temp[m][c],rho_micro[m][c]);
+             rho_micro[m][c] = wICE_CC[c]*rhoFrozen[m] + ( 1.0 - wICE_CC[c] )*rhoEOS;
+           }
          }
          vol_frac[m][c]   = rho_CC_new[m][c]/rho_micro[m][c];
          sum += vol_frac[m][c];
@@ -2764,7 +3651,6 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
 
      }   // end of converged
 
-      delPress_tmp[c] = delPress;
 
      //__________________________________
      // If the pressure solution has stalled out
@@ -2779,95 +3665,22 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
         //    << " Now performing a binary pressure search " << endl;
 
         //int binaryPressCount;
+        //  the held weights Newton used: a cut cell's solid (wICE_CC) and
+        //  placeholder trace gas keep w*frozen + (1-w)*EOS micro density
+        std::vector<double> holdW( numALLMatls, 0.0 );
+        for( unsigned int m = 0; m < numALLMatls; m++ ){
+          holdW[m] = mpm_matl[m] ? wICE_CC[c] : placeholder[m];
+        }
         binaryPressureSearch( Temp, rho_micro, vol_frac, rho_CC_new,
                               speedSound,  dp_drho,  dp_de,
                               press_eos, press, press_new, press_ref,
                               cv, gamma, convergence_crit,
-                              numALLMatls, count, sum, c);
+                              numALLMatls, count, sum, holdW, rhoFrozen, c);
         binaryPressCount = count;
      }
 
      nIterations[c] = count + binaryPressCount;
      test_max_iter = std::max(test_max_iter, count);
-
-     //__________________________________
-     //  <interfaceTransport> donorAcceptor: in a cell without solid, the gas
-     //  pressure from the gas's mass (as pure ICE does).
-     //  The solve above works on volumes normalized by the total material
-     //  volume (TMV), so even in a cell holding only gas the pressure follows
-     //  the gas's advected specific volume, not its mass, and nothing pulls
-     //  the two back together.  Next to a wall that cools the gas the drift
-     //  reached 0.4x..2.3x within 0.5 ms (hot gas on a steel wall,
-     //  verification MW_steel): the cells kept a uniform pressure while their
-     //  mass piled up toward the wall, the column lost 21% of its energy.
-     //  Here the gas pressure is the gas EOS at its mass over its volume (the
-     //  cell minus the sharp solid fraction solidVolFracP_CC, never less than
-     //  the volume the solve above left it); every matl is then evaluated at
-     //  that pressure and the volume fractions are the material volumes,
-     //  normalized.  Weighted, so no switch:
-     //   - only where no solid mass is mapped: 1 at MPM vol_frac 0, 0 at
-     //     >= 1e-2.  In front of a moving solid the node-averaged smear of its
-     //     mass is what pushes the gas out ahead of it; with the override
-     //     there too the gas left too late and the surface swept over it
-     //     (C6 moving wedge: gas inside 6.7e-2 vs 1.2e-4; T5 wall rebound:
-     //     6.4e-3 and trace gas at 143 K);
-     //   - only without particles (sharp solid fraction 0.05 .. 0.15);
-     //   - not for placeholder trace gas (placeholder weight).
-     //  Result (MW_steel): pure-gas mass/pressure drift 5.5e-2 -> 2.6e-5.
-     if( usePlaceholder && gasM >= 0 ){
-       const double roomW = std::min( 1.0, std::max( 0.0, ( 0.15 - solidFracP[c] )/0.10 ) );
-       double mpmFrac = 0.0;
-       for (unsigned int m = 0; m < numALLMatls; m++) {
-         if( mpm_matl[m] ){
-           mpmFrac += vol_frac[m][c];
-         }
-       }
-       const double noSolidW = std::min( 1.0, std::max( 0.0, ( 1.0e-2 - mpmFrac )/1.0e-2 ) );
-       const double wGas  = ( 1.0 - placeholder[gasM] )*roomW*noSolidW;
-       if( wGas > 0.0 ){
-         const double gasFrac = std::max( 1.0 - solidFracP[c], vol_frac[gasM][c] );
-         const double rhoGas  = rho_CC_old[gasM][c]/std::max( gasFrac, d_SMALL_NUM );
-         double pGas = 0.0, dpdrho = 0.0, dpde = 0.0;
-         ice_matl[gasM]->getEOS()->computePressEOS( rhoGas, gamma[gasM][c], cv[gasM][c],
-                                                    Temp[gasM][c], pGas, dpdrho, dpde );
-         press_new[c] = wGas*pGas + ( 1.0 - wGas )*press_new[c];
-
-         double totalVol = 0.0;
-         for (unsigned int m = 0; m < numALLMatls; m++) {
-           if( ice_matl[m] ){
-             const double rhoEOS =
-               ice_matl[m]->getEOS()->computeRhoMicro( press_new[c], gamma[m][c], cv[m][c],
-                                                       Temp[m][c], rho_micro[m][c] );
-             rho_micro[m][c] = ( placeholder[m] > 0.0 ) ?
-                               placeholder[m]*rhoFrozen[m] + ( 1.0 - placeholder[m] )*rhoEOS : rhoEOS;
-           } else if( mpm_matl[m] ){
-             rho_micro[m][c] =
-               mpm_matl[m]->getConstitutiveModel()->computeRhoMicroCM( press_new[c], press_ref,
-                                                    mpm_matl[m], Temp[m][c], rho_micro[m][c] );
-           }
-           mat_volume[m] = rho_CC_old[m][c]*cell_vol/rho_micro[m][c];
-           totalVol     += mat_volume[m];
-         }
-
-         sum = 0.0;
-         for (unsigned int m = 0; m < numALLMatls; m++) {
-           vol_frac[m][c]   = mat_volume[m]/totalVol;
-           rho_CC_new[m][c] = vol_frac[m][c]*rho_micro[m][c];
-           sum += vol_frac[m][c];
-
-           if( ice_matl[m] ){
-             ice_matl[m]->getEOS()->computePressEOS( rho_micro[m][c], gamma[m][c], cv[m][c],
-                                                     Temp[m][c], press_eos[m], dp_drho[m], dp_de[m] );
-             c_2 = dp_drho[m] + dp_de[m]*( press_eos[m]/( rho_micro[m][c]*rho_micro[m][c] ) );
-           } else if( mpm_matl[m] ){
-             mpm_matl[m]->getConstitutiveModel()->
-               computePressEOSCM( rho_micro[m][c], press_eos[m], press_ref,
-                                  dp_drho[m], c_2, mpm_matl[m], Temp[m][c] );
-           }
-           speedSound[m][c] = sqrt( c_2 );
-         }
-       }
-     }
 
       //__________________________________
       //      BULLET PROOFING
@@ -2879,10 +3692,6 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
       if(test_max_iter == d_ice->d_max_iter_equilibration && !rts){
         allTestsPassed = false;
         message += "Max. iterations reached ";
-      }
-
-      for (unsigned int m = 0; m < numALLMatls; m++) {
-        ASSERT(( vol_frac[m][c] > 0.0 ) ||( vol_frac[m][c] < 1.0));
       }
 
       if ( fabs(sum - 1.0) > convergence_crit && !rts) {
@@ -2937,6 +3746,7 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
             }
           }
         }
+        throw InvalidValue(warn.str(), __FILE__, __LINE__);
       }  // all testsPassed
     }  // end of cell interator
     if (cout_norm.active())
@@ -3096,26 +3906,6 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
     //  }
     //}
 
-#if 0
-    //__________________________________
-    //  compute f_theta  (alternate)
-    for (CellIterator iter=patch->getExtraCellIterator();!iter.done();iter++){
-      const IntVector& c = *iter;
-      sumKappa[c] = 0.0;
-      for (unsigned int m = 0; m < numALLMatls; m++) {
-        if(ice_matl[m]){
-          kappa[m][c] = sp_vol_new[m][c]/(speedSound[m][c]*speedSound[m][c]);
-        }
-        if(mpm_matl[m]){
-          kappa[m][c] = mpm_matl[m]->getConstitutiveModel()->getCompressibility();
-        }
-        sumKappa[c] += vol_frac[m][c]*kappa[m][c];
-      }
-      for (unsigned int m = 0; m < numALLMatls; m++) {
-        f_theta[m][c] = vol_frac[m][c]*kappa[m][c]/sumKappa[c];
-      }
-    }
-#endif
 
   }  //patches
 }
@@ -3143,8 +3933,19 @@ void FSPICE::binaryPressureSearch( std::vector<constCCVariable<double> >& Temp,
                                    unsigned int numALLMatls,
                                    int & count,
                                    double & sum,
+                                   const std::vector<double> & holdW,
+                                   const std::vector<double> & rhoFrozen,
                                    IntVector c )
 {
+  //  micro density at a trial pressure, held as in computeEquilibrationPressure's
+  //  Newton iteration: weight w = holdW[m] keeps w*frozen + (1-w)*EOS, w >= 1 frozen
+  auto held = [&]( unsigned int m, double rhoEOS ) -> double {
+    const double w = holdW[m];
+    if( w >= 1.0 ){
+      return rhoFrozen[m];
+    }
+    return ( w > 0.0 ) ? w*rhoFrozen[m] + ( 1.0 - w )*rhoEOS : rhoEOS;
+  };
   // Start over for this cell using a binary search
 //  cout << " cell " << c << " Starting binary pressure search "<< endl;
   count = 0;
@@ -3165,14 +3966,14 @@ void FSPICE::binaryPressureSearch( std::vector<constCCVariable<double> >& Temp,
       ICEMaterial* ice_matl = dynamic_cast<ICEMaterial*>(matl);
       MPMMaterial* mpm_matl = dynamic_cast<MPMMaterial*>(matl);
       if(ice_matl){        // ICE
-        rho_micro[m][c] =
+        rho_micro[m][c] = held( m,
           ice_matl->getEOS()->computeRhoMicro(Pm,gamma[m][c],
-                                            cv[m][c],Temp[m][c],rho_micro[m][c]);
+                                            cv[m][c],Temp[m][c],rho_micro[m][c]) );
       }
       if(mpm_matl){        // MPM
-        rho_micro[m][c] =
+        rho_micro[m][c] = held( m,
           mpm_matl->getConstitutiveModel()->computeRhoMicroCM(
-                                       Pm,press_ref,mpm_matl,Temp[m][c],rho_micro[m][c]);
+                                       Pm,press_ref,mpm_matl,Temp[m][c],rho_micro[m][c]) );
       }
       vol_frac[m][c] = rho_CC_new[m][c]/rho_micro[m][c];
       sum += vol_frac[m][c];
@@ -3235,18 +4036,18 @@ void FSPICE::binaryPressureSearch( std::vector<constCCVariable<double> >& Temp,
       MPMMaterial* mpm_matl = dynamic_cast<MPMMaterial*>(matl);
 
       if(ice_matl){        //  ICE
-        rhoMicroR = ice_matl->getEOS()->
-         computeRhoMicro(Pright,gamma[m][c],cv[m][c],Temp[m][c],rho_micro[m][c]);
-        rhoMicroL = ice_matl->getEOS()->
-         computeRhoMicro(Pleft, gamma[m][c],cv[m][c],Temp[m][c],rho_micro[m][c]);
+        rhoMicroR = held( m, ice_matl->getEOS()->
+         computeRhoMicro(Pright,gamma[m][c],cv[m][c],Temp[m][c],rho_micro[m][c]) );
+        rhoMicroL = held( m, ice_matl->getEOS()->
+         computeRhoMicro(Pleft, gamma[m][c],cv[m][c],Temp[m][c],rho_micro[m][c]) );
       }
       if(mpm_matl){        //  MPM
-        rhoMicroR =
+        rhoMicroR = held( m,
           mpm_matl->getConstitutiveModel()->computeRhoMicroCM(
-                                       Pright,press_ref,mpm_matl,Temp[m][c],rho_micro[m][c]);
-        rhoMicroL =
+                                       Pright,press_ref,mpm_matl,Temp[m][c],rho_micro[m][c]) );
+        rhoMicroL = held( m,
           mpm_matl->getConstitutiveModel()->computeRhoMicroCM(
-                                       Pleft, press_ref,mpm_matl,Temp[m][c],rho_micro[m][c]);
+                                       Pleft, press_ref,mpm_matl,Temp[m][c],rho_micro[m][c]) );
       }
       vfR[m] = rho_CC_new[m][c]/rhoMicroR;
       vfL[m] = rho_CC_new[m][c]/rhoMicroL;

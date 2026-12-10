@@ -391,16 +391,50 @@ void CentralUpwindAdvector::advectQ_massSpecific( const CCVariable<T>&      q_CC
     const IntVector & Pm1Safe = firstOrderOwn ? P : Pm1;
     const IntVector & Np1Safe = firstOrderNei ? N : Np1;
 
+    //  FSPICE wall-side stencil cell (cause F): a cell beyond the wall (s > 1/2:
+    //  a sliver whose gas is stirred by mixing and refilled from upstream, or
+    //  the solid's trace gas at the solid's velocity) beside a cut cell is
+    //  replaced by the linear continuation of the gas profile through the
+    //  face's two cells, 2 q_P - q_N.  The limiter then sees r = 1 and the face
+    //  value is the two gas cells' average, bounded by them; reading the cell
+    //  itself kinked the profile, clipped the limiter to first order, and the
+    //  oblique flow along the wall diffused the near-wall rows.  Nothing is
+    //  advected through the wall (no penetration), so the wall's own state
+    //  enters through the wall fluxes, not here.  A grid-aligned wall has no
+    //  cut cell and keeps the stock stencil.
+    T qm1 = qSpec[Pm1Safe];
+    T qp2 = qSpec[Np1Safe];
+    if( d_solidFrac ){
+      const CCVariable<double> & s = *d_solidFrac;
+      auto cut      = [&]( const IntVector & c ) -> bool { return s[c] > 0.0 && s[c] < 1.0; };
+      auto wallSide = [&]( const IntVector & X, const IntVector & R ) -> bool {
+        return s[X] > 0.5 && ( cut( X ) || cut( R ) );
+      };
+      if( !firstOrderOwn && wallSide( Pm1, P ) ){
+        qm1 = qSpec[P]*2.0 - qSpec[N];
+      }
+      if( !firstOrderNei && wallSide( Np1, N ) ){
+        qp2 = qSpec[N]*2.0 - qSpec[P];
+      }
+    }
+
     T qOwn, qNei;
-    ownNei( qSpec[Pm1Safe], qSpec[P], qSpec[N], qSpec[Np1Safe],
+    ownNei( qm1, qSpec[P], qSpec[N], qp2,
            d_limiter, firstOrderOwn, firstOrderNei, qOwn, qNei );
 
-    //  FSPICE no-penetration face: the donor's own specific value
+    //  FSPICE no-penetration face: the donor's own specific value, except on
+    //  plain transport between two regular gas cells (daReconFace = 1, cause F)
     if( d_interfaceFaceX ){
       const double marker = (dir==0) ? (*d_interfaceFaceX)[N] :
                             (dir==1) ? (*d_interfaceFaceY)[N] :
                                        (*d_interfaceFaceZ)[N];
-      if( marker >= 0.0 ){
+      double recon = 0.0;
+      if( d_reconFaceX ){
+        recon = (dir==0) ? (*d_reconFaceX)[N] :
+                (dir==1) ? (*d_reconFaceY)[N] :
+                           (*d_reconFaceZ)[N];
+      }
+      if( marker >= 0.0 && !( recon > 0.5 ) ){
         qOwn = qSpec[P];
         qNei = qSpec[N];
       }

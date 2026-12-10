@@ -77,11 +77,72 @@ namespace Uintah {
     const VarLabel* gasFaceFrac_FCXLabel;
     const VarLabel* gasFaceFrac_FCYLabel;
     const VarLabel* gasFaceFrac_FCZLabel;
+    // donorAcceptor: 1 on an interface face between two regular gas cells
+    // (open, room >= 1/2), which advects reconstructed face values; 0 on the
+    // other interface faces (donor values) (SPICE::computeCentralFluxes)
+    const VarLabel* daReconFace_FCXLabel;
+    const VarLabel* daReconFace_FCYLabel;
+    const VarLabel* daReconFace_FCZLabel;
+    // donorAcceptor small-cell merging (cause H): on a face between a small cut
+    // cell S (room < 1/2) and its target T, S's share of its open area toward
+    // its targets; + when S is the face's low cell, - when S is the high cell,
+    // 0 elsewhere (SPICE::computeCentralFluxes; SPICE::advectAndAdvanceInTime
+    // merges S's specific momentum, energy, sp_vol and scalars with T's)
+    const VarLabel* daMergeFace_FCXLabel;
+    const VarLabel* daMergeFace_FCYLabel;
+    const VarLabel* daMergeFace_FCZLabel;
     // the part of each cell where the nodal particle solid volume fraction
     // exceeds 1/2 (FSPICE::computeSolidVolFracP), stored with the ICE matl
     const VarLabel* solidVolFracP_CCLabel;
     // 1 where all 8 nodes of the cell carry MPM mass (inside the solid)
     const VarLabel* solidInteriorP_CCLabel;
+    const VarLabel* gasAperture_FCXLabel;   // FSPICE: gas fraction of each face's area (the particles' level set)
+    const VarLabel* gasAperture_FCYLabel;
+    const VarLabel* gasAperture_FCZLabel;
+    const VarLabel* gasFaceCentroid_FCXLabel;   // FSPICE: centroid of each face's open part minus the face centre [m]
+    const VarLabel* gasFaceCentroid_FCYLabel;   //  (Colella et al. 2006 eq. 19; 0 on fully open or covered faces)
+    const VarLabel* gasFaceCentroid_FCZLabel;
+    // FSPICE cut cells: the gas pressure on the cell's surface piece, at its centroid x_B (step A,
+    // Colella et al. 2006 eq. 49; SPICE::accumulateMomentumSourceSinks, read by the energy task)
+    const VarLabel* cutWallPress_CCLabel;
+    // FSPICE step D1: each cell's advected change of mass, momentum, total
+    // energy and sp_vol*mass (SPICE::advectAndAdvanceInTime), redistributed in
+    // cut cells by SPICE::redistributeCutCells
+    const VarLabel* cutDeltaMass_CCLabel;
+    const VarLabel* cutDeltaMom_CCLabel;
+    const VarLabel* cutDeltaEng_CCLabel;
+    const VarLabel* cutDeltaSpVol_CCLabel;
+    // FSPICE step D: the cut-cell classes of SPICE::computeCentralFluxes, so the
+    // redistribution uses the same ones: the room at the end of the step, and
+    // 2 = redistributed (cut, real gas, not closing), 1 = takes part as a
+    // neighbour (real gas, not closing), 0 = neither
+    const VarLabel* cutRoomNext_CCLabel;
+    const VarLabel* cutRedistClass_CCLabel;
+    // FSPICE cut-cell surface geometry (FSPICE::computeSolidVolFracP), used by
+    // the surface shear and heat (SPICE::interfaceShear, interfaceConduction):
+    //   surfaceAreaN_CC   [m^2] area times unit normal (into the solid) of the
+    //                     surface piece in the cell, -sum_f alpha_f A_f n_f;
+    //                     zero in cells that hold no surface
+    //   surfacePlane_CC   [m]   its plane n.(x - x_cell) = c (c stored)
+    //   gasCentroid_CC    [m]   centroid of the cell's gas part, minus the cell centre
+    //   solidCentroid_CC  [m]   centroid of the cell's solid part, minus the cell centre
+    const VarLabel* surfaceAreaN_CCLabel;
+    const VarLabel* surfacePlane_CCLabel;
+    const VarLabel* gasCentroid_CCLabel;
+    const VarLabel* solidCentroid_CCLabel;
+    // gas/solid interface diagnostics (FSPICE), stored with the ICE matl in
+    // the gas cell of each interface pair; the wall flux over a wall area A
+    // is the sum over the gas cells that share A, divided by A:
+    //   interfaceHeatRate_CC   [W] heat the gas gives the solids
+    //                          (<interfaceExchange> conduction)
+    //   interfaceShearForce_CC [N] force the gas exerts on the solids
+    //                          (<interfaceShear> model)
+    const VarLabel* interfaceHeatRate_CCLabel;
+    const VarLabel* interfaceShearForce_CCLabel;
+    // viscous dissipation inside the gas [W per cell] (SPICE::viscousShearStress):
+    // the work of the face viscous stresses minus the kinetic energy their
+    // momentum source adds, so total energy is conserved
+    const VarLabel* viscousHeat_CCLabel;
 
     //__________________________________
     //  PITCH outer loop
