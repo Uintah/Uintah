@@ -228,7 +228,7 @@ class LU
    */
 
    Array1D<int> getPivot () {
-      return p;
+      return piv;
    }
 
 
