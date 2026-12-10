@@ -109,7 +109,8 @@ namespace Uintah {
     //  setInterfaceFaces: gasFaceFrac_FC from SPICE::computeCentralFluxes,
     //  used as a marker by the mass-specific advectQ: a value >= 0 marks a
     //  no-penetration face, which transports the donor cell's own specific
-    //  value (first order) (SPICE::advectAndAdvanceInTime).
+    //  value (first order) unless setWallStencil's daReconFace marks it
+    //  (SPICE::advectAndAdvanceInTime).
     void setFaceFractions( const SFCXVariable<double>* faceFracX,
                            const SFCYVariable<double>* faceFracY,
                            const SFCZVariable<double>* faceFracZ )
@@ -126,6 +127,22 @@ namespace Uintah {
       d_interfaceFaceX = interfaceFaceX;
       d_interfaceFaceY = interfaceFaceY;
       d_interfaceFaceZ = interfaceFaceZ;
+    };
+
+    //  setWallStencil (cause F): daReconFace_FC from SPICE::computeCentralFluxes
+    //  (1: an interface face between two regular gas cells, which keeps its
+    //  reconstructed face values; 0: the donor's own value) and the sharp
+    //  solid fraction solidVolFracP_CC, which marks the wall-side stencil cells
+    //  (s > 1/2) that are replaced by the gas profile's linear continuation.
+    void setWallStencil( const SFCXVariable<double>* reconFaceX,
+                         const SFCYVariable<double>* reconFaceY,
+                         const SFCZVariable<double>* reconFaceZ,
+                         const CCVariable<double>*   solidFrac )
+    {
+      d_reconFaceX = reconFaceX;
+      d_reconFaceY = reconFaceY;
+      d_reconFaceZ = reconFaceZ;
+      d_solidFrac  = solidFrac;
     };
 
   private:
@@ -165,6 +182,12 @@ namespace Uintah {
     const SFCXVariable<double>* d_interfaceFaceX{ nullptr };
     const SFCYVariable<double>* d_interfaceFaceY{ nullptr };
     const SFCZVariable<double>* d_interfaceFaceZ{ nullptr };
+
+    // Set by setWallStencil()
+    const SFCXVariable<double>* d_reconFaceX{ nullptr };
+    const SFCYVariable<double>* d_reconFaceY{ nullptr };
+    const SFCZVariable<double>* d_reconFaceZ{ nullptr };
+    const CCVariable<double>*   d_solidFrac{ nullptr };
 
     void checkNoRefluxing( const advectVarBasket* vb ) const;
 

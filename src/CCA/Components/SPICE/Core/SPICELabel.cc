@@ -42,6 +42,9 @@ SPICELabel::SPICELabel()
   const TypeDescription* SFCZ_double = SFCZVariable<double>::getTypeDescription();
   const TypeDescription* CC_double   = CCVariable<double>::getTypeDescription();
   const TypeDescription* CC_Vector   = CCVariable<Vector>::getTypeDescription();
+  const TypeDescription* SFCX_Vector = SFCXVariable<Vector>::getTypeDescription();
+  const TypeDescription* SFCY_Vector = SFCYVariable<Vector>::getTypeDescription();
+  const TypeDescription* SFCZ_Vector = SFCZVariable<Vector>::getTypeDescription();
   const TypeDescription* max_variable= max_vartype::getTypeDescription();
 
   //__________________________________
@@ -77,8 +80,34 @@ SPICELabel::SPICELabel()
   gasFaceFrac_FCXLabel   = VarLabel::create( "gasFaceFrac_FCX",   SFCX_double );
   gasFaceFrac_FCYLabel   = VarLabel::create( "gasFaceFrac_FCY",   SFCY_double );
   gasFaceFrac_FCZLabel   = VarLabel::create( "gasFaceFrac_FCZ",   SFCZ_double );
+  daReconFace_FCXLabel   = VarLabel::create( "daReconFace_FCX",   SFCX_double );
+  daReconFace_FCYLabel   = VarLabel::create( "daReconFace_FCY",   SFCY_double );
+  daReconFace_FCZLabel   = VarLabel::create( "daReconFace_FCZ",   SFCZ_double );
+  daMergeFace_FCXLabel   = VarLabel::create( "daMergeFace_FCX",   SFCX_double );
+  daMergeFace_FCYLabel   = VarLabel::create( "daMergeFace_FCY",   SFCY_double );
+  daMergeFace_FCZLabel   = VarLabel::create( "daMergeFace_FCZ",   SFCZ_double );
   solidVolFracP_CCLabel  = VarLabel::create( "solidVolFracP_CC",  CC_double );
   solidInteriorP_CCLabel = VarLabel::create( "solidInteriorP_CC", CC_double );
+  gasAperture_FCXLabel   = VarLabel::create( "gasAperture_FCX",   SFCX_double );
+  gasAperture_FCYLabel   = VarLabel::create( "gasAperture_FCY",   SFCY_double );
+  gasAperture_FCZLabel   = VarLabel::create( "gasAperture_FCZ",   SFCZ_double );
+  gasFaceCentroid_FCXLabel = VarLabel::create( "gasFaceCentroid_FCX", SFCX_Vector );
+  gasFaceCentroid_FCYLabel = VarLabel::create( "gasFaceCentroid_FCY", SFCY_Vector );
+  gasFaceCentroid_FCZLabel = VarLabel::create( "gasFaceCentroid_FCZ", SFCZ_Vector );
+  cutWallPress_CCLabel   = VarLabel::create( "cutWallPress_CC",   CC_double );
+  cutDeltaMass_CCLabel   = VarLabel::create( "cutDeltaMass_CC",   CC_double );
+  cutDeltaMom_CCLabel    = VarLabel::create( "cutDeltaMom_CC",    CC_Vector );
+  cutDeltaEng_CCLabel    = VarLabel::create( "cutDeltaEng_CC",    CC_double );
+  cutDeltaSpVol_CCLabel  = VarLabel::create( "cutDeltaSpVol_CC",  CC_double );
+  cutRoomNext_CCLabel    = VarLabel::create( "cutRoomNext_CC",    CC_double );
+  cutRedistClass_CCLabel = VarLabel::create( "cutRedistClass_CC", CC_double );
+  surfaceAreaN_CCLabel   = VarLabel::create( "surfaceAreaN_CC",   CC_Vector );
+  surfacePlane_CCLabel   = VarLabel::create( "surfacePlane_CC",   CC_double );
+  gasCentroid_CCLabel    = VarLabel::create( "gasCentroid_CC",    CC_Vector );
+  solidCentroid_CCLabel  = VarLabel::create( "solidCentroid_CC",  CC_Vector );
+  interfaceHeatRate_CCLabel   = VarLabel::create( "interfaceHeatRate_CC",   CC_double );
+  interfaceShearForce_CCLabel = VarLabel::create( "interfaceShearForce_CC", CC_Vector );
+  viscousHeat_CCLabel         = VarLabel::create( "viscousHeat_CC",         CC_double );
 
   //__________________________________
   //  PITCH outer loop
@@ -120,8 +149,34 @@ SPICELabel::~SPICELabel()
   VarLabel::destroy( gasFaceFrac_FCXLabel );
   VarLabel::destroy( gasFaceFrac_FCYLabel );
   VarLabel::destroy( gasFaceFrac_FCZLabel );
+  VarLabel::destroy( daReconFace_FCXLabel );
+  VarLabel::destroy( daReconFace_FCYLabel );
+  VarLabel::destroy( daReconFace_FCZLabel );
+  VarLabel::destroy( daMergeFace_FCXLabel );
+  VarLabel::destroy( daMergeFace_FCYLabel );
+  VarLabel::destroy( daMergeFace_FCZLabel );
   VarLabel::destroy( solidVolFracP_CCLabel );
   VarLabel::destroy( solidInteriorP_CCLabel );
+  VarLabel::destroy( gasAperture_FCXLabel );
+  VarLabel::destroy( gasFaceCentroid_FCXLabel );
+  VarLabel::destroy( gasFaceCentroid_FCYLabel );
+  VarLabel::destroy( gasFaceCentroid_FCZLabel );
+  VarLabel::destroy( cutWallPress_CCLabel );
+  VarLabel::destroy( cutDeltaMass_CCLabel );
+  VarLabel::destroy( cutDeltaMom_CCLabel );
+  VarLabel::destroy( cutDeltaEng_CCLabel );
+  VarLabel::destroy( cutDeltaSpVol_CCLabel );
+  VarLabel::destroy( cutRoomNext_CCLabel );
+  VarLabel::destroy( cutRedistClass_CCLabel );
+  VarLabel::destroy( gasAperture_FCYLabel );
+  VarLabel::destroy( gasAperture_FCZLabel );
+  VarLabel::destroy( surfaceAreaN_CCLabel );
+  VarLabel::destroy( surfacePlane_CCLabel );
+  VarLabel::destroy( gasCentroid_CCLabel );
+  VarLabel::destroy( solidCentroid_CCLabel );
+  VarLabel::destroy( interfaceHeatRate_CCLabel );
+  VarLabel::destroy( interfaceShearForce_CCLabel );
+  VarLabel::destroy( viscousHeat_CCLabel );
 
   VarLabel::destroy( mass_adv0Label );
   VarLabel::destroy( mom_adv0Label );

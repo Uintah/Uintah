@@ -64,30 +64,42 @@ namespace Uintah {
  SPICE's tasks carry the gas-solid interface models (they are inert with no
  MPM materials):
    - KT next to solid cells (ktOpen face weights, solidCellFrac)
-   - <interfaceTransport> donorAcceptor: no-penetration gas transport
-   - <interfaceExchange>  particles | conduction (SPICE/Exchange)
-   - <interfaceShear>     slip | model
+   - <interfaceTransport> donorAcceptor: the cut-cell gas transport
+     (aperture fluxes, small-cell mixing and merging, dead cells,
+     second-order advected values next to the surface)
+   - the exchange lock limited to trace gas (SPICE/Exchange)
+   - wall shear and heat at the sharp surface, the cut-cell gas's own
+     pressure force and work (always on with MPM materials)
  The tasks FSPICE adds for them:
-   computeSolidVolFracP     sharp solid fraction from the particle volume
+   computeSolidVolFracP       sharp solid fraction from the particle volume
+   computeSurfaceGeometry     flat cut-cell wall pieces, apertures, surface geometry
+   computeGridVelocityStarBC  the solids' grid velocity with its Velocity and
+                              Symmetric BCs (gVelocityStarBC)
  and the frozen-solid PITCH outer loop: MPM runs once per step (the k=0
  pass); the outer iterations re-run the gas tasks only
  (scheduleGasChainForPitch, handed to SPICE through its PITCH hooks),
  with the solid inputs copied from k=0.
 
  MPMICE tasks FSPICE changed (copies of MPMICE):
+   interpolateNCToCC_0           the solid's rho_CC from the sharp fraction
+   computeLagrangianValuesMPM    the BC-applied grid velocity (gVelocityStarBC)
    computeEquilibrationPressure  placeholder trace gas, gas-only pressure
                                  from its mass, trace-gas compressibility
    problemSetup                  rigid-contact warning, PITCH hooks
 
  Input: <SimulationComponent type="fspice"/> (SerialMPM) or "rfspice"
  (RigidMPM), the <CFD><SPICE> block and an <MPM> block.  With KT on and MPM
- materials the interface options default to donorAcceptor + conduction +
- model.  See SPICE/Docs/PIMPLE_KT_method.pdf.
+ materials <interfaceTransport> defaults to donorAcceptor.  Fast flow
+ diagonal to the grid needs cfl 0.2 (ICE's per-direction time step).  See
+ SPICE/Docs/PIMPLE_KT_method.pdf and the coupling write-up
+ fspiceCouplingUintah.pdf.
 
  Limitations: single level (no AMR), exactly one ICE material.  With no MPM
  materials FSPICE runs as SPICE.  PITCH with MPM materials needs the scalar
- exchange model without convective heat transfer.  <interfaceShear>
- slip/model is for grid-aligned walls.
+ exchange model without convective heat transfer.  Walls tilted to the
+ grid: wall shear and heat converge at 45 deg but are 15-50% high at
+ shallow angles (26.6, 18.4 deg) on the grids tested (an accepted
+ limitation).
 ______________________________________________________________________*/
 
   class FSPICE : public ApplicationCommon {
@@ -216,6 +228,20 @@ ______________________________________________________________________*/
                                DataWarehouse* old_dw,
                                DataWarehouse* new_dw );
 
+    //  the cut-cell surface geometry from the sharp fraction: flat wall pieces
+    //  (ELVIRA normal, PLIC plane), face apertures, the surface pieces' area
+    //  vectors, planes and the gas/solid centroids
+    void scheduleComputeSurfaceGeometry( SchedulerP&,
+                                         const PatchSet*,
+                                         const MaterialSubset* ice_matls,
+                                         const MaterialSet* all_matls );
+
+    void computeSurfaceGeometry( const ProcessorGroup*,
+                                 const PatchSubset*,
+                                 const MaterialSubset*,
+                                 DataWarehouse* old_dw,
+                                 DataWarehouse* new_dw );
+
     void schedulePitchCopySolidVolFracP( SchedulerP&,
                                           const PatchSet*,
                                           const MaterialSet* ice_matls );
@@ -300,6 +326,8 @@ ______________________________________________________________________*/
                                unsigned int numALLMatls,
                                int & count,
                                double & sum,
+                               const std::vector<double> & holdW,
+                               const std::vector<double> & rhoFrozen,
                                IntVector c );
 
     virtual void scheduleSwitchTest( const LevelP& level, SchedulerP& sched );
