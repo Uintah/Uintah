@@ -114,7 +114,9 @@ public:
   const std::vector<double>& href() const { return d_href; }  // J/kg @ Tref
 
   double Tref() const { return d_Tref; }   // 298.15 K
-  double Tmid() const { return d_Tmid; }   // NASA7 low/high switch
+  double Tmid(int k) const { return d_Tmid[k]; }   // species k NASA7 low/high switch [K]
+  double TmidMin()   const { return d_TmidMin; }   // smallest switch over all species
+  double TmidMax()   const { return d_TmidMax; }   // largest switch over all species
 
   // Widest [Tlow,Thigh] common to every species' own declared NASA7
   // fit range (i.e. the tightest bound across species): the strictest
@@ -200,11 +202,17 @@ public:
   static constexpr double Patm = 101325.0;     // Pa, NASA7 standard state
 
   // Reaction types the generic rate evaluator understands
-  enum RxnType { ELEMENTARY, THIRD_BODY, FALLOFF_TROE };
+  enum RxnType { ELEMENTARY, THIRD_BODY, FALLOFF_TROE, FALLOFF_LINDEMANN };
 
 private:
 
   friend class MechanismCodeGen;   // build-time generator reads the tables
+
+  // True for any falloff reaction (Troe or Lindemann)
+  bool isFalloff(int r) const
+  {
+    return d_rxnType[r] == FALLOFF_TROE || d_rxnType[r] == FALLOFF_LINDEMANN;
+  }
 
   ReactionMech(const ReactionMech&) = delete;
   ReactionMech& operator=(const ReactionMech&) = delete;
@@ -236,10 +244,11 @@ private:
   // upper-triangle-only tables.
   void computeBinaryDiffusionCoeffs(const ProblemSpecP& mech_ps);
 
-  // d_rxnType, d_reactants, d_products, d_nReactions.  Species indices,
+  // d_rxnType, d_reversible, d_reactants, d_products, d_nReactions.  Species indices,
   // repeated for stoichiometry (H2 + M <=> H + H + M -> reactants={H2},
   // products={H,H}).  Third bodies (M) are NOT listed; they enter via
-  // d_eff.  Emit each duplicate reaction as its own entry.
+  // d_eff.  Emit each duplicate reaction as its own entry.  d_reversible
+  // comes from the reversible="yes"/"no" attribute (default yes).
   void createReactionLists(const ProblemSpecP& mech_ps);
 
   // d_eff[r]: chaperon efficiencies sized nAll for third-body and
@@ -260,7 +269,7 @@ private:
   void createTroeFalloffArrays(const ProblemSpecP& mech_ps);
 
   // NASA7: d_h*_LowT/HighT, d_g*_LowT/HighT, d_cp*_LowT/HighT, d_href,
-  // d_Tmid.  Remember the pre-divided coefficient convention.
+  // d_Tmid (per species).  Remember the pre-divided coefficient convention.
   void createNasaPolynomials(const ProblemSpecP& mech_ps);
 
   // d_mu0..d_mu4: sqrt(viscosity) vs ln(T) polynomial fits
@@ -309,6 +318,7 @@ private:
 
   // Reactions (all sized nReactions)
   std::vector<RxnType>             d_rxnType;
+  std::vector<int>                 d_reversible;   // 1 = reversible, 0 = irreversible (kr = 0)
   std::vector<std::vector<int>>    d_reactants;
   std::vector<std::vector<int>>    d_products;
   std::vector<double>              d_A,  d_n,  d_Ea;   // forward (high-P for falloff)
@@ -318,7 +328,9 @@ private:
   std::vector<int>                 d_troe_useT2;   // 1 if the 4-parameter Troe form is used
 
   // NASA7 polynomials (pre-divided convention, see file header)
-  double d_Tmid{1000.0};
+  std::vector<double> d_Tmid;   // per-species low/high switch [K], all-species indexed
+  double d_TmidMin{1000.0};     // min/max of d_Tmid, cached by createNasaPolynomials
+  double d_TmidMax{1000.0};
   double d_Tref{298.15};
   double d_Tlow{0.0};    // tightest common valid-fit lower bound, from the file
   double d_Thigh{0.0};   // tightest common valid-fit upper bound, from the file

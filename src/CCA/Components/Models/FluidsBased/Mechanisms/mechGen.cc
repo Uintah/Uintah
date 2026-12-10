@@ -235,12 +235,17 @@ private:
     o << "  static inline void eval(double T, const double* Y, double rho, double* f, double* J)\n";
     o << "  {\n";
     o << "    static constexpr double RU    = " << num(ReactionMech::Ru) << ";\n";
-    o << "    static constexpr double TMID  = " << num(d_m.d_Tmid) << ";\n";
+    if (uniformTmid()) {
+      o << "    static constexpr double TMID  = " << num(d_m.d_Tmid[0]) << ";\n";
+    }
     o << "    static constexpr double CONC0 = " << num(1e-6 * ReactionMech::Patm / ReactionMech::Ru)
       << ";   // 1e-6 Patm / Ru\n";
     o << "    static constexpr double LN10  = 2.302585092994046;\n";
     o << "    (void)LN10;\n";
 
+    if (!uniformTmid()) {
+      table(o, "TMIDK", d_m.d_Tmid);   // per-species NASA7 switch temperature
+    }
     table(o, "MW", d_m.d_Mw);
     table(o, "RI", d_m.d_Ri);
     table(o, "CP0LO", d_m.d_cp0_LowT);  table(o, "CP1LO", d_m.d_cp1_LowT);
@@ -287,6 +292,39 @@ private:
     o << "      ;\n    return text;\n";
   }
 
+  // True when every species switches NASA7 polynomials at the same temperature
+  bool uniformTmid() const
+  {
+    for (int k = 1; k < d_m.d_nAll; k++) {
+      if (std::abs(d_m.d_Tmid[k] - d_m.d_Tmid[0]) != 0.0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // Thermo statements for one species k, one NASA7 branch (sfx = "HI" or "LO")
+  void emitThermo(std::ostream& o, const char* sfx, const std::string& ind)
+  {
+    const std::string cont = ind + "      ";
+    o << ind << "g[k]  = G0" << sfx << "[k]*(1.0 - logT) - G1" << sfx << "[k]*T - G2" << sfx
+      << "[k]*T2 - G3" << sfx << "[k]*T3\n"
+      << cont << "- G4" << sfx << "[k]*T4 + G5" << sfx << "[k]*invT - G6" << sfx << "[k];\n";
+    o << ind << "u[k]  = RU*(H0" << sfx << "[k]*T + H1" << sfx << "[k]*T2 + H2" << sfx
+      << "[k]*T3 + H3" << sfx << "[k]*T4\n"
+      << cont << "+ H4" << sfx << "[k]*T5 + H5" << sfx << "[k] - T);\n";
+    o << ind << "cp[k] = CP0" << sfx << "[k] + CP1" << sfx << "[k]*T + CP2" << sfx
+      << "[k]*T2 + CP3" << sfx << "[k]*T3 + CP4" << sfx << "[k]*T4;\n";
+    o << ind << "if (JAC) {   // JAC is a template constant: dead branch removed\n";
+    o << ind << "  dg[k]  = -G0" << sfx << "[k]*invT - G1" << sfx << "[k] - 2.0*G2" << sfx
+      << "[k]*T - 3.0*G3" << sfx << "[k]*T2\n"
+      << ind << "         - 4.0*G4" << sfx << "[k]*T3 - G5" << sfx << "[k]*invT2;\n";
+    o << ind << "  dcp[k] = CP1" << sfx << "[k] + 2.0*CP2" << sfx << "[k]*T + 3.0*CP3" << sfx
+      << "[k]*T2 + 4.0*CP4" << sfx << "[k]*T3;\n";
+    o << ind << "  dudT[k] = RU*(cp[k] - 1.0);\n";
+    o << ind << "}\n";
+  }
+
   //------------------------------------------------------------------
   // eval() body
   //------------------------------------------------------------------
@@ -295,7 +333,10 @@ private:
     const int nAll = d_m.d_nAll;
     const int ns   = nAll + 1;
 
-    o << "    const bool hi = (T > TMID);   // same NASA7 branch rule as ReactionMech\n";
+    const bool uniform = uniformTmid();
+    if (uniform) {
+      o << "    const bool hi = (T > TMID);   // same NASA7 branch rule as ReactionMech\n";
+    }
     o << "    const double logT = std::log(T), invT = 1.0/T, invT2 = invT*invT;\n";
     o << "    const double T2 = T*T, T3 = T2*T, T4 = T3*T, T5 = T4*T;\n";
     o << "    const double rtc = CONC0*invT;   // 1e-6 Patm/(Ru T)\n";
@@ -306,29 +347,25 @@ private:
     o << "    for (int k = 0; k < NALL; k++) {\n";
     o << "      C[k] = cFac*Y[k]/MW[k];   // mol/cm^3\n";
     o << "    }\n";
-    for (int pass = 0; pass < 2; pass++) {
-      const char* sfx = pass ? "LO" : "HI";
-      o << (pass ? "    } else {\n" : "    if (hi) {\n");
-      o << "      for (int k = 0; k < NALL; k++) {\n";
-      o << "        g[k]  = G0" << sfx << "[k]*(1.0 - logT) - G1" << sfx << "[k]*T - G2" << sfx
-        << "[k]*T2 - G3" << sfx << "[k]*T3\n"
-        << "              - G4" << sfx << "[k]*T4 + G5" << sfx << "[k]*invT - G6" << sfx << "[k];\n";
-      o << "        u[k]  = RU*(H0" << sfx << "[k]*T + H1" << sfx << "[k]*T2 + H2" << sfx
-        << "[k]*T3 + H3" << sfx << "[k]*T4\n"
-        << "              + H4" << sfx << "[k]*T5 + H5" << sfx << "[k] - T);\n";
-      o << "        cp[k] = CP0" << sfx << "[k] + CP1" << sfx << "[k]*T + CP2" << sfx
-        << "[k]*T2 + CP3" << sfx << "[k]*T3 + CP4" << sfx << "[k]*T4;\n";
-      o << "        if (JAC) {   // JAC is a template constant: dead branch removed\n";
-      o << "          dg[k]  = -G0" << sfx << "[k]*invT - G1" << sfx << "[k] - 2.0*G2" << sfx
-        << "[k]*T - 3.0*G3" << sfx << "[k]*T2\n"
-        << "                 - 4.0*G4" << sfx << "[k]*T3 - G5" << sfx << "[k]*invT2;\n";
-      o << "          dcp[k] = CP1" << sfx << "[k] + 2.0*CP2" << sfx << "[k]*T + 3.0*CP3" << sfx
-        << "[k]*T2 + 4.0*CP4" << sfx << "[k]*T3;\n";
-      o << "          dudT[k] = RU*(cp[k] - 1.0);\n";
-      o << "        }\n";
+    if (uniform) {
+      for (int pass = 0; pass < 2; pass++) {
+        const char* sfx = pass ? "LO" : "HI";
+        o << (pass ? "    } else {\n" : "    if (hi) {\n");
+        o << "      for (int k = 0; k < NALL; k++) {\n";
+        emitThermo(o, sfx, "        ");
+        o << "      }\n";
+      }
+      o << "    }\n\n";
+    } else {
+      // Species switch polynomials at their own temperatures: one loop, branch per species
+      o << "    for (int k = 0; k < NALL; k++) {\n";
+      o << "      if (T > TMIDK[k]) {   // same NASA7 branch rule as ReactionMech\n";
+      emitThermo(o, "HI", "        ");
+      o << "      } else {\n";
+      emitThermo(o, "LO", "        ");
       o << "      }\n";
+      o << "    }\n\n";
     }
-    o << "    }\n\n";
 
     o << "    double sdot[NALL];\n";
     o << "    std::fill(sdot, sdot + NALL, 0.0);\n";
@@ -378,7 +415,9 @@ private:
     typedef ReactionMech RM;
     const RM::RxnType type = d_m.d_rxnType[r];
     const bool third = (type == RM::THIRD_BODY);
-    const bool fall  = (type == RM::FALLOFF_TROE);
+    const bool fall  = (type == RM::FALLOFF_TROE || type == RM::FALLOFF_LINDEMANN);
+    const bool lind  = (type == RM::FALLOFF_LINDEMANN);
+    const bool rev   = d_m.d_reversible[r] != 0;
     const double Ru  = RM::Ru;
 
     std::map<int,int> cR, cP, net;
@@ -405,7 +444,8 @@ private:
 
     const double A = d_m.d_A[r], n = d_m.d_n[r], EaR = d_m.d_Ea[r]/Ru;
 
-    o << "    { // reaction " << (r + 1) << (fall ? " (falloff)" : third ? " (third body)" : " (elementary)") << "\n";
+    o << "    { // reaction " << (r + 1) << (fall ? (lind ? " (falloff, Lindemann)" : " (falloff)") : third ? " (third body)" : " (elementary)")
+      << (rev ? "" : " (irreversible)") << "\n";
 
     // third-body concentration
     std::string mSum;
@@ -429,6 +469,7 @@ private:
       dlnkf = "(" + dlnArrh(n, EaR) + ")";
     } else {
       const double A0 = d_m.d_A0[r], n0 = d_m.d_n0[r], Ea0R = d_m.d_Ea0[r]/Ru;
+      // Troe parameters (zeros, unused, for Lindemann)
       const double a = d_m.d_troe_a[r], T3 = d_m.d_troe_T3[r], T1 = d_m.d_troe_T1[r];
       const double T2 = d_m.d_troe_T2[r];
       const bool useT2 = d_m.d_troe_useT2[r] != 0;
@@ -437,21 +478,25 @@ private:
       o << "      const double Mc = " << mSum << ";\n";
       o << "      const double PrRaw = k0*Mc/kinf;\n";
       o << "      const double Pr = (PrRaw < 1e-300) ? 1e-300 : PrRaw;\n";
-      o << "      const double e3 = safeExpNeg(T*" << num(1.0/T3) << ");\n";
-      o << "      const double e1 = safeExpNeg(T*" << num(1.0/T1) << ");\n";
-      std::string fc = num(1.0 - a) + "*e3 + " + num(a) + "*e1";
-      if (useT2) {
-        o << "      const double e2 = safeExpNeg(" << num(T2) << "*invT);\n";
-        fc += " + e2";
+      if (lind) {
+        o << "      const double kf = kinf*Pr/(1.0 + Pr);\n";
+      } else {
+        o << "      const double e3 = safeExpNeg(T*" << num(1.0/T3) << ");\n";
+        o << "      const double e1 = safeExpNeg(T*" << num(1.0/T1) << ");\n";
+        std::string fc = num(1.0 - a) + "*e3 + " + num(a) + "*e1";
+        if (useT2) {
+          o << "      const double e2 = safeExpNeg(" << num(T2) << "*invT);\n";
+          fc += " + e2";
+        }
+        o << "      const double Fc = " << fc << ";\n";
+        o << "      const double Lp = std::log10(Pr);\n";
+        o << "      const double Lc = std::log10(Fc);\n";
+        o << "      const double xx = Lp + (-0.4 - 0.67*Lc);\n";
+        o << "      const double Dn = (0.75 - 1.27*Lc) - 0.14*xx;\n";
+        o << "      const double S = xx/Dn;\n";
+        o << "      const double opS = 1.0 + S*S;\n";
+        o << "      const double kf = kinf*Pr/(1.0 + Pr)*std::exp(LN10*(Lc/opS));\n";
       }
-      o << "      const double Fc = " << fc << ";\n";
-      o << "      const double Lp = std::log10(Pr);\n";
-      o << "      const double Lc = std::log10(Fc);\n";
-      o << "      const double xx = Lp + (-0.4 - 0.67*Lc);\n";
-      o << "      const double Dn = (0.75 - 1.27*Lc) - 0.14*xx;\n";
-      o << "      const double S = xx/Dn;\n";
-      o << "      const double opS = 1.0 + S*S;\n";
-      o << "      const double kf = kinf*Pr/(1.0 + Pr)*std::exp(LN10*(Lc/opS));\n";
       o << "      double dlnkfT = 0.0, grM = 0.0;\n";
       o << "      if (JAC) {   // JAC is a template constant: dead branch removed\n";
       o << "        const double dPrOn = (PrRaw < 1e-300) ? 0.0 : 1.0;\n";
@@ -463,22 +508,29 @@ private:
         if (!e.empty()) { dlnPr = "(" + e + ")"; }
       }
       o << "        const double dlnPrT = dPrOn*" << dlnPr << ";\n";
-      std::string dfc;
-      dfc = "-" + num((1.0 - a)/T3) + "*e3 - " + num(a/T1) + "*e1";
-      if (useT2) {
-        dfc += " + " + num(T2) + "*invT2*e2";
+      if (lind) {
+        // kf = kinf*Pr/(1 + Pr)  =>  dln kf = dln kinf + dlnPr/(1 + Pr)
+        o << "        dlnkfT = " << dlnArrh(n, EaR) << " + dlnPrT/(1.0 + Pr);\n";
+        o << "        const double dlnPrM = dPrOn*(k0/kinf)/Pr;\n";
+        o << "        grM = dlnPrM/(1.0 + Pr);\n";
+      } else {
+        std::string dfc;
+        dfc = "-" + num((1.0 - a)/T3) + "*e3 - " + num(a/T1) + "*e1";
+        if (useT2) {
+          dfc += " + " + num(T2) + "*invT2*e2";
+        }
+        o << "        const double dFcT = " << dfc << ";\n";
+        o << "        const double dLcT = dFcT/(Fc*LN10);\n";
+        o << "        const double dxT = dlnPrT/LN10 - 0.67*dLcT;\n";
+        o << "        const double dDT = -1.27*dLcT - 0.14*dxT;\n";
+        o << "        const double dST = (dxT*Dn - xx*dDT)/(Dn*Dn);\n";
+        o << "        const double dl10FT = dLcT/opS - Lc*2.0*S*dST/(opS*opS);\n";
+        o << "        dlnkfT = " << dlnArrh(n, EaR) << " + dlnPrT/(1.0 + Pr) + LN10*dl10FT;\n";
+        o << "        const double dlnPrM = dPrOn*(k0/kinf)/Pr;\n";
+        o << "        const double dxM = dlnPrM/LN10;\n";
+        o << "        const double dSM = dxM*(Dn + 0.14*xx)/(Dn*Dn);\n";
+        o << "        grM = dlnPrM/(1.0 + Pr) + LN10*(-Lc*2.0*S*dSM/(opS*opS));\n";
       }
-      o << "        const double dFcT = " << dfc << ";\n";
-      o << "        const double dLcT = dFcT/(Fc*LN10);\n";
-      o << "        const double dxT = dlnPrT/LN10 - 0.67*dLcT;\n";
-      o << "        const double dDT = -1.27*dLcT - 0.14*dxT;\n";
-      o << "        const double dST = (dxT*Dn - xx*dDT)/(Dn*Dn);\n";
-      o << "        const double dl10FT = dLcT/opS - Lc*2.0*S*dST/(opS*opS);\n";
-      o << "        dlnkfT = " << dlnArrh(n, EaR) << " + dlnPrT/(1.0 + Pr) + LN10*dl10FT;\n";
-      o << "        const double dlnPrM = dPrOn*(k0/kinf)/Pr;\n";
-      o << "        const double dxM = dlnPrM/LN10;\n";
-      o << "        const double dSM = dxM*(Dn + 0.14*xx)/(Dn*Dn);\n";
-      o << "        grM = dlnPrM/(1.0 + Pr) + LN10*(-Lc*2.0*S*dSM/(opS*opS));\n";
       o << "      }\n";
       dlnkf = "dlnkfT";
       gr = "grM";
@@ -494,15 +546,20 @@ private:
       for (int i = 2; i <= -dn; i++) { kcPow += "*rtc"; }
       kcPow += ")";
     }
-    o << "      const double sumG = " << netSum("g", gNet) << ";\n";
-    o << "      const double Kc = std::exp(sumG)" << kcPow << ";\n";
-    o << "      const double kr = kf/Kc;\n";
+    if (rev) {
+      o << "      const double sumG = " << netSum("g", gNet) << ";\n";
+      o << "      const double Kc = std::exp(sumG)" << kcPow << ";\n";
+      o << "      const double kr = kf/Kc;\n";
+    }
     o << "      const double fwd = kf*" << conc(cR) << ";\n";
-    o << "      const double rev = kr*" << conc(cP) << ";\n";
+    if (rev) {
+      o << "      const double rev = kr*" << conc(cP) << ";\n";
+    }
+    const std::string netQ = rev ? "(fwd - rev)" : "fwd";   // net rate without the M factor
     if (third) {
-      o << "      const double q = M*(fwd - rev);\n";
+      o << "      const double q = M*" << netQ << ";\n";
     } else {
-      o << "      const double q = fwd - rev;\n";
+      o << "      const double q = " << (rev ? "fwd - rev" : "fwd") << ";\n";
     }
     o << "      const double dU = " << netSum("u", gNet) << ";\n";
 
@@ -516,16 +573,24 @@ private:
 
     // derivatives
     o << "      if (JAC) {   // JAC is a template constant: dead branch removed\n";
-    o << "        const double dlnKc = " << netSum("dg", gNet)
-      << (dn != 0 ? " - " + num(dn) + "*invT" : std::string()) << ";\n";
-    o << "        const double dUdT = " << netSum("dudT", gNet) << ";\n";
-    o << "        const double dqdT = " << (third ? "M*" : "")
-      << "((fwd - rev)*" << dlnkf << " + rev*dlnKc);\n";
-    if (third) {
-      o << "        const double dqM = fwd - rev;\n";
-    } else if (fall) {
-      o << "        const double dqM = (fwd - rev)*" << gr << ";\n";
+    if (rev) {
+      o << "        const double dlnKc = " << netSum("dg", gNet)
+        << (dn != 0 ? " - " + num(dn) + "*invT" : std::string()) << ";\n";
     }
+    o << "        const double dUdT = " << netSum("dudT", gNet) << ";\n";
+    if (rev) {
+      o << "        const double dqdT = " << (third ? "M*" : "")
+        << "((fwd - rev)*" << dlnkf << " + rev*dlnKc);\n";
+    } else {
+      o << "        const double dqdT = " << (third ? "M*" : "")
+        << "(fwd*" << dlnkf << ");\n";
+    }
+    if (third) {
+      o << "        const double dqM = " << (rev ? "fwd - rev" : "fwd") << ";\n";
+    } else if (fall) {
+      o << "        const double dqM = " << netQ << "*" << gr << ";\n";
+    }
+    std::vector<int> active;   // species with a nonzero d q / d C (all of dep if reversible)
     for (int m : dep) {
       std::string e;
       auto itE = eff.find(m);
@@ -537,7 +602,7 @@ private:
         std::string d = conc(cR, m);
         kin += "kf" + (d == "1.0" ? std::string() : "*" + d);
       }
-      if (cP.count(m)) {
+      if (rev && cP.count(m)) {
         std::string d = conc(cP, m);
         kin += std::string(kin.empty() ? "-" : " - ") + "kr" + (d == "1.0" ? std::string() : "*" + d);
       }
@@ -549,6 +614,10 @@ private:
         }
         e += (e.empty() ? "" : " + ") + kin;
       }
+      if (e.empty()) {
+        continue;   // irreversible: a product-only species does not drive the rate
+      }
+      active.push_back(m);
       o << "        const double dq" << m << " = " << e << ";\n";
     }
     for (const auto& kv : net) {
@@ -557,12 +626,12 @@ private:
       const std::string nu = (std::abs(kv.second) == 1 ? "" : num(std::abs(kv.second)) + "*");
       const char* op = (kv.second > 0) ? " += " : " -= ";
       o << "        J[" << (1 + k)*ns << "]" << op << nu << "dqdT;\n";
-      for (int m : dep) {
+      for (int m : active) {
         o << "        J[" << (1 + k)*ns + 1 + m << "]" << op << nu << "dq" << m << ";\n";
       }
     }
     o << "        J[0] += dqdT*dU + q*dUdT;\n";
-    for (int m : dep) {
+    for (int m : active) {
       o << "        J[" << (1 + m) << "] += dU*dq" << m << ";\n";
     }
     o << "      }\n";

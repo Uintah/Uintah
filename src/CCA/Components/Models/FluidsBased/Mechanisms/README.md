@@ -11,6 +11,7 @@ To add a mechanism:
 2. Drop the resulting `<name>.xml` in this directory.
 3. Re-run `make`.  The name used in the .ups is the file basename.
 
-Only elementary, three-body and Troe falloff reversible reactions are supported
-(Lindemann falloff, e.g. gri30, is not).  A mechanism that fails the build-time
-check fails the build.
+Supported: reversible and irreversible elementary, three-body, Troe falloff
+and Lindemann falloff reactions.  Not supported: SRI falloff, PLOG, Chebyshev,
+explicit reaction orders and non-integer stoichiometry.  A mechanism that
+fails the build-time check fails the build.

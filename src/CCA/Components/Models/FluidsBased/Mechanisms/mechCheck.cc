@@ -106,8 +106,28 @@ int main()
     }
 
     Reference ref(mech);
-    const double Tmid = mech.Tmid();
-    const double Ts[3]   = {0.8 * Tmid, 1.2 * Tmid, 2.0 * Tmid};
+    const double TmidMin = mech.TmidMin();
+    const double TmidMax = mech.TmidMax();
+    std::vector<double> Ts = {0.8 * TmidMin, 1.2 * TmidMax, 2.0 * TmidMin};
+    if (TmidMin < TmidMax) {
+      // Extra state between the extreme switches so species sit on both
+      // branches.  Keep the finite-difference step (1e-6 T) from straddling
+      // any species' switch: move up 1% until clear of every Tmid.
+      double Tbetween = 0.5 * (TmidMin + TmidMax);
+      bool nearSwitch = true;
+      while (nearSwitch) {
+        nearSwitch = false;
+        for (int k = 0; k < NA; k++) {
+          if (std::abs(Tbetween - mech.Tmid(k)) < 1e-3 * Tbetween) {
+            nearSwitch = true;
+          }
+        }
+        if (nearSwitch) {
+          Tbetween *= 1.01;
+        }
+      }
+      Ts.push_back(Tbetween);
+    }
     const double rhos[2] = {0.2, 1.0};
 
     std::vector<double> Y(NA), fRef(NS), fGen(NS), fJ(NS), J(NS * NS), Jfd(NS * NS);
@@ -119,6 +139,11 @@ int main()
 
     bool ok = true;
     std::printf("mechanism %s  (nAll=%d, %d reactions)\n", Mech::name(), NA, mech.nReactions());
+    std::printf("temperatures:");
+    for (double T : Ts) {
+      std::printf(" %.6g", T);
+    }
+    std::printf(" K\n");
     std::printf("%8s %6s  %12s %12s %12s\n", "T", "rho", "max f err", "max J err", "max f-J err");
 
     for (double T : Ts) {

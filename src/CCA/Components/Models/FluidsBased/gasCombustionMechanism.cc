@@ -465,6 +465,7 @@ void ReactionMech::computeBinaryDiffusionCoeffs(const ProblemSpecP& mech_ps)
 void ReactionMech::createReactionLists(const ProblemSpecP& mech_ps)
 {
   d_rxnType.clear();
+  d_reversible.clear();
   d_reactants.clear();
   d_products.clear();
 
@@ -501,10 +502,15 @@ void ReactionMech::createReactionLists(const ProblemSpecP& mech_ps)
 
     std::string rev = "yes";
     rxn_ps->getAttribute("reversible", rev);
-    if (rev != "yes") {
+    if (rev == "yes") {
+      d_reversible.push_back(1);
+    }
+    else if (rev == "no") {
+      d_reversible.push_back(0);
+    }
+    else {
       throw std::runtime_error("ReactionMech: reaction " + reactionId(rxn_ps) +
-                               " is irreversible; only reversible reactions "
-                               "(reverse rate from equilibrium) are supported");
+                               ": bad reversible attribute '" + rev + "' (expected yes or no)");
     }
 
     std::string type;
@@ -524,11 +530,25 @@ void ReactionMech::createReactionLists(const ProblemSpecP& mech_ps)
                         ? rxn_ps->findBlock("rateCoeff")->findBlock("falloff") : nullptr;
       std::string ftype;
       if (f_ps) f_ps->getAttribute("type", ftype);
-      if (ftype != "Troe") {
-        throw std::runtime_error("ReactionMech: reaction " + reactionId(rxn_ps) +
-                                 ": only Troe falloff is supported (found '" + ftype + "')");
+      if (ftype == "Troe") {
+        d_rxnType.push_back(FALLOFF_TROE);
       }
-      d_rxnType.push_back(FALLOFF_TROE);
+      else if (ftype == "Lindemann") {
+        // Lindemann blending has no parameters (F = 1)
+        std::string text;
+        rxn_ps->findBlock("rateCoeff")->get("falloff", text);
+        if (!text.empty()) {
+          throw std::runtime_error("ReactionMech: reaction " + reactionId(rxn_ps) +
+                                   ": <falloff type=\"Lindemann\"> takes no parameters (found '" +
+                                   text + "')");
+        }
+        d_rxnType.push_back(FALLOFF_LINDEMANN);
+      }
+      else {
+        throw std::runtime_error("ReactionMech: reaction " + reactionId(rxn_ps) +
+                                 ": only Troe and Lindemann falloff are supported (found '" +
+                                 ftype + "')");
+      }
     }
     else {
       throw std::runtime_error("ReactionMech: reaction " + reactionId(rxn_ps) +
@@ -613,7 +633,7 @@ void ReactionMech::createArrheniusArrays(const ProblemSpecP& mech_ps)
   d_A0.clear();
 
   for (ProblemSpecP rxn_ps : reactionBlocks(mech_ps)) {
-    const bool falloff = (d_rxnType[d_A.size()] == FALLOFF_TROE);
+    const bool falloff = isFalloff(static_cast<int>(d_A.size()));
 
     double A;
     arrheniusBlock(rxn_ps, falloff ? "kInf" : "")->require("A", A);
@@ -636,7 +656,7 @@ void ReactionMech::createTempExponentArrays(const ProblemSpecP& mech_ps)
   d_n0.clear();
 
   for (ProblemSpecP rxn_ps : reactionBlocks(mech_ps)) {
-    const bool falloff = (d_rxnType[d_n.size()] == FALLOFF_TROE);
+    const bool falloff = isFalloff(static_cast<int>(d_n.size()));
 
     double b;
     arrheniusBlock(rxn_ps, falloff ? "kInf" : "")->require("b", b);
@@ -684,7 +704,7 @@ void ReactionMech::createActivationEnergyArrays(const ProblemSpecP& mech_ps)
   d_Ea0.clear();
 
   for (ProblemSpecP rxn_ps : reactionBlocks(mech_ps)) {
-    const bool falloff = (d_rxnType[d_Ea.size()] == FALLOFF_TROE);
+    const bool falloff = isFalloff(static_cast<int>(d_Ea.size()));
     const std::string context = "reaction " + reactionId(rxn_ps);
 
     d_Ea.push_back(readEa(arrheniusBlock(rxn_ps, falloff ? "kInf" : ""), context));
@@ -751,7 +771,7 @@ void ReactionMech::createNasaPolynomials(const ProblemSpecP& mech_ps)
              &d_cp0_HighT, &d_cp1_HighT, &d_cp2_HighT, &d_cp3_HighT, &d_cp4_HighT,
              &d_href});
 
-  double Tmid = -1.0;    // low/high switch, must be common to all species
+  d_Tmid.assign(d_nAll, 0.0);   // per-species low/high switch
   double TlowAll  = -1.0;  // tightest (largest) low-range Tmin across species
   double ThighAll = -1.0;  // tightest (smallest) high-range Tmax across species
 
@@ -802,19 +822,18 @@ void ReactionMech::createNasaPolynomials(const ProblemSpecP& mech_ps)
     if (TlowAll  < 0.0 || TminLow  > TlowAll)  TlowAll  = TminLow;
     if (ThighAll < 0.0 || TmaxHigh < ThighAll) ThighAll = TmaxHigh;
 
-    // Common low/high switch temperature across all species
+    // Each species switches polynomials at its own temperature, but its
+    // low range must end exactly where its high range starts
     if (std::abs(TmaxLow - TminHigh) > 1e-6) {
       throw std::runtime_error("ReactionMech: species " + d_names[k] +
                                ": low-T range ends at " + std::to_string(TmaxLow) +
                                " K but high-T range starts at " + std::to_string(TminHigh) + " K");
     }
-    if (Tmid < 0.0) {
-      Tmid = TmaxLow;
-    } else if (std::abs(Tmid - TmaxLow) > 1e-6) {
-      throw std::runtime_error("ReactionMech: species " + d_names[k] +
-                               " switches polynomials at " + std::to_string(TmaxLow) +
-                               " K, but earlier species switch at " + std::to_string(Tmid) +
-                               " K; a common switch temperature is required");
+    d_Tmid[k] = TmaxLow;
+    if (d_Tref >= d_Tmid[k]) {
+      throw std::runtime_error("ReactionMech: species " + d_names[k] + " switches polynomials at " +
+                               std::to_string(d_Tmid[k]) + " K, at or below Tref=" +
+                               std::to_string(d_Tref) + " K; d_href needs the low-T polynomial");
     }
 
     // Pre-divided coefficient conventions (see banner comment)
@@ -839,14 +858,15 @@ void ReactionMech::createNasaPolynomials(const ProblemSpecP& mech_ps)
     d_g5_LowT[k] = aLow[5];        d_g5_HighT[k] = aHigh[5];
     d_g6_LowT[k] = aLow[6];        d_g6_HighT[k] = aHigh[6];
 
-    // Reference enthalpy h_k(Tref) [J/kg] (Tref < Tmid: low-T polynomial)
+    // Reference enthalpy h_k(Tref) [J/kg] (Tref < d_Tmid[k]: low-T polynomial)
     const double T  = d_Tref;
     const double T2 = T * T, T3 = T2 * T, T4 = T3 * T, T5 = T4 * T;
     d_href[k] = d_Ri[k] * (d_h0_LowT[k] * T + d_h1_LowT[k] * T2 + d_h2_LowT[k] * T3
                          + d_h3_LowT[k] * T4 + d_h4_LowT[k] * T5 + d_h5_LowT[k]);
   }
 
-  d_Tmid  = Tmid;
+  d_TmidMin = *std::min_element(d_Tmid.begin(), d_Tmid.end());
+  d_TmidMax = *std::max_element(d_Tmid.begin(), d_Tmid.end());
   d_Tlow  = TlowAll;
   d_Thigh = ThighAll;
 }
@@ -928,9 +948,12 @@ void ReactionMech::validate() const
     }
   };
 
-  if (!(d_Tlow > 0.0 && d_Tlow < d_Tmid && d_Tmid < d_Thigh)) {
-    err << "  invalid NASA7 temperature range: Tlow=" << d_Tlow << " Tmid=" << d_Tmid
-        << " Thigh=" << d_Thigh << " (expected 0 < Tlow < Tmid < Thigh)\n";
+  if (static_cast<int>(d_Tmid.size()) != d_nAll) {
+    err << "  Tmid: size " << d_Tmid.size() << ", expected nAll=" << d_nAll << "\n";
+  } else if (!(d_Tlow > 0.0 && d_Tlow < d_TmidMin && d_TmidMin <= d_TmidMax && d_TmidMax < d_Thigh)) {
+    err << "  invalid NASA7 temperature range: Tlow=" << d_Tlow << " TmidMin=" << d_TmidMin
+        << " TmidMax=" << d_TmidMax << " Thigh=" << d_Thigh
+        << " (expected 0 < Tlow < TmidMin <= TmidMax < Thigh)\n";
   }
   if (d_nAll < 2)                           err << "  nAll=" << d_nAll << " (< 2)\n";
   if (d_nTracked != d_nAll - 1)             err << "  nTracked=" << d_nTracked << ", expected nAll-1\n";
@@ -977,6 +1000,7 @@ void ReactionMech::validate() const
   checkSpecies(d_k3, "k3");   checkSpecies(d_k4, "k4");
 
   checkRxn(d_rxnType.size(),   "rxnType");
+  checkRxn(d_reversible.size(), "reversible");
   checkRxn(d_reactants.size(), "reactants");
   checkRxn(d_products.size(),  "products");
   checkRxn(d_A.size(),  "A");   checkRxn(d_n.size(),  "n");   checkRxn(d_Ea.size(),  "Ea");
@@ -1024,7 +1048,7 @@ double ReactionMech::gibbsRT(int k, double T) const
   double Tcube = Tsqr * T;
   double Tquad = Tcube * T;
 
-  if (T > d_Tmid) {
+  if (T > d_Tmid[k]) {
     return (d_g0_HighT[k] * Tlog) - (d_g1_HighT[k] * T) - (d_g2_HighT[k] * Tsqr)
          - (d_g3_HighT[k] * Tcube) - (d_g4_HighT[k] * Tquad)
          + (d_g5_HighT[k] / T) - d_g6_HighT[k];
@@ -1043,7 +1067,7 @@ double ReactionMech::intEnergyMolar(int k, double T) const
   double Tquad = Tcube * T;
   double Tpent = Tquad * T;
 
-  if (T > d_Tmid) {
+  if (T > d_Tmid[k]) {
     return Ru * ((d_h0_HighT[k] * T) + (d_h1_HighT[k] * Tsqr) + (d_h2_HighT[k] * Tcube)
                + (d_h3_HighT[k] * Tquad) + (d_h4_HighT[k] * Tpent) + d_h5_HighT[k] - T);
   }
@@ -1059,7 +1083,7 @@ double ReactionMech::sensibleEnthalpySpecies(int k, double T) const
   double Tquad = Tcube * T;
   double Tpent = Tquad * T;
 
-  if (T > d_Tmid) {
+  if (T > d_Tmid[k]) {
     return d_Ri[k] * (d_h0_HighT[k] * T + d_h1_HighT[k] * Tsqr + d_h2_HighT[k] * Tcube
                     + d_h3_HighT[k] * Tquad + d_h4_HighT[k] * Tpent + d_h5_HighT[k]) - d_href[k];
   }
@@ -1074,7 +1098,7 @@ double ReactionMech::cpSpecies(int k, double T) const
   double Tcube = Tsqr * T;
   double Tquad = Tcube * T;
 
-  if (T > d_Tmid) {
+  if (T > d_Tmid[k]) {
     return d_cp0_HighT[k] + d_cp1_HighT[k] * T + d_cp2_HighT[k] * Tsqr
          + d_cp3_HighT[k] * Tcube + d_cp4_HighT[k] * Tquad;
   }
@@ -1266,12 +1290,14 @@ double ReactionMech::thermalConductivity(double T, const std::vector<double>& X)
 // Generalizes hydrogenBurke's reaction() / duplicateReaction() /
 // reaction14() / thirdBodyReaction2R/2P() / falloffReaction15/22():
 //
-//   kf = A T^n exp(-Ea/RT)          (falloff: Troe-blended keff)
+//   kf = A T^n exp(-Ea/RT)          (falloff: kinf*Pr/(1+Pr)*F, F = Troe
+//                                    blending function, or 1 for Lindemann)
 //   Kp = exp( sum_R g/RuT - sum_P g/RuT )
 //   Kc = Kp * (1e-6 * Patm / (Ru T))^dn ,  dn = |P| - |R|
 //        (the old hardwired 1e6*kp*RT/101325 and 1e-6*kp*101325/RT
 //         factors are the dn = -1 and dn = +1 cases of this)
-//   kr = kf / Kc
+//   kr = kf / Kc                    (irreversible reactions: kr = 0, and the
+//                                    equilibrium constant is not evaluated)
 //   q  = M * ( kf * prod C_R  -  kr * prod C_P )
 //        (M = 1 for elementary; for falloff M enters only through Pr)
 void ReactionMech::globalRates(double T, const std::vector<double>& C,
@@ -1306,49 +1332,60 @@ void ReactionMech::globalRates(double T, const std::vector<double>& C,
       }
     }
 
-    if (d_rxnType[r] == FALLOFF_TROE) {
+    if (isFalloff(r)) {
       double k0   = d_A0[r] * std::exp(d_n0[r] * logT - d_Ea0[r] / RT);
       double kinf = kf;
 
       double Pr      = std::max(k0 * M / kinf, 1e-300);
       double log10Pr = std::log10(Pr);
 
-      // Troe center factor; the T2 term is present only when the
-      // mechanism supplies the 4-parameter form
-      double Fc = (1.0 - d_troe_a[r]) * safeExpNeg(T / d_troe_T3[r])
-                +        d_troe_a[r]  * safeExpNeg(T / d_troe_T1[r]);
-      if (d_troe_useT2[r]) {
-        Fc += safeExpNeg(d_troe_T2[r] / T);
+      if (d_rxnType[r] == FALLOFF_TROE) {
+        // Troe center factor; the T2 term is present only when the
+        // mechanism supplies the 4-parameter form
+        double Fc = (1.0 - d_troe_a[r]) * safeExpNeg(T / d_troe_T3[r])
+                  +        d_troe_a[r]  * safeExpNeg(T / d_troe_T1[r]);
+        if (d_troe_useT2[r]) {
+          Fc += safeExpNeg(d_troe_T2[r] / T);
+        }
+        double log10Fc = std::log10(Fc);
+
+        double Ctroe  = -0.4  - 0.67 * log10Fc;
+        double Ntroe  =  0.75 - 1.27 * log10Fc;
+        double Sqr    = (log10Pr + Ctroe) / (Ntroe - 0.14 * (log10Pr + Ctroe));
+        double log10F = log10Fc / (1.0 + Sqr * Sqr);
+        double F      = std::pow(10.0, log10F);
+
+        kf = kinf * Pr * F / (1.0 + Pr);
       }
-      double log10Fc = std::log10(Fc);
-
-      double Ctroe  = -0.4  - 0.67 * log10Fc;
-      double Ntroe  =  0.75 - 1.27 * log10Fc;
-      double Sqr    = (log10Pr + Ctroe) / (Ntroe - 0.14 * (log10Pr + Ctroe));
-      double log10F = log10Fc / (1.0 + Sqr * Sqr);
-      double F      = std::pow(10.0, log10F);
-
-      kf = kinf * Pr * F / (1.0 + Pr);
+      else {
+        // Lindemann: F = 1
+        kf = kinf * Pr / (1.0 + Pr);
+      }
       M  = 1.0;   // falloff: M only enters through Pr, not the net rate
     }
 
-    // Equilibrium constant in concentration units
-    double sumG = 0.0;
-    for (int k : R) sumG += w.g[k];
-    for (int k : P) sumG -= w.g[k];
-    double Kp = std::exp(sumG);
-
-    int dn = static_cast<int>(P.size()) - static_cast<int>(R.size());
-    double Kc = Kp;
-    if (dn != 0) {
-      Kc *= ipow(1e-6 * Patm / RT, dn);   // (mol/cm^3)^dn -- dn is a small int
-    }
-    double kr = kf / Kc;
-
     double fwd = kf;
     for (int k : R) fwd *= C[k];
-    double rev = kr;
-    for (int k : P) rev *= C[k];
+
+    // Irreversible reactions have no reverse rate: skip the equilibrium constant
+    double rev = 0.0;
+    if (d_reversible[r]) {
+      // Equilibrium constant in concentration units
+      double sumG = 0.0;
+      for (int k : R) sumG += w.g[k];
+      for (int k : P) sumG -= w.g[k];
+      double Kp = std::exp(sumG);
+
+      int dn = static_cast<int>(P.size()) - static_cast<int>(R.size());
+      double Kc = Kp;
+      if (dn != 0) {
+        Kc *= ipow(1e-6 * Patm / RT, dn);   // (mol/cm^3)^dn -- dn is a small int
+      }
+      double kr = kf / Kc;
+
+      rev = kr;
+      for (int k : P) rev *= C[k];
+    }
 
     q[r] = M * (fwd - rev);
   }
