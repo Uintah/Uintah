@@ -28,7 +28,6 @@
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Math/MiscMath.h>
 #include <Core/Grid/Variables/CellIterator.h>
-#include <Core/Math/MiscMath.h>
 #include <typeinfo>
 #include <Core/Util/DebugStream.h>
 

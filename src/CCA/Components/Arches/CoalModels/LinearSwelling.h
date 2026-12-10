@@ -6,7 +6,6 @@
 #include <CCA/Components/Arches/CoalModels/CoalModelFactory.h>
 #include <CCA/Components/Arches/ArchesVariables.h>
 #include <CCA/Components/Arches/Directives.h>
-#include <CCA/Components/Arches/CoalModels/CoalModelFactory.h>
 
 //===========================================================================
 

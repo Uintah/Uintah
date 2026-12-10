@@ -38,7 +38,6 @@
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Math/MiscMath.h>
 #include <Core/Util/DebugStream.h>
-#include <Core/Math/MiscMath.h>
 #include <typeinfo>
 
 using namespace Uintah;

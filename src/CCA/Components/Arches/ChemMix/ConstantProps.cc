@@ -38,7 +38,6 @@
 #include <Core/Parallel/Parallel.h>
 #include <Core/ProblemSpec/ProblemSpecP.h>
 #include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Parallel/Parallel.h>
 
 using namespace std;
 using namespace Uintah;

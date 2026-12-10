@@ -74,7 +74,6 @@ using namespace Uintah;
 // need even grid size, unfiltered values are +-1; filtered value should be 0
 // #define FILTER_CHECK
 #ifdef FILTER_CHECK
-#include <Core/Math/MiscMath.h>
 #endif
 
 //****************************************************************************

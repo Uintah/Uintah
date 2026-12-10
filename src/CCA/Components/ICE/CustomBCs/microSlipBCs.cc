@@ -30,7 +30,6 @@
 #include <Core/Math/MiscMath.h>
 #include <Core/Grid/Variables/CellIterator.h>
 #include <Core/Util/DebugStream.h>
-#include <Core/Math/MiscMath.h>
 #include <typeinfo>
 
 #define d_SMALL_NUM 1e-100

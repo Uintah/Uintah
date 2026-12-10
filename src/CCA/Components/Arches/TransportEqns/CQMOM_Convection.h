@@ -13,7 +13,6 @@
 #include <CCA/Components/Arches/Directives.h>
 #include <CCA/Components/Arches/ArchesLabel.h>
 #include <CCA/Ports/DataWarehouse.h>
-#include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Patch.h>
 
 

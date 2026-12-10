@@ -32,7 +32,6 @@
 #include <Core/Grid/GridP.h>
 #include <Core/Grid/LevelP.h>
 #include <CCA/Components/MPM/Materials/Contact/Contact.h>
-#include <CCA/Components/MPM/SerialMPM.h>
 #include <Core/Geometry/Vector.h>
 #include <CCA/Components/MPM/PhysicalBC/MPMPhysicalBC.h>
 #include <Core/Grid/Variables/ParticleVariable.h>

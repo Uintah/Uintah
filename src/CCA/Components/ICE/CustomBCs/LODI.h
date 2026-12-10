@@ -37,7 +37,6 @@
 #include <Core/Grid/Level.h>
 #include <Core/Grid/MaterialManagerP.h>
 #include <Core/Grid/Variables/VarTypes.h>
-#include <Core/Grid/Variables/CCVariable.h>
 #include <typeinfo>
 
 namespace Uintah {

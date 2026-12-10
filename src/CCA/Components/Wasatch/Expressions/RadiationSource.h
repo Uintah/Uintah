@@ -39,7 +39,6 @@
 #include <Core/Grid/Grid.h>
 #include <Core/Grid/Variables/VarLabel.h>
 #include <Core/Grid/Variables/Stencil7.h>
-#include <Core/Grid/Variables/Stencil7.h>
 #include <Core/Grid/Variables/CCVariable.h>
 #include <CCA/Components/Models/Radiation/RMCRT/Ray.h>
 

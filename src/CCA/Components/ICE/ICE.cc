@@ -50,7 +50,6 @@
 #include <CCA/Ports/Output.h>
 #include <CCA/Ports/Regridder.h>
 #include <CCA/Ports/SolverInterface.h>
-#include <CCA/Ports/Scheduler.h>
 
 #include <Core/Grid/DbgOutput.h>
 #include <Core/Grid/Patch.h>

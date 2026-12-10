@@ -31,7 +31,6 @@
 #include <Core/Datatypes/MatrixOperations.h>
 #include <Core/Datatypes/SparseRowMatrix.h>
 #include <Core/Grid/AMR.h>
-#include <iostream>
 using namespace std;
  namespace Uintah{
 

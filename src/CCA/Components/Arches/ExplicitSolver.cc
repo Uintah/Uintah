@@ -68,7 +68,6 @@
 #include <CCA/Components/Arches/Task/TaskInterface.h>
 //------------------ New Task Interface (end) --------------------------------------------------
 
-#include <CCA/Components/Arches/CoalModels/PartVel.h>
 #include <CCA/Components/Arches/CoalModels/ConstantModel.h>
 #include <CCA/Components/Arches/CoalModels/Devolatilization.h>
 #include <CCA/Components/Arches/CoalModels/CharOxidation.h>
@@ -88,8 +87,6 @@
 #include <CCA/Components/Arches/CoalModels/CharOxidationSmith.h>
 #include <CCA/Components/Arches/CoalModels/CharOxidationSmithConstLv0.h>
 #include <CCA/Components/Arches/CoalModels/DragModel.h>
-#include <CCA/Components/Arches/PropertyModels/PropertyModelBase.h>
-#include <CCA/Components/Arches/PropertyModels/PropertyModelFactory.h>
 #include <CCA/Components/Arches/PropertyModels/ConstProperty.h>
 #include <CCA/Components/Arches/PropertyModels/ExtentRxn.h>
 #include <CCA/Components/Arches/PropertyModels/TabStripFactor.h>
@@ -99,13 +96,7 @@
 #include <CCA/Components/Arches/PropertyModels/ScalarVarianceScaleSim.h>
 #include <CCA/Components/Arches/PropertyModels/NormScalarVariance.h>
 #include <CCA/Components/Arches/PropertyModels/ScalarDissipation.h>
-#include <CCA/Components/Arches/TransportEqns/EqnFactory.h>
-#include <CCA/Components/Arches/TransportEqns/DQMOMEqnFactory.h>
-#include <CCA/Components/Arches/TransportEqns/DQMOMEqn.h>
 #include <CCA/Components/Arches/TransportEqns/ScalarEqn.h>
-#include <CCA/Components/Arches/TransportEqns/CQMOMEqnFactory.h>
-#include <CCA/Components/Arches/TransportEqns/CQMOMEqn.h>
-#include <CCA/Components/Arches/TransportEqns/CQMOM_Convection.h>
 #include <CCA/Components/Arches/ParticleModels/CQMOMSourceWrapper.h>
 
 #include <CCA/Components/Arches/ExplicitSolver.h>
@@ -118,7 +109,6 @@
 #include <CCA/Components/Arches/PhysicalConstants.h>
 #include <CCA/Components/Arches/PressureSolverV2.h>
 #include <CCA/Components/Arches/Properties.h>
-#include <CCA/Components/Arches/ScaleSimilarityModel.h>
 #include <CCA/Components/Arches/TimeIntegratorLabel.h>
 #include <CCA/Components/Arches/WallHTModels/WallModelDriver.h>
 #include <CCA/Ports/DataWarehouse.h>
