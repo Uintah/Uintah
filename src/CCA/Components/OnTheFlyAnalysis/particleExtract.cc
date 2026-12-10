@@ -26,13 +26,9 @@
 #include <CCA/Ports/Scheduler.h>
 #include <Core/Grid/DbgOutput.h>
 
-#include <Core/Util/FileUtils.h>
-#include <Core/Util/DebugStream.h>
-#include <sys/stat.h>
 
 #include <dirent.h>
 #include <iostream>
-#include <fstream>
 #include <cstdio>
 
 

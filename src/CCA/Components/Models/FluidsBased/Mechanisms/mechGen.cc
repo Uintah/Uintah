@@ -48,7 +48,6 @@
 #include <CCA/Components/Models/FluidsBased/gasCombustionMechanism.h>
 
 #include <cctype>
-#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>

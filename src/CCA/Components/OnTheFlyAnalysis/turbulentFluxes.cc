@@ -28,10 +28,8 @@
 #include <CCA/Ports/Scheduler.h>
 
 #include <Core/Grid/DbgOutput.h>
-#include <Core/Util/DebugStream.h>
 
 #include <iostream>
-#include <cstdio>
 #include <iomanip>
 
 #define DEBUG

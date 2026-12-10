@@ -26,13 +26,9 @@
 
 #include <CCA/Ports/Scheduler.h>
 #include <Core/Grid/DbgOutput.h>
-#include <Core/Grid/Grid.h>
 #include <Core/Grid/Material.h>
-#include <Core/Grid/Variables/PerPatch.h>
-#include <Core/Util/DebugStream.h>
 #include <Core/Util/DOUT.hpp>
 #include <iostream>
-#include <fstream>
 
 #define ALL_LEVELS 99
 

@@ -25,7 +25,6 @@
 #include <CCA/Components/OnTheFlyAnalysis/lineExtract.h>
 #include <CCA/Components/OnTheFlyAnalysis/FileInfoVar.h>
 
-#include <Core/Grid/Variables/PerPatchVars.h>
 #include <CCA/Ports/Scheduler.h>
 #include <CCA/Ports/LoadBalancer.h>
 #include <Core/Grid/Box.h>
@@ -33,14 +32,10 @@
 #include <Core/Grid/Material.h>
 #include <Core/Math/MiscMath.h>
 
-#include <Core/Util/FileUtils.h>
-#include <Core/Util/DebugStream.h>
 
-#include <sys/stat.h>
 #include <dirent.h>
 #include <algorithm>
 #include <iostream>
-#include <fstream>
 #include <cstdio>
 
 

@@ -51,7 +51,6 @@
 #endif
 
 #include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Grid/MaterialManager.h>
 
 #include <string>
 #include <vector>

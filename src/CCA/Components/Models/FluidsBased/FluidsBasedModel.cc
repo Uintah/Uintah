@@ -25,21 +25,15 @@
 
 #include <CCA/Components/Models/FluidsBased/FluidsBasedModel.h>
 
-#include <CCA/Ports/Output.h>
 #include <CCA/Ports/Scheduler.h>
-#include <CCA/Ports/Regridder.h>
 
 #include <Core/Exceptions/InternalError.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 
-#include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/Variables/SFCXVariable.h>
 #include <Core/Grid/Variables/SFCYVariable.h>
 #include <Core/Grid/Variables/SFCZVariable.h>
-#include <Core/Parallel/ProcessorGroup.h>
 
-#include <Core/Util/DebugStream.h>
 
 using namespace Uintah;
 

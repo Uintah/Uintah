@@ -26,17 +26,14 @@
 //
 #include <CCA/Components/Models/Radiation/RMCRT/Radiometer.h>
 
-#include <Core/Exceptions/InternalError.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Geometry/BBox.h>
 #include <Core/Grid/DbgOutput.h>
-#include <Core/Grid/Variables/PerPatch.h>
 #include <Core/Math/MersenneTwister.h>
 #include <Core/Util/DOUT.hpp>
 
 #include <fstream>
 
-#include <include/sci_defs/uintah_testdefs.h.in>
 
 
 //______________________________________________________________________

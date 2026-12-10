@@ -27,13 +27,11 @@
 #include <Core/ProblemSpec/ProblemSpec.h>
 
 #include <libxml/parser.h>
-#include <libxml/tree.h>
 
 #include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <map>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 

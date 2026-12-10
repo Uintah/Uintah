@@ -27,10 +27,7 @@
 #include <Core/Grid/Box.h>
 #include <Core/Grid/DbgOutput.h>
 #include <Core/Grid/Material.h>
-#include <Core/Util/FileUtils.h>
-#include <Core/Util/DebugStream.h>
 #include <dirent.h>
-#include <iostream>
 #include <cstdio>
 #include <iomanip>
 #include <fstream>

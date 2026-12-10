@@ -28,7 +28,6 @@
 #include <Core/Grid/DbgOutput.h>
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Variables/CellIterator.h>
-#include <Core/Util/DebugStream.h>
 #include <Core/Util/StringUtil.h>
 
 #include <iostream>

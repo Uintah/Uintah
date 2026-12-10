@@ -31,7 +31,6 @@
 #include <CCA/Components/ICE/Core/ConservationTest.h>
 #include <CCA/Components/ICE/Core/Diffusion.h>
 #include <CCA/Components/ICE/CustomBCs/BoundaryCond.h>
-#include <CCA/Components/ICE/Materials/ICEMaterial.h>
 #include <CCA/Components/Models/FluidsBased/FluidsBasedModel.h>
 #include <CCA/Components/Models/FluidsBased/AdiabaticTable.h>
 #include <CCA/Components/Models/FluidsBased/TableFactory.h>
@@ -44,7 +43,6 @@
 
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
-#include <Core/Grid/Box.h>
 #include <Core/Grid/Variables/CellIterator.h>
 #include <Core/Grid/Variables/PerPatch.h>
 #include <Core/Grid/Level.h>
@@ -56,8 +54,6 @@
 #include <CCA/Components/ICE/Core/ICELabel.h>
 #include <Core/Exceptions/ParameterNotFound.h>
 #include <Core/Parallel/ProcessorGroup.h>
-#include <Core/Exceptions/InvalidValue.h>
-#include <Core/Math/MiscMath.h>
 #include <Core/Util/DebugStream.h>
 
 #include <iostream>

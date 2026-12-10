@@ -26,7 +26,6 @@
 #include <CCA/Components/Models/FluidsBased/gasCombustion.h>
 #include <CCA/Components/Models/FluidsBased/MechanismFactory.h>
 
-#include <CCA/Ports/ApplicationInterface.h>
 #include <CCA/Ports/Scheduler.h>
 #include <CCA/Components/ICE/Core/Diffusion.h>
 #include <CCA/Components/ICE/Core/ICELabel.h>
@@ -43,16 +42,12 @@
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Util/DOUT.hpp>
-#include <Core/Util/StringUtil.h>
 
 #include <algorithm>
 #include <cmath>
-#include <fstream>
 #include <iomanip>
 #include <map>
 #include <numeric>
-#include <sstream>
-#include <stdexcept>
 
 //---------------------------------------------------------------
 // Generalized gas-phase combustion model.  The species set, kinetics,

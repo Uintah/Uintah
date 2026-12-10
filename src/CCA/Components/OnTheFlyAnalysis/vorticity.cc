@@ -35,11 +35,7 @@
 
 #include <sci_defs/visit_defs.h>
 
-#include <sys/stat.h>
-#include <dirent.h>
-#include <iostream>
 #include <fstream>
-#include <cstdio>
 
 
 using namespace Uintah;

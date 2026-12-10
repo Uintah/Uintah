@@ -27,7 +27,6 @@
 #include <Core/Parallel/Parallel.h>
 #include <Core/Util/DebugStream.h>
 #include <iostream>
-#include <sstream>
 
 using namespace Uintah;
 using namespace ExchangeModels;

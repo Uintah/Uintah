@@ -28,7 +28,6 @@
 #include <CCA/Components/MPM/Materials/MPMMaterial.h>
 #include <CCA/Ports/Scheduler.h>
 
-#include <Core/Grid/Box.h>
 #include <Core/Grid/DbgOutput.h>
 #include <Core/Grid/Grid.h>
 #include <Core/Grid/Variables/PerPatch.h>
@@ -36,9 +35,6 @@
 #include <Core/Grid/Variables/SFCYVariable.h>
 #include <Core/Grid/Variables/SFCZVariable.h>
 
-#include <Core/OS/Dir.h> // for MKDIR
-#include <Core/Util/FileUtils.h>
-#include <Core/Util/DebugStream.h>
 
 #include <dirent.h>
 #include <iostream>

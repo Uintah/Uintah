@@ -29,16 +29,10 @@
 
 #include <Core/Grid/Box.h>
 #include <Core/Grid/DbgOutput.h>
-#include <Core/Grid/Grid.h>
-#include <Core/Util/DebugStream.h>
 
 #include <sci_defs/visit_defs.h>
 
-#include <sys/stat.h>
-#include <dirent.h>
-#include <iostream>
 #include <fstream>
-#include <cstdio>
 
 
 using namespace Uintah;
