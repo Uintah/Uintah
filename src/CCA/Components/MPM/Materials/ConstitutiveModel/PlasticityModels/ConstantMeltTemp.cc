@@ -23,6 +23,7 @@
  */
 
 #include "ConstantMeltTemp.h"
+#include <Core/ProblemSpec/ProblemSpec.h>
 
 using namespace Uintah;
          

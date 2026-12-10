@@ -25,7 +25,7 @@
 #ifndef Wasatch_TurbulenceParameters_h
 #define Wasatch_TurbulenceParameters_h
 
-#include <Core/ProblemSpec/ProblemSpec.h>
+#include <Core/ProblemSpec/ProblemSpecP.h>
 
 namespace WasatchCore{
   /**

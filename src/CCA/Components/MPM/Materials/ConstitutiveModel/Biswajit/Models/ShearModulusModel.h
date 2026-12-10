@@ -27,7 +27,6 @@
 
 #include "ModelState.h"
 #include <Core/ProblemSpec/ProblemSpecP.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
 
 namespace UintahBB {
 

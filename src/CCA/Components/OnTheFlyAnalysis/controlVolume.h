@@ -30,7 +30,7 @@
 #include <Core/Grid/Variables/CellIterator.h>
 #include <Core/Grid/Variables/Iterator.h>
 #include <Core/Grid/Patch.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
+#include <Core/ProblemSpec/ProblemSpecP.h>
 
 #include <string>
 

@@ -28,7 +28,6 @@
 #include <Core/Util/RefCounted.h>
 
 #include <Core/ProblemSpec/ProblemSpecP.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
 
 #include <Core/Geometry/Point.h>
 #include <Core/Geometry/Vector.h>

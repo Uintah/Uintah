@@ -23,6 +23,7 @@
  */
 
 #include "LinearMeltTemp.h"
+#include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 
 using namespace Uintah;

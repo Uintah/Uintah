@@ -28,7 +28,7 @@
 #define Uintah_Components_Arches_ArchesLabel_h
 
 #include <Core/Grid/MaterialManagerP.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
+#include <Core/ProblemSpec/ProblemSpecP.h>
 #include <Core/Grid/Variables/ComputeSet.h>
 #include <Core/Util/Handle.h>
 #include <sci_defs/uintah_defs.h>

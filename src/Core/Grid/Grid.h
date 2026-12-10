@@ -33,7 +33,7 @@
 #include <Core/Geometry/Vector.h>
 #include <Core/Grid/GridP.h>
 #include <Core/Grid/LevelP.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
+#include <Core/ProblemSpec/ProblemSpecP.h>
 #include <Core/Util/Handle.h>
 #include <Core/Util/RefCounted.h>
 

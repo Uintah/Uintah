@@ -23,6 +23,7 @@
  */
 
 #include "TurbulenceParameters.h"
+#include <Core/ProblemSpec/ProblemSpec.h>
 
 namespace WasatchCore {
 

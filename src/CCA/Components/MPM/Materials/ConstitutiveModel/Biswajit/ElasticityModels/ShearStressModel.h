@@ -27,7 +27,6 @@
 
 #include "DeformationState.h"
 #include <Core/ProblemSpec/ProblemSpecP.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
 
 namespace Uintah {
 

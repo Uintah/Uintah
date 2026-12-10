@@ -23,6 +23,7 @@
  */
 
 #include <CCA/Components/MPM/Materials/Diffusion/ConductivityModels/BinaryEquation.h>
+#include <Core/ProblemSpec/ProblemSpec.h>
 
 #include <iostream>
 
