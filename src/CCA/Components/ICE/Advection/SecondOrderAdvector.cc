@@ -260,23 +260,18 @@ void SecondOrderAdvector::advectMass( const CCVariable<double>& mass,
   DataWarehouse* new_dw = varBasket->new_dw;
   
   Ghost::GhostType  gac = Ghost::AroundCells;
-  CCVariable<vertex<double> > q_vertex;
   CCVariable<double> mass_grad_x, mass_grad_y, mass_grad_z;
   
   new_dw->allocateTemporary(mass_grad_x, patch,gac,1);
   new_dw->allocateTemporary(mass_grad_y, patch,gac,1);
   new_dw->allocateTemporary(mass_grad_z, patch,gac,1);
-  new_dw->allocateTemporary(q_vertex,    patch,gac,1);
   bool compatible = false;
   d_smokeOnOff = false;
   
   // compute the limited gradients of mass 
   gradQ<double>(mass, patch, mass_grad_x, mass_grad_y, mass_grad_z);
   
-  Q_vertex<double>(compatible, mass, q_vertex, patch,
-                    mass_grad_x, mass_grad_y,  mass_grad_z);
-  
-  limitedGradient<double>(mass, patch, new_dw, q_vertex, 
+  limitedGradient<double>(compatible, mass, patch,
                           mass_grad_x, mass_grad_y, mass_grad_z);
                           
   // compute the value of q at the slab d_mass_slabs 
@@ -318,7 +313,6 @@ void SecondOrderAdvector::advectQ( const CCVariable<double>& A_CC,
 
   Ghost::GhostType  gac = Ghost::AroundCells;
   CCVariable<facedata<double> > q_OAFS;
-  CCVariable<vertex<double> > q_vertex;
   CCVariable<double> q_grad_x, q_grad_y, q_grad_z, q_CC;
     
   new_dw->allocateTemporary(q_CC,     patch,gac,2);  
@@ -326,7 +320,6 @@ void SecondOrderAdvector::advectQ( const CCVariable<double>& A_CC,
   new_dw->allocateTemporary(q_grad_x, patch,gac,1);
   new_dw->allocateTemporary(q_grad_y, patch,gac,1);
   new_dw->allocateTemporary(q_grad_z, patch,gac,1);
-  new_dw->allocateTemporary(q_vertex, patch,gac,2);
    
   // convert from flux to primitive var. if using compatible fluxes
   bool compatible = 
@@ -337,11 +330,8 @@ void SecondOrderAdvector::advectQ( const CCVariable<double>& A_CC,
   // q_CC: (cv * T), sp_vol, scalar-f 
   gradQ<double>(q_CC, patch, q_grad_x, q_grad_y, q_grad_z); 
   
-  Q_vertex<double>(compatible, q_CC, q_vertex, patch,
-                    q_grad_x, q_grad_y,  q_grad_z); 
- 
 
-  limitedGradient<double>(q_CC, patch, new_dw, q_vertex, 
+  limitedGradient<double>(compatible, q_CC, patch,
                           q_grad_x, q_grad_y,  q_grad_z);
                             
   // compute the value of q at the slab q_OAFS
@@ -368,7 +358,6 @@ void SecondOrderAdvector::advectQ( const CCVariable<double>& q_CC,
 {
   Ghost::GhostType  gac = Ghost::AroundCells;
   CCVariable<facedata<double> > q_OAFS;
-  CCVariable<vertex<double> > q_vertex;
   CCVariable<double> q_grad_x, q_grad_y, q_grad_z;
   d_smokeOnOff = false;
 
@@ -376,17 +365,13 @@ void SecondOrderAdvector::advectQ( const CCVariable<double>& q_CC,
   new_dw->allocateTemporary(q_grad_x, patch,gac,1);
   new_dw->allocateTemporary(q_grad_y, patch,gac,1);
   new_dw->allocateTemporary(q_grad_z, patch,gac,1);
-  new_dw->allocateTemporary(q_vertex, patch,gac,2);
   bool compatible = false;
   
   // compute the limited gradients    
   gradQ<double>(q_CC, patch, 
                 q_grad_x, q_grad_y, q_grad_z); 
   
-  Q_vertex<double>(compatible, q_CC, q_vertex, patch,
-                    q_grad_x, q_grad_y,  q_grad_z); 
-                   
-  limitedGradient<double>(q_CC,patch, new_dw, q_vertex,
+  limitedGradient<double>(compatible, q_CC, patch,
                           q_grad_x,q_grad_y, q_grad_z);
 
   // compute the value of q_CC at the slab q_OAFS 
@@ -421,7 +406,6 @@ void SecondOrderAdvector::advectQ(const CCVariable<Vector>& A_CC,
 
   Ghost::GhostType  gac = Ghost::AroundCells;
   CCVariable<facedata<Vector> > q_OAFS;
-  CCVariable<vertex<Vector> > q_vertex;
   CCVariable<Vector> q_grad_x, q_grad_y, q_grad_z, q_CC;
   
   new_dw->allocateTemporary(q_CC,     patch,gac,2);
@@ -429,7 +413,6 @@ void SecondOrderAdvector::advectQ(const CCVariable<Vector>& A_CC,
   new_dw->allocateTemporary(q_grad_x, patch,gac,1);
   new_dw->allocateTemporary(q_grad_y, patch,gac,1);
   new_dw->allocateTemporary(q_grad_z, patch,gac,1);
-  new_dw->allocateTemporary(q_vertex, patch,gac,2);
   
   // convert from flux to primitive var. if using compatible fluxes
   bool compatible = 
@@ -439,10 +422,7 @@ void SecondOrderAdvector::advectQ(const CCVariable<Vector>& A_CC,
   // compute the limited gradients of q_CC   
   gradQ<Vector>(q_CC, patch, q_grad_x, q_grad_y, q_grad_z); 
   
-  Q_vertex<Vector>(compatible, q_CC, q_vertex, patch,
-                    q_grad_x, q_grad_y,  q_grad_z); 
-             
-  limitedGradient<Vector>(q_CC,patch, new_dw, q_vertex,
+  limitedGradient<Vector>(compatible, q_CC, patch,
                           q_grad_x,q_grad_y,q_grad_z);
 
   // compute the value of q_CC at the slab q_OAFS 
