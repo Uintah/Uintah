@@ -51,7 +51,6 @@ PSELIBS := \
 	Core/Exceptions \
 	Core/Geometry \
 	Core/Grid \
-	Core/Exceptions \
 	Core/ProblemSpec
 
 LIBS := 

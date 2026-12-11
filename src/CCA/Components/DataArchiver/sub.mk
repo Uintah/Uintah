@@ -45,9 +45,7 @@ PSELIBS := \
 	Core/ProblemSpec   \
 	CCA/Components/ProblemSpecification \
 	Core/OS          \
-	Core/Exceptions  \
-	Core/Containers  \
-	Core/Util        
+	Core/Containers
 
 LIBS := $(XML2_LIBRARY) $(MPI_LIBRARY) $(M_LIBRARY)
 

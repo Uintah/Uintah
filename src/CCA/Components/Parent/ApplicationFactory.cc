@@ -336,7 +336,7 @@ ApplicationFactory::create(       ProblemSpecP     & prob_spec
     turned_on_options += "dosweep ";
   }
 
-  if (sim_comp == "heat" || sim_comp == "heat") {
+  if (sim_comp == "heat" || sim_comp == "HEAT") {
     if (doAMR) {
       return scinew AMRHeat(myworld, materialManager);
     }

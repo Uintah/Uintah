@@ -74,7 +74,6 @@ PSELIBS := \
         Core/Containers  \
         Core/Parallel    \
         Core/ProblemSpec \
-        Core/Exceptions  \
         Core/Math        \
         Core/Disclosure
 

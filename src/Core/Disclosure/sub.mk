@@ -45,13 +45,7 @@ SRCDIR   := Core/Disclosure
 SRCS += \
         $(SRCDIR)/dummy.cc
 
-#	$(SRCDIR)/TypeDescription.cc \
-#	$(SRCDIR)/TypeUtils.cc
-
 PSELIBS := 
-#	Core/Exceptions \
-#	Core/Util       \
-#	Core/Geometry
 
 LIBS := $(XML2_LIBRARY) $(MPI_LIBRARY)
 

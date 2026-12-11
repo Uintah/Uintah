@@ -51,18 +51,3 @@ ifeq ($(IS_OSX),yes)
 endif
 
 include $(SCIRUN_SCRIPTS)/smallso_epilogue.mk
-
-#PROGRAM        := $(SRCDIR)/testing
-#SRCS   := $(SRCDIR)/testing.cc
-#include $(SCIRUN_SCRIPTS)/program.mk
-#PROGRAM        := $(SRCDIR)/test2
-#SRCS   := $(SRCDIR)/test2.cc 
-#PSELIBS := \
-#       CCA/Ports \
-#       Core/Grid \
-#       Core/ProblemSpec \
-#       CCA/Components/ProblemSpecification \
-#LIBS   := $(XML2_LIBRARY)
-#include $(SCIRUN_SCRIPTS)/program.mk
-
-

@@ -49,8 +49,6 @@ PSELIBS := \
 	CCA/Ports        \
 	Core/OS       \
 	Core/Geometry \
-	Core/Util     \
-	Core/Exceptions \
 	\
 	Core/Math
 

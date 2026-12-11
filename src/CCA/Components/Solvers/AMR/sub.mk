@@ -52,11 +52,8 @@ PSELIBS := \
 	Core/Exceptions  \
 	Core/Geometry    \
 	Core/Util        \
-	Core/Geometry    \
 	CCA/Ports        \
-	Core/Exceptions  \
 	Core/Grid        \
-	Core/Util        \
 	Core/Disclosure  \
 	Core/Parallel    \
 	Core/ProblemSpec \

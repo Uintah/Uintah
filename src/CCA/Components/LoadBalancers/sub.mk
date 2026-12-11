@@ -54,9 +54,7 @@ PSELIBS := \
 	Core/ProblemSpec                     \
 	Core/Util                            \
 	Core/Containers                      \
-	Core/Exceptions                      \
 	Core/Geometry                        \
-	Core/Util                            \
 	Core/Math
 
 LIBS := $(XML2_LIBRARY) $(MPI_LIBRARY)

@@ -45,8 +45,6 @@ PSELIBS := \
         Core/Util         \
         Core/Exceptions   \
         Core/Geometry     \
-        Core/Exceptions   \
-        Core/Util         \
         Core/Math
 
 
