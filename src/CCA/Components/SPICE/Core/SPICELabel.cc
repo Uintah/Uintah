@@ -26,7 +26,6 @@
 #include <CCA/Components/SPICE/Core/SPICELabel.h>
 
 #include <Core/Grid/Variables/CCVariable.h>
-#include <Core/Grid/Variables/ReductionVariable.h>
 #include <Core/Grid/Variables/SFCXVariable.h>
 #include <Core/Grid/Variables/SFCYVariable.h>
 #include <Core/Grid/Variables/SFCZVariable.h>

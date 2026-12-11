@@ -54,7 +54,6 @@
 
 //------------------ New Task Interface (start) --------------------------------------------------
 #include <CCA/Components/Arches/Task/TaskController.h>
-#include <CCA/Components/Arches/Task/TaskFactoryHelper.h>
 #include <CCA/Components/Arches/TurbulenceModels/TurbulenceModelFactory.h>
 #include <CCA/Components/Arches/Utility/UtilityFactory.h>
 #include <CCA/Components/Arches/Utility/InitializeFactory.h>
@@ -69,14 +68,10 @@
 //------------------ New Task Interface (end) --------------------------------------------------
 
 #include <CCA/Components/Arches/CoalModels/ConstantModel.h>
-#include <CCA/Components/Arches/CoalModels/Devolatilization.h>
-#include <CCA/Components/Arches/CoalModels/CharOxidation.h>
 #include <CCA/Components/Arches/CoalModels/KobayashiSarofimDevol.h>
 #include <CCA/Components/Arches/CoalModels/RichardsFletcherDevol.h>
 #include <CCA/Components/Arches/CoalModels/FOWYDevol.h>
 #include <CCA/Components/Arches/CoalModels/BirthDeath.h>
-#include <CCA/Components/Arches/CoalModels/YamamotoDevol.h>
-#include <CCA/Components/Arches/CoalModels/HeatTransfer.h>
 #include <CCA/Components/Arches/CoalModels/EnthalpyShaddix.h>
 #include <CCA/Components/Arches/CoalModels/MaximumTemperature.h>
 #include <CCA/Components/Arches/CoalModels/Thermophoresis.h>
@@ -101,7 +96,6 @@
 
 #include <CCA/Components/Arches/ExplicitSolver.h>
 #include <CCA/Components/Arches/ArchesLabel.h>
-#include <CCA/Components/Arches/ArchesMaterial.h>
 #include <CCA/Components/Arches/ArchesStatsEnum.h>
 #include <CCA/Components/Arches/BoundaryCondition.h>
 #include <CCA/Components/Arches/CellInformationP.h>
@@ -115,7 +109,6 @@
 #include <CCA/Ports/Scheduler.h>
 #include <Core/Exceptions/InvalidValue.h>
 #include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Exceptions/VariableNotFoundInGrid.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/Variables/PerPatch.h>
 #include <Core/Grid/MaterialManager.h>
@@ -125,8 +118,6 @@
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Parallel/Parallel.h>
 #include <Core/Math/MiscMath.h>
-#include <Core/Util/Timers/Timers.hpp>
-#include <CCA/Components/Arches/Filter.h>
 
 #include <sci_defs/visit_defs.h>
 

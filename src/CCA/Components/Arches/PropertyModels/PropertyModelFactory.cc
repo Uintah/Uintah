@@ -1,8 +1,6 @@
 #include <CCA/Components/Arches/PropertyModels/PropertyModelFactory.h>
 #include <Core/Exceptions/InvalidValue.h>
-#include <sstream>
 #include <iostream>
-#include <stdexcept>
 
 //===========================================================================
 

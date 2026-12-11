@@ -26,8 +26,6 @@
 
 #include <CCA/Components/Arches/ScaleSimilarityModel.h>
 #include <CCA/Components/Arches/PhysicalConstants.h>
-#include <CCA/Components/Arches/BoundaryCondition.h>
-#include <CCA/Components/Arches/CellInformation.h>
 #include <CCA/Components/Arches/ArchesLabel.h>
 #include <CCA/Components/Arches/ArchesMaterial.h>
 #include <CCA/Components/Arches/StencilMatrix.h>
@@ -36,13 +34,9 @@
 #include <CCA/Ports/Scheduler.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <Core/Grid/Task.h>
-#include <Core/Grid/Variables/PerPatch.h>
-#include <Core/Grid/Variables/SoleVariable.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Geometry/Vector.h>
 #include <Core/Grid/MaterialManager.h>
-#include <Core/Exceptions/InvalidValue.h>
-#include <Core/Exceptions/VariableNotFoundInGrid.h>
 #include <Core/Grid/Variables/Array3.h>
 #include <iostream>
 using namespace std;

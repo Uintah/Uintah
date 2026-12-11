@@ -28,7 +28,6 @@
 #include <CCA/Components/Arches/ArchesLabel.h>
 #include <CCA/Components/Arches/ArchesMaterial.h>
 #include <CCA/Components/Arches/BoundaryCondition.h>
-#include <CCA/Components/Arches/CellInformation.h>
 #include <CCA/Components/Arches/CompDynamicProcedure.h>
 #include <CCA/Components/Arches/PhysicalConstants.h>
 #include <CCA/Components/Arches/StencilMatrix.h>
@@ -37,16 +36,11 @@
 #include <CCA/Ports/Scheduler.h>
 #include <CCA/Ports/DataWarehouse.h>
 
-#include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Exceptions/VariableNotFoundInGrid.h>
 #include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/Variables/PerPatch.h>
 #include <Core/Grid/Variables/SFCXVariable.h>
 #include <Core/Grid/Variables/SFCYVariable.h>
 #include <Core/Grid/Variables/SFCZVariable.h>
-#include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Parallel/Parallel.h>
-#include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Util/Timers/Timers.hpp>
 
 using namespace std;

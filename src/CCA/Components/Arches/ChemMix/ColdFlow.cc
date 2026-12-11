@@ -29,8 +29,6 @@
 #include <CCA/Components/Arches/ChemMix/ColdFlow.h>
 #include <CCA/Components/Arches/TransportEqns/EqnFactory.h>
 #include <CCA/Components/Arches/TransportEqns/EqnBase.h>
-#include <CCA/Components/Arches/PropertyModels/PropertyModelBase.h>
-#include <CCA/Components/Arches/PropertyModels/PropertyModelFactory.h>
 
 // includes for Uintah
 #include <Core/Grid/BoundaryConditions/BCUtils.h>

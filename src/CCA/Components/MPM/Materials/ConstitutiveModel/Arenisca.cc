@@ -79,7 +79,6 @@ porosity).
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/Arenisca.h>
 #include <CCA/Components/MPM/Materials/MPMMaterial.h>
 #include <CCA/Ports/DataWarehouse.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/Patch.h>
 #include <Core/Grid/Variables/ParticleVariable.h>
 #include <Core/Grid/Task.h>

@@ -24,7 +24,6 @@
 
 #include <Core/GeometryPiece/SphereMembraneGeometryPiece.h>
 
-#include <Core/GeometryPiece/GeometryPieceFactory.h>
 #include <Core/Grid/Box.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Exceptions/ProblemSetupException.h>

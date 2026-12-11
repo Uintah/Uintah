@@ -1,9 +1,5 @@
 #include <CCA/Components/Arches/TurbulenceModels/SGSsigma.h>
-#include <CCA/Components/Arches/ParticleModels/ParticleTools.h>
-#include <Core/Exceptions/ProblemSetupException.h>
-#include <stdio.h>
 #include <math.h>
-#include <CCA/Components/Arches/GridTools.h>
 #include <CCA/Components/Arches/TurbulenceModels/DynamicSmagorinskyHelper.h>
 
 // The code is to use the singular value to build a subgrid-scale model for computing the subgrid viscosity, also called the sigma model -- Franck Nicoud-2011

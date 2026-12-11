@@ -1,7 +1,6 @@
 #include <CCA/Components/Arches/Transport/TransportFactory.h>
 #include <CCA/Components/Arches/Transport/KScalarRHS.h>
 #include <CCA/Components/Arches/Transport/KMomentum.h>
-#include <CCA/Components/Arches/Transport/ComputePsi.h>
 #include <CCA/Components/Arches/Transport/KFEUpdate.h>
 #include <CCA/Components/Arches/Transport/TimeAve.h>
 #include <CCA/Components/Arches/Transport/PressureEqn.h>
@@ -14,8 +13,6 @@
 #include <CCA/Components/Arches/Task/AtomicTaskInterface.h>
 #include <CCA/Components/Arches/ParticleModels/ParticleTools.h>
 #include <CCA/Components/Arches/PropertyModelsV2/UnweightVariable.h>
-#include <libxml/parser.h>
-#include <libxml/tree.h>
 
 namespace Uintah{
 

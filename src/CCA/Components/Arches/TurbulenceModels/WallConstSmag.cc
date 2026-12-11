@@ -1,5 +1,4 @@
 #include <CCA/Components/Arches/TurbulenceModels/WallConstSmag.h>
-#include <CCA/Components/Arches/GridTools.h>
 #include <CCA/Components/Arches/TurbulenceModels/DynamicSmagorinskyHelper.h>
 
 #define c    i,   j,   k

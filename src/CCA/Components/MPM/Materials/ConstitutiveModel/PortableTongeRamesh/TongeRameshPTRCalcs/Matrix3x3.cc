@@ -37,7 +37,6 @@
 #include <cmath>                // fabs
 #include <iomanip>              // std::setw
 #include <stdexcept>
-#include <sstream>                                      // std::cerr, std::cout, std::endl
 #include <iostream>
 
 Matrix3x3::Matrix3x3()

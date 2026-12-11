@@ -32,7 +32,6 @@
 #include <CCA/Components/MPM/Materials/Diffusion/DiffusionModels/NonLinearDiff1.h>
 #include <CCA/Components/MPM/Materials/Diffusion/DiffusionModels/NonLinearDiff2.h>
 #include <CCA/Components/MPM/Materials/Diffusion/DiffusionModels/RFConcDiffusion1MPM.h>
-#include <CCA/Components/MPM/Materials/Diffusion/DiffusionModels/ScalarDiffusionModel.h>
 
 using namespace std;
 using namespace Uintah;

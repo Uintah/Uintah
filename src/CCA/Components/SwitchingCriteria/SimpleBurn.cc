@@ -30,14 +30,12 @@
 #include <CCA/Ports/Scheduler.h>
 
 #include <Core/ProblemSpec/ProblemSpec.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/DbgOutput.h>
 #include <Core/Grid/Task.h>
 #include <Core/Grid/Variables/NCVariable.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/Variables/CellIterator.h>
 #include <Core/Parallel/Parallel.h>
-#include <string>
 #include <iostream>
 
 using namespace std;

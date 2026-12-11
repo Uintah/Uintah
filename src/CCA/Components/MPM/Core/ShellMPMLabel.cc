@@ -22,15 +22,10 @@
  * IN THE SOFTWARE.
  */
 #include <CCA/Components/MPM/Core/ShellMPMLabel.h>
-#include <Core/Math/Matrix3.h>
-#include <Core/Math/Short27.h>
 #include <Core/Grid/Variables/ParticleVariable.h>
-#include <Core/Grid/Variables/CCVariable.h>
 #include <Core/Grid/Variables/NCVariable.h>
 #include <Core/Grid/Variables/VarLabel.h>
 #include <Core/Grid/Variables/VarTypes.h>
-#include <Core/Grid/Variables/PerPatch.h>
-#include <Core/Malloc/Allocator.h>
 #include <iostream>
 using namespace Uintah;
 using namespace std;

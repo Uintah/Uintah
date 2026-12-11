@@ -31,7 +31,6 @@
 
 #include <CCA/Ports/Scheduler.h>
 
-#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/DbgOutput.h>
 #include <Core/Grid/Task.h>
 #include <Core/Grid/Variables/NCVariable.h>
@@ -40,7 +39,6 @@
 #include <Core/Grid/Variables/CellIterator.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 
-#include <string>
 #include <iostream>
 
 using namespace std;

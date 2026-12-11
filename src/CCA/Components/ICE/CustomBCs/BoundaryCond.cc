@@ -31,13 +31,9 @@
 #include <Core/Grid/Grid.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/Patch.h>
-#include <Core/Grid/Variables/PerPatch.h>
 #include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/Task.h>
-#include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/Variables/CellIterator.h>
 
-#include <typeinfo>
 #include <Core/Util/DebugStream.h>
 #include <Core/Exceptions/InternalError.h>
 

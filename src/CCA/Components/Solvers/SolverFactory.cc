@@ -32,7 +32,6 @@
 #  include <CCA/Components/Solvers/HypreSolver.h>
 #endif
 
-#include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 
 #include <iostream>

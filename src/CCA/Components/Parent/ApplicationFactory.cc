@@ -27,7 +27,6 @@
 #include <CCA/Components/PostProcessUda/PostProcessUda.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Parallel/Parallel.h>
-#include <Core/Parallel/ProcessorGroup.h>
 
 #include <sci_defs/gpu_defs.h>
 #include <sci_defs/uintah_defs.h>
@@ -91,7 +90,6 @@
 #  include <CCA/Components/Wasatch/Wasatch.h>
 #endif
 
-#include <iosfwd>
 #include <string>
 
 using namespace Uintah;

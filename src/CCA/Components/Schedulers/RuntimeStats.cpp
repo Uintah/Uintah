@@ -24,7 +24,6 @@
 
 #include <CCA/Components/Schedulers/RuntimeStats.hpp>
 #include <CCA/Components/Schedulers/DetailedTask.h>
-#include <CCA/Components/Schedulers/DetailedTasks.h>
 #include <CCA/Components/Schedulers/TaskGraph.h>
 
 #include <Core/Exceptions/ProblemSetupException.h>
@@ -37,8 +36,6 @@
 #include <iostream>
 #include <map>
 #include <set>
-#include <sstream>
-#include <streambuf>
 
 
 namespace Uintah {

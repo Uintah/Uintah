@@ -24,13 +24,11 @@
 
 #include <CCA/Components/PostProcessUda/PostProcessUda.h>
 #include <CCA/Components/PostProcessUda/ModuleFactory.h>
-#include <Core/Exceptions/InternalError.h>
 
 #include <CCA/Components/OnTheFlyAnalysis/AnalysisModuleFactory.h>
 #include <CCA/Components/ProblemSpecification/ProblemSpecReader.h>
 #include <Core/Grid/SimpleMaterial.h>
 #include <Core/Util/DOUT.hpp>
-#include <iomanip>
 
 using namespace std;
 using namespace Uintah;

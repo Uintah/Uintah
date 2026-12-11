@@ -1,6 +1,5 @@
 #include <CCA/Components/Arches/SourceTermsV2/SourceTermFactoryV2.h>
 #include <CCA/Components/Arches/Task/TaskInterface.h>
-#include <CCA/Components/Arches/Utility/GridInfo.h>
 //Specific source terms:
 #include <CCA/Components/Arches/SourceTermsV2/MMS_mom_csmag.h>
 #include <CCA/Components/Arches/SourceTermsV2/MMS_mom.h>

@@ -23,20 +23,14 @@
  */
 
 #include <CCA/Components/Arches/TurbulenceModel.h>
-#include <CCA/Components/Arches/CellInformation.h>
 #include <CCA/Components/Arches/ArchesLabel.h>
 #include <CCA/Components/Arches/ArchesMaterial.h>
 #include <Core/Grid/Level.h>
 #include <CCA/Ports/Scheduler.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <Core/Grid/Task.h>
-#include <Core/Grid/Variables/PerPatch.h>
-#include <Core/Grid/Variables/SoleVariable.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
-#include <Core/Geometry/Vector.h>
 #include <Core/Grid/MaterialManager.h>
-#include <Core/Exceptions/InvalidValue.h>
-#include <Core/Exceptions/VariableNotFoundInGrid.h>
 
 using namespace Uintah;
 

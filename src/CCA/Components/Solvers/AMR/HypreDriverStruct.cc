@@ -34,23 +34,14 @@
 #include <CCA/Components/Solvers/AMR/HypreDriverStruct.h>
 #include <CCA/Components/Solvers/AMR/HypreSolverParams.h>
 #include <CCA/Components/Solvers/MatrixUtil.h>
-#include <CCA/Ports/LoadBalancer.h>
-#include <CCA/Ports/Scheduler.h>
 
-#include <Core/Exceptions/ConvergenceFailure.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Geometry/IntVector.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/Variables/CellIterator.h>
 #include <Core/Grid/Variables/Stencil7.h>
-#include <Core/Grid/Variables/VarTypes.h>
-#include <Core/Math/MinMax.h>
-#include <Core/Math/MiscMath.h>
 #include <Core/Parallel/ProcessorGroup.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Util/DebugStream.h>
 
-#include <iomanip>
 
 using std::string;
 using namespace Uintah;

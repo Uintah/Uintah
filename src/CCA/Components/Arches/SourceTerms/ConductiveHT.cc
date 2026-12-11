@@ -2,11 +2,9 @@
 #include <CCA/Ports/Scheduler.h>
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Variables/VarLabel.h>
-#include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/Variables/CCVariable.h>
 #include <CCA/Components/Arches/SourceTerms/ConductiveHT.h>
 #include <CCA/Components/Arches/ArchesLabel.h>
-#include <CCA/Components/Arches/Directives.h>
 
 // DEV NOTES:
 // This model was originally formulated to account for wall heat transfer with

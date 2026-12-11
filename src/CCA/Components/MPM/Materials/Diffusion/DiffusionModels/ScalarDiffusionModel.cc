@@ -33,9 +33,7 @@
 #include <Core/Grid/Level.h>
 #include <Core/Grid/DbgOutput.h>
 #include <Core/Util/DebugStream.h>
-#include <Core/Grid/Variables/NodeIterator.h>
 
-#include <iostream>
 #include <CCA/Components/MPM/Materials/Diffusion/ConductivityModels/BinaryEquation.h>
 #include <CCA/Components/MPM/Materials/Diffusion/ConductivityModels/FixedEquation.h>
 

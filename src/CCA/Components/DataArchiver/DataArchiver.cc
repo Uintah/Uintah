@@ -45,10 +45,8 @@
 #include <Core/Parallel/Parallel.h>
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
-#include <Core/Util/DebugStream.h>
 #include <Core/Util/DOUT.hpp>
 #include <Core/Util/Endian.h>
-#include <Core/Util/Environment.h>
 #include <Core/Util/FancyAssert.h>
 #include <Core/Util/FileUtils.h>
 #include <Core/Util/StringUtil.h>
@@ -61,11 +59,8 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <sstream>
-#include <strings.h>
 #include <sys/param.h>
 #include <sys/stat.h>
 #include <sys/types.h>

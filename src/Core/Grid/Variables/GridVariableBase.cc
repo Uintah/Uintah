@@ -25,11 +25,9 @@
 #include <Core/Grid/Variables/GridVariableBase.h>
 
 #include <Core/Disclosure/TypeDescription.h>
-#include <Core/Exceptions/InternalError.h>
 #include <Core/Geometry/IntVector.h>
 #include <Core/Parallel/BufferInfo.h>
 
-#include <string>
 
 using namespace Uintah;
 

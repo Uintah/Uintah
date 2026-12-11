@@ -24,8 +24,6 @@
 
 #include <CCA/Components/MPM/Materials/Diffusion/DiffusionInterfaces/SDInterfaceModel.h>
 
-#include <CCA/Components/MPM/Materials/MPMMaterial.h>
-#include <CCA/Components/MPM/Materials/Diffusion/DiffusionModels/ScalarDiffusionModel.h>
 
 using namespace Uintah;
 

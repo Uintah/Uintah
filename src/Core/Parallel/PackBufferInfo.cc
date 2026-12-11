@@ -27,12 +27,10 @@
 #include <Core/Malloc/Allocator.h>
 #include <Core/Parallel/Parallel.h>
 #include <Core/Util/Assert.h>
-#include <Core/Util/RefCounted.h>
 
 using namespace Uintah;
 
 #include <iostream>
-#include <string.h>
 
 
 //_____________________________________________________________________________

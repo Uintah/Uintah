@@ -35,14 +35,11 @@
 #include <Core/Grid/PatchBVH/PatchBVH.h>
 #include <Core/Malloc/Allocator.h>
 #include <Core/Math/MiscMath.h>
-#include <Core/OS/ProcessInfo.h> // For Memory Check
-#include <Core/Parallel/CrowdMonitor.hpp>
 #include <Core/Parallel/MasterLock.h>
 #include <Core/Parallel/Parallel.h>
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Util/DOUT.hpp>
-#include <Core/Util/FancyAssert.h>
 #include <Core/Util/Handle.h>
 #include <Core/Util/ProgressiveWarning.h>
 #include <Core/Util/Timers/Timers.hpp>
@@ -53,7 +50,6 @@
 #include <cmath>
 #include <iostream>
 #include <map>
-#include <sstream>
 
 using namespace Uintah;
 

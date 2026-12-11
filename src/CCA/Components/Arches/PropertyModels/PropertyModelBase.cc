@@ -1,10 +1,8 @@
 #include <CCA/Components/Arches/PropertyModels/PropertyModelBase.h>
 #include <Core/Grid/Variables/CCVariable.h>
-#include <Core/Exceptions/ParameterNotFound.h>
 #include <Core/Grid/MaterialManager.h>
 #include <Core/GeometryPiece/GeometryPiece.h>
 #include <Core/GeometryPiece/GeometryPieceFactory.h>
-#include <Core/GeometryPiece/UnionGeometryPiece.h>
 
 using namespace std;
 using namespace Uintah; 

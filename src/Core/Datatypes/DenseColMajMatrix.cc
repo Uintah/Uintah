@@ -33,7 +33,6 @@
  *
  */
 
-#include <cstdio>
 
 #include <sci_defs/lapack_defs.h>
 #include <sci_defs/blas_defs.h>
@@ -44,14 +43,10 @@
 #include <Core/Datatypes/SparseRowMatrix.h>
 #include <Core/Util/Assert.h>
 #include <Core/Malloc/Allocator.h>
-#include <Core/Math/MiscMath.h>
-#include <Core/Exceptions/FileNotFound.h>
 #include <iostream>
-#include <vector>
 #include <cstring>
 
 #if defined(HAVE_LAPACK)
-#  include <Core/Math/sci_lapack.h>
 #endif
 
 using namespace std;

@@ -24,9 +24,7 @@
 
 
 #include <Core/Containers/ConsecutiveRangeSet.h>
-#include <sstream>
 #include <climits>
-#include <cerrno>
 
 namespace Uintah {
 using namespace std;

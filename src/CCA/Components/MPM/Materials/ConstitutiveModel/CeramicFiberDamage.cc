@@ -27,9 +27,7 @@
 #include <CCA/Components/MPM/Core/MPMLabel.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <Core/Grid/Patch.h>
-#include <Core/Grid/Level.h>
 #include <Core/Grid/Task.h>
-#include <Core/Grid/Variables/NCVariable.h>
 #include <Core/Grid/Variables/ParticleVariable.h>
 #include <Core/Grid/Variables/VarLabel.h>
 #include <Core/Grid/Variables/VarTypes.h>
@@ -42,7 +40,6 @@
 #include <cmath>
 #include <algorithm>
 #include <string>
-#include <sstream>
 
 using namespace Uintah;
 using std::string;

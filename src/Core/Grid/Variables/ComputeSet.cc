@@ -25,7 +25,6 @@
 
 #include <Core/Grid/Variables/ComputeSet.h>
 #include <Core/Grid/Patch.h>
-#include <iostream>
 
 
 using namespace Uintah;

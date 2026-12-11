@@ -38,8 +38,6 @@
 #include <Core/Datatypes/DenseColMajMatrix.h>
 #include <Core/Datatypes/SparseRowMatrix.h>
 #include <Core/Math/ssmult.h>
-#include <Core/Math/MiscMath.h>
-#include <Core/Math/MinMax.h>
 #include <Core/Util/Assert.h>
 #include <Core/Malloc/Allocator.h>
 

@@ -24,7 +24,6 @@
 
 
 #include <Core/Grid/Grid.h>
-#include <CCA/Ports/LoadBalancer.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 
 #include <Core/Exceptions/InvalidGrid.h>
@@ -34,13 +33,10 @@
 #include <Core/Geometry/Vector.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/Patch.h>
-#include <Core/Math/MiscMath.h>
 #include <Core/Math/Primes.h>
-#include <Core/Math/UintahMiscMath.h>
 #include <Core/Parallel/Parallel.h>
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Util/DOUT.hpp>
-#include <Core/Util/StringUtil.h>
 #include <Core/Util/FancyAssert.h>
 #include <Core/Util/XMLUtils.h>
 

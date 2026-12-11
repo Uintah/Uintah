@@ -28,7 +28,6 @@
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Exceptions/InternalError.h>
 #include <iostream>
-#include <iomanip>
 
 using namespace Uintah;
 using namespace std;

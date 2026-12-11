@@ -24,9 +24,7 @@
 
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Parallel/Parallel.h>
-#include <Core/Util/DOUT.hpp>
 
-#include <cstring>
 #include <iostream>
 
 using namespace Uintah;

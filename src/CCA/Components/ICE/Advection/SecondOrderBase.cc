@@ -24,12 +24,7 @@
 
 #include <CCA/Components/ICE/Advection/SecondOrderBase.h>
 #include <Core/Grid/Variables/CellIterator.h>
-#include <CCA/Ports/DataWarehouse.h>
 #include <Core/Grid/Patch.h>
-#include <Core/Disclosure/TypeDescription.h>
-#include <Core/Malloc/Allocator.h>
-#include <Core/Geometry/IntVector.h>
-#include <Core/Util/Endian.h>
 #include <iostream>
 
 using namespace Uintah;

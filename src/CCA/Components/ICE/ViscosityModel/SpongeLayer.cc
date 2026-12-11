@@ -30,8 +30,6 @@
 #include <Core/Util/DOUT.hpp>
 
 #include <iostream>
-#include <sstream>
-#include <cstdio>
 
 using namespace Uintah;
 using namespace std;

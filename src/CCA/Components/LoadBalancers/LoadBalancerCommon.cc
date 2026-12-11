@@ -24,7 +24,6 @@
 
 #include <CCA/Components/LoadBalancers/LoadBalancerCommon.h>
 
-#include <CCA/Components/ProblemSpecification/ProblemSpecReader.h>
 #include <CCA/Components/Schedulers/DetailedTasks.h>
 #include <CCA/Components/Schedulers/DetailedTask.h>
 #include <CCA/Ports/ApplicationInterface.h>
@@ -34,19 +33,15 @@
 #include <Core/Grid/Grid.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/Patch.h>
-#include <Core/Grid/MaterialManager.h>
 #include <Core/Parallel/Parallel.h>
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Util/DOUT.hpp>
 #include <Core/Util/FancyAssert.h>
-#include <Core/Util/NotFinished.h>
 
 #include <sci_defs/visit_defs.h>
 
-#include <cfloat>
 #include <climits>
 #include <iomanip>
-#include <sstream>
 #include <unordered_set>
 
 using namespace Uintah;

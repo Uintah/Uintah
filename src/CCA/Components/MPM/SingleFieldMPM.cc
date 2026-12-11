@@ -23,7 +23,6 @@
  */
 #include <CCA/Components/MPM/SingleFieldMPM.h>
 
-#include <CCA/Components/MPM/Core/MPMDiffusionLabel.h>
 #include <CCA/Components/MPM/Core/MPMBoundCond.h>
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/ConstitutiveModel.h>
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/PlasticityModels/DamageModel.h>
@@ -68,7 +67,6 @@
 #include <Core/Util/DebugStream.h>
 
 #include <iostream>
-#include <fstream>
 
 #define RIGID
 //#undef RIGID

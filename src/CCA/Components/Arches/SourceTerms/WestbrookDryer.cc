@@ -7,7 +7,6 @@
 #include <Core/Grid/Variables/CCVariable.h>
 #include <CCA/Components/Arches/SourceTerms/WestbrookDryer.h>
 #include <CCA/Components/Arches/ChemMix/ChemHelper.h>
-#include <Core/Exceptions/ParameterNotFound.h>
 
 //===========================================================================
 

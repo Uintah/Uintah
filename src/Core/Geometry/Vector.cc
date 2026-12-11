@@ -34,11 +34,7 @@
  *
  */
 
-#include <Core/Geometry/Point.h>
 #include <Core/Geometry/Vector.h>
-#include <Core/Math/Expon.h>
-#include <Core/Math/MiscMath.h>
-#include <Core/Util/Assert.h>
 #include <Core/Util/XMLUtils.h>
 
 #include <iostream>

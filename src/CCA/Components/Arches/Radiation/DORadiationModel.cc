@@ -23,8 +23,6 @@
  */
 
 //----- DORadiationModel.cc --------------------------------------------------
-#include <CCA/Components/Arches/ArchesLabel.h>
-#include <CCA/Components/Arches/ArchesMaterial.h>
 #include <CCA/Components/Arches/ArchesStatsEnum.h>
 #include <CCA/Components/Arches/Radiation/DORadiationModel.h>
 #include <CCA/Components/Arches/Radiation/RadiationSolver.h>
@@ -33,14 +31,7 @@
 #include <CCA/Components/Arches/ParticleModels/ParticleTools.h>
 
 #include <Core/Exceptions/InternalError.h>
-#include <Core/Exceptions/InvalidValue.h>
-#include <Core/Exceptions/ParameterNotFound.h>
-#include <Core/Exceptions/VariableNotFoundInGrid.h>
 #include <Core/Grid/DbgOutput.h>
-#include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/Variables/PerPatch.h>
-#include <Core/Grid/Variables/VarTypes.h>
-#include <Core/Math/MiscMath.h>
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Parallel/Parallel.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
@@ -68,7 +59,6 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
-#include <iostream>
 
 #include <Core/Parallel/LoopExecution.hpp>
 

@@ -37,20 +37,17 @@
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/Variables/Utils.h>
 #include <Core/Exceptions/ConvergenceFailure.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Exceptions/InvalidValue.h>
 #include <Core/Parallel/ProcessorGroup.h>
 
 #include <Core/Util/DebugStream.h>
 #include <Core/Math/MiscMath.h>
-#include <Core/Parallel/Parallel.h>
 #include <sci_defs/hypre_defs.h>
 
 #ifdef HAVE_HYPRE
 #include <CCA/Components/Solvers/HypreSolver.h>
 #endif
 
-#include <cmath>
 
 using namespace Uintah;
 using namespace std;

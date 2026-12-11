@@ -24,7 +24,6 @@
 
 #include <CCA/Components/Arches/KokkosSolver.h>
 #include <CCA/Components/Arches/Task/TaskFactoryBase.h>
-#include <CCA/Components/Arches/Task/AtomicTaskInterface.h>
 #include <CCA/Components/Arches/ArchesMaterial.h>
 #include <CCA/Components/Arches/WBCHelper.h>
 #include <CCA/Components/Arches/UPSHelper.h>
@@ -33,7 +32,6 @@
 #include <CCA/Components/Arches/ParticleModels/CoalHelper.h>
 #include <CCA/Components/Arches/Task/TaskController.h>
 //factories
-#include <CCA/Components/Arches/Task/TaskFactoryHelper.h>
 #include <CCA/Components/Arches/TurbulenceModels/TurbulenceModelFactory.h>
 #include <CCA/Components/Arches/Utility/UtilityFactory.h>
 #include <CCA/Components/Arches/Utility/InitializeFactory.h>

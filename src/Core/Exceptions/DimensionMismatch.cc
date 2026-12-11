@@ -35,7 +35,6 @@
  */
 
 #include <Core/Exceptions/DimensionMismatch.h>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>

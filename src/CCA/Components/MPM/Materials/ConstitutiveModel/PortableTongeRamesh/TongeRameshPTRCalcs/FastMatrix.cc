@@ -59,7 +59,6 @@ DEALINGS IN THE SOFTWARE.
 
 #include <iostream>
 #include <cassert>
-#include <complex>
 #include "FastMatrix.h"
 
 namespace PTR{

@@ -1,5 +1,4 @@
 #include <CCA/Components/Arches/PropertyModelsV2/WallHFVariable.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 
 #define SMALLNUM 1e-100
 

@@ -45,7 +45,6 @@
 #include <Core/GeometryPiece/UnionGeometryPiece.h>
 #include <Core/GeometryPiece/NullGeometryPiece.h>
 #include <Core/GeometryPiece/TriGeometryPiece.h>
-#include <Core/GeometryPiece/FileGeometryPiece.h>
 #include <Core/GeometryPiece/SmoothCylGeomPiece.h>
 #include <Core/Exceptions/ParameterNotFound.h>
 #include <Core/ProblemSpec/ProblemSpecP.h>

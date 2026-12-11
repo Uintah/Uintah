@@ -23,7 +23,6 @@
  */
 
 #include "SymmMatrix3.h"
-#include "./TntJama/tnt.h"
 #include "./TntJama/jama_eig.h"
 
 using namespace TNT;

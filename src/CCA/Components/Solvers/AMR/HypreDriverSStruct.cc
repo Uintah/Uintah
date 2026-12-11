@@ -39,16 +39,12 @@
 #include <Core/Grid/Variables/CCVariable.h>
 #include <Core/Grid/Variables/CellIterator.h>
 #include <Core/Grid/Variables/Stencil7.h>
-#include <Core/Grid/Variables/VarTypes.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Parallel/Parallel.h>
 
 #include <Core/Geometry/IntVector.h>
-#include <Core/Math/MiscMath.h>
 #include <Core/Util/DebugStream.h>
 
-#include <iomanip>
 #include <iostream>
 
 using namespace Uintah;

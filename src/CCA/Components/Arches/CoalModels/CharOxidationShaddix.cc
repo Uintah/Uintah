@@ -1,6 +1,5 @@
 #include <CCA/Components/Arches/CoalModels/CharOxidationShaddix.h>
 #include <CCA/Components/Arches/CoalModels/Devolatilization.h>
-#include <CCA/Components/Arches/TransportEqns/EqnFactory.h>
 #include <CCA/Components/Arches/TransportEqns/EqnBase.h>
 #include <CCA/Components/Arches/ParticleModels/ParticleTools.h>
 #include <CCA/Components/Arches/TransportEqns/DQMOMEqn.h>
@@ -12,9 +11,7 @@
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/Variables/CCVariable.h>
 #include <Core/Exceptions/InvalidValue.h>
-#include <Core/Parallel/Parallel.h>
 #include <iostream>
-#include <iomanip>
 
 using namespace std;
 using namespace Uintah;

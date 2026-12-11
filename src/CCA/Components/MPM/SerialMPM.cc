@@ -75,19 +75,16 @@
 #include <Core/Math/MinMax.h>
 #include <Core/Math/Matrix3.h>
 #include <Core/Util/DebugStream.h>
-#include <Core/Util/DOUT.hpp>
 
 // Diffusion includes
 #include <CCA/Components/MPM/Materials/Diffusion/DiffusionInterfaces/SDInterfaceModel.h>
 #include <CCA/Components/MPM/Materials/Diffusion/DiffusionModels/ScalarDiffusionModel.h>
 #include <CCA/Components/MPM/Materials/Diffusion/SDInterfaceModelFactory.h>
 #include <CCA/Components/MPM/PhysicalBC/FluxBCModelFactory.h>
-#include <CCA/Components/MPM/PhysicalBC/ScalarFluxBC.h>
 #include <CCA/Components/MPM/PhysicalBC/FluxBCModel.h>
 
 
 #include <iostream>
-#include <fstream>
 #include <cmath>
 
 using namespace Uintah;

@@ -28,18 +28,15 @@
 #include <Core/Grid/Variables/CellIterator.h>
 #include <Core/Grid/Variables/NodeIterator.h>
 #include <Core/Exceptions/InvalidGrid.h>
-#include <Core/Math/Primes.h>
 #include <Core/Grid/Box.h>
 #include <Core/Grid/BoundaryConditions/BCData.h>
 #include <Core/Grid/BoundaryConditions/BCDataArray.h>
-#include <Core/Grid/BoundaryConditions/BoundCond.h>
 #include <Core/Grid/BoundaryConditions/BoundCondFactory.h>
 #include <Core/Math/MiscMath.h>
 #include <Core/Parallel/MasterLock.h>
 
 #include <atomic>
 #include <iostream>
-#include <sstream>
 #include <cstdio>
 #include <map>
 

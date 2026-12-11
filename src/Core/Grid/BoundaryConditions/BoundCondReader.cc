@@ -37,8 +37,6 @@
 #include <Core/Grid/BoundaryConditions/RectangleBCData.h>
 #include <Core/Grid/BoundaryConditions/UnionBCData.h>
 #include <Core/Grid/BoundaryConditions/DifferenceBCData.h>
-#include <Core/Grid/BoundaryConditions/BCData.h>
-#include <Core/Grid/BoundaryConditions/BoundCond.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Malloc/Allocator.h>
 #include <Core/Util/DebugStream.h>
@@ -46,13 +44,10 @@
 
 #include   <utility>
 #include   <typeinfo>
-#include   <sstream>
 #include   <iostream>
 #include   <algorithm>
 #include   <string>
 #include   <map>
-#include   <iterator>
-#include   <set>
 
 using namespace Uintah;
 using std::string;

@@ -32,8 +32,6 @@
 #include <CCA/Components/Solvers/AMR/HypreSolvers/HypreSolverAMG.h>
 #include <CCA/Components/Solvers/AMR/HypreSolvers/HypreSolverFAC.h>
 #include <CCA/Components/Solvers/AMR/HypreDriverStruct.h>
-#include <CCA/Components/Solvers/AMR/HypreDriverSStruct.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Util/DebugStream.h>
 
 using namespace std;

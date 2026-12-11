@@ -1,35 +1,19 @@
 #include <iostream>
 #include <iomanip>
 #include <cmath>
-#include <limits>
 #include <CCA/Components/Arches/PressureSolverV2.h>
 #include <CCA/Components/Arches/linSolver.h>
-#include <CCA/Components/Arches/ArchesLabel.h>
-#include <CCA/Components/Arches/ArchesMaterial.h>
 #include <CCA/Components/Arches/BoundaryCondition.h>
 #include <CCA/Components/Arches/Discretization.h>
 
-#include <CCA/Components/Arches/PhysicalConstants.h>
 
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Ports/Scheduler.h>
-#include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Grid/DbgOutput.h>
-#include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/MaterialManagerP.h>
-#include <Core/Grid/Variables/PerPatch.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Parallel/Parallel.h>
-#include <Core/Parallel/ProcessorGroup.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
-#include <Core/Util/DebugStream.h>
-#include <Core/Util/Timers/Timers.hpp>
 
 
 #include <Core/Datatypes/DenseMatrix.h>
-#include <Core/Datatypes/Matrix.h>
-#include <Core/Datatypes/MatrixOperations.h>
-#include <Core/Datatypes/SparseRowMatrix.h>
 #include <Core/Grid/AMR.h>
 using namespace std;
  namespace Uintah{

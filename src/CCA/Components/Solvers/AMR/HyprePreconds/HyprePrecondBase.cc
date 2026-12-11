@@ -36,16 +36,8 @@
 #include <CCA/Components/Solvers/AMR/HyprePreconds/HyprePrecondJacobi.h>
 #include <CCA/Components/Solvers/AMR/HyprePreconds/HyprePrecondSMG.h>
 #include <CCA/Components/Solvers/AMR/HyprePreconds/HyprePrecondSparseMSG.h>
-#include <CCA/Components/Solvers/AMR/HypreSolverParams.h>
-#include <CCA/Ports/Scheduler.h>
 
-#include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Math/MinMax.h>
-#include <Core/Math/MiscMath.h>
-#include <Core/Parallel/ProcessorGroup.h>
-#include <Core/Util/DebugStream.h>
 
-#include <iomanip>
 #include <iostream>
 #include <string>
 

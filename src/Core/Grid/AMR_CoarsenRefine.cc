@@ -25,7 +25,6 @@
 #include <Core/Grid/AMR_CoarsenRefine.h>
 
 #include <Core/Geometry/IntVector.h>
-#include <Core/Geometry/Vector.h>
 #include <Core/Grid/AMR.h>
 #include <Core/Grid/Level.h>
 #include <Core/Util/DebugStream.h>

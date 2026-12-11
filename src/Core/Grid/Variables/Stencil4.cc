@@ -24,11 +24,7 @@
 
 
 #include <Core/Grid/Variables/Stencil4.h>
-#include <Core/Disclosure/TypeDescription.h>
 #include <Core/Util/Endian.h>
-#include <Core/Util/FancyAssert.h>
-#include <Core/Malloc/Allocator.h>
-#include <Core/Parallel/UintahMPI.h>
 
 using namespace Uintah;
 

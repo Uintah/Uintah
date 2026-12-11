@@ -30,19 +30,14 @@
 
 #include <Core/Math/Matrix3.h>
 #include <Core/Math/CubeRoot.h>
-#include <Core/Disclosure/TypeDescription.h>
-#include <Core/Util/FancyAssert.h>
-#include <Core/Malloc/Allocator.h>
 #include <Core/Util/Assert.h>
 #include <Core/Util/Endian.h>
 #include <Core/Math/MinMax.h>
-#include "./TntJama/tnt.h"
 #include "./TntJama/jama_eig.h"
 
 #include <cstdlib>
 
 #include <iostream>
-#include <fstream>
 
 using namespace Uintah;
 using namespace std;

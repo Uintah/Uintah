@@ -26,7 +26,6 @@
 #include <Core/Grid/UnknownVariable.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/Patch.h>
-#include <sstream>
 #include <iostream>
 
 using namespace Uintah;

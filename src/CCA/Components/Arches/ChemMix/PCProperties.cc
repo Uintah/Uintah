@@ -27,21 +27,12 @@
 // includes for Arches
 #include <CCA/Components/Arches/ChemMix/MixingRxnModel.h>
 #include <CCA/Components/Arches/ChemMix/PCProperties.h>
-#include <CCA/Components/Arches/TransportEqns/EqnFactory.h>
 #include <CCA/Components/Arches/TransportEqns/EqnBase.h>
-#include <CCA/Components/Arches/PropertyModels/PropertyModelBase.h>
-#include <CCA/Components/Arches/PropertyModels/PropertyModelFactory.h>
 
 // includes for Uintah
-#include <Core/Grid/BoundaryConditions/BCUtils.h>
 #include <CCA/Ports/Scheduler.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/Variables/VarTypes.h>
-#include <Core/Exceptions/InvalidValue.h>
-#include <Core/Parallel/Parallel.h>
 #include <Core/ProblemSpec/ProblemSpecP.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 
 using namespace std;
 using namespace Uintah;

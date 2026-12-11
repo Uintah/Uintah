@@ -42,13 +42,11 @@
 #include <CCA/Components/Models/SolidReactionModel/SolidReactionModel.h>
 #include <CCA/Components/Models/MultiMatlExchange/ExchangeFactory.h>
 #include <CCA/Components/MPM/Materials/MPMMaterial.h>
-#include <CCA/Components/MPMICE/Core/MPMICELabel.h>
 #include <CCA/Components/OnTheFlyAnalysis/AnalysisModuleFactory.h>
 
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Ports/Scheduler.h>
 #include <CCA/Ports/Output.h>
-#include <CCA/Ports/Regridder.h>
 #include <CCA/Ports/SolverInterface.h>
 
 #include <Core/Grid/DbgOutput.h>
@@ -62,19 +60,16 @@
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/BoundaryConditions/BCUtils.h>
 
-#include <Core/Exceptions/ParameterNotFound.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Exceptions/InvalidValue.h>
 #include <Core/Parallel/MasterLock.h>
 #include <Core/Parallel/Parallel.h>
 #include <Core/Parallel/ProcessorGroup.h>
 
-#include <Core/Math/FastMatrix.h>
 #include <Core/Math/Expon.h>
 #include <Core/Util/DebugStream.h>
 
 #include <vector>
-#include <sstream>
 #include <iostream>
 
 #include <cfloat>

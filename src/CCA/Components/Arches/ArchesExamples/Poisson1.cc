@@ -1,8 +1,5 @@
 #include <CCA/Components/Arches/ArchesExamples/Poisson1.h>
 #include <CCA/Components/Arches/GridTools.h>
-#include <Core/Grid/Box.h>
-#include <Core/Grid/BoundaryConditions/BCDataArray.h>
-#include <Core/Grid/BoundaryConditions/BoundCond.h>
 
 using namespace Uintah;
 using namespace Uintah::ArchesExamples;

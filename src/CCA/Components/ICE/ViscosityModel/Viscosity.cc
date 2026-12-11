@@ -23,9 +23,6 @@
  */
 
 #include <CCA/Components/ICE/ViscosityModel/Viscosity.h>
-#include <Core/Grid/Patch.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
-#include <Core/Malloc/Allocator.h>
 
 using namespace Uintah;
 

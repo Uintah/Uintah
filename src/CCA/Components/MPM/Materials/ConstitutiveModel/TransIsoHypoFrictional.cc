@@ -32,7 +32,6 @@
 #include <Core/Grid/Variables/VarTypes.h>
 #include <CCA/Components/MPM/Core/MPMLabel.h>
 #include <Core/Math/Matrix3.h>
-#include <Core/Math/MiscMath.h>
 #include <CCA/Components/MPM/Materials/MPMMaterial.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Math/MinMax.h>

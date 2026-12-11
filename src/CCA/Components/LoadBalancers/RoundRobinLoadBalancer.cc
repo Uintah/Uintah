@@ -24,12 +24,8 @@
 
 #include <CCA/Components/LoadBalancers/RoundRobinLoadBalancer.h>
 #include <CCA/Components/Schedulers/DetailedTasks.h>
-#include <Core/Grid/Grid.h>
-#include <CCA/Ports/DataWarehouse.h>
 
-#include <Core/Grid/Level.h>
 #include <Core/Grid/Patch.h>
-#include <Core/Parallel/Parallel.h>
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Util/FancyAssert.h>
 

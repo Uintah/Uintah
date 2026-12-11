@@ -1,23 +1,17 @@
 #include <CCA/Components/Arches/Radiation/RadPropertyCalculator.h>
-#include <CCA/Ports/SchedulerP.h>
 #include <CCA/Ports/DataWarehouseP.h>
 #include <Core/Exceptions/InvalidValue.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Geometry/BBox.h>
 #include <Core/Geometry/Point.h>
-#include <Core/Grid/LevelP.h>
 #include <Core/Grid/Patch.h>
-#include <Core/Grid/Variables/VarLabel.h>
 #include <Core/Grid/Variables/CCVariable.h>
 #include <CCA/Ports/Scheduler.h>
-#include <CCA/Components/Arches/ParticleModels/ParticleTools.h>
 #ifdef HAVE_RADPROPS
 #  include <radprops/AbsCoeffGas.h>
 #  include <radprops/RadiativeSpecies.h>
-#  include <radprops/Particles.h>
 #endif
 
-#include <CCA/Components/Arches/ArchesMaterial.h>
 #include <CCA/Components/Arches/Radiation/fortran/hottel_fort.h>
 
 using namespace std; 

@@ -1,5 +1,4 @@
 #include <CCA/Components/Arches/Utility/InitializeFactory.h>
-#include <CCA/Components/Arches/Utility/GridInfo.h>
 #include <CCA/Components/Arches/Utility/WaveFormInit.h>
 #include <CCA/Components/Arches/Utility/RandParticleLoc.h>
 #include <CCA/Components/Arches/Utility/ShunnMMS.h>

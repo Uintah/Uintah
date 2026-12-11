@@ -25,11 +25,9 @@
 //----- MomentumSolver.cc ----------------------------------------------
 
 #include <CCA/Components/Arches/ArchesLabel.h>
-#include <CCA/Components/Arches/ArchesMaterial.h>
 #include <CCA/Components/Arches/BoundaryCondition.h>
 #include <CCA/Components/Arches/CellInformationP.h>
 #include <CCA/Components/Arches/MomentumSolver.h>
-#include <CCA/Components/Arches/PhysicalConstants.h>
 #include <CCA/Components/Arches/RHSSolver.h>
 #include <CCA/Components/Arches/Source.h>
 #include <CCA/Components/Arches/ScaleSimilarityModel.h>
@@ -37,7 +35,6 @@
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Ports/Scheduler.h>
 #include <Core/Exceptions/InvalidValue.h>
-#include <Core/Exceptions/VariableNotFoundInGrid.h>
 #include <Core/Grid/Variables/CellIterator.h>
 #include <Core/Grid/Variables/PerPatch.h>
 #include <Core/Grid/MaterialManager.h>
@@ -46,7 +43,6 @@
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <CCA/Components/Arches/SourceTerms/SourceTermFactory.h>
 #include <CCA/Components/Arches/SourceTerms/SourceTermBase.h>
-#include <CCA/Components/Arches/SourceTerms/ConstSrcTerm.h>
 #include <sci_defs/visit_defs.h>
 
 using namespace Uintah;

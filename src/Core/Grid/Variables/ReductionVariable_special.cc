@@ -24,7 +24,6 @@
 
 #include <Core/Grid/Variables/ReductionVariable.h>
 #include <Core/Disclosure/TypeUtils.h>
-#include <Core/Geometry/Vector.h>
 #include <Core/Grid/Variables/Reductions.h>
 #include <Core/Util/FancyAssert.h>
 

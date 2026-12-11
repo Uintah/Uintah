@@ -23,12 +23,6 @@
  */
 
 #include <CCA/Components/ICE/CustomBCs/MMS_BCs.h>
-#include <CCA/Components/ICE/Materials/ICEMaterial.h>
-#include <Core/Grid/Grid.h>
-#include <Core/Grid/MaterialManager.h>
-#include <Core/Math/MiscMath.h>
-#include <Core/Grid/Variables/CellIterator.h>
-#include <typeinfo>
 #include <Core/Util/DebugStream.h>
 
 using namespace std;

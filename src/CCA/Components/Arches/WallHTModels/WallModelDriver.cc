@@ -34,10 +34,7 @@
 #include <Core/Grid/Box.h>
 #include <CCA/Components/Arches/ParticleModels/ParticleTools.h>
 
-#include <Core/Parallel/Parallel.h>
-#include <iostream>
 #include <fstream>
-#include <iomanip>
 
 
 using namespace std;

@@ -1,10 +1,7 @@
 
 #include <CCA/Components/Arches/TransportEqns/CQMOM_Convection.h>
-#include <Core/Parallel/ProcessorGroup.h>
-#include <Core/Parallel/Parallel.h>
 #include <CCA/Components/Arches/ArchesMaterial.h>
 #include <Core/Exceptions/InvalidValue.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Geometry/IntVector.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 

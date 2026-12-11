@@ -27,7 +27,6 @@
 #include <Core/Grid/Variables/CellIterator.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <iostream>
-#include <iomanip>
 
 using namespace Uintah;
 using namespace std;

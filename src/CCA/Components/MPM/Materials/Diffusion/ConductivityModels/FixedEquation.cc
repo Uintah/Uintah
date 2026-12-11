@@ -25,7 +25,6 @@
 #include <CCA/Components/MPM/Materials/Diffusion/ConductivityModels/FixedEquation.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 
-#include <iostream>
 
 using namespace Uintah;
 

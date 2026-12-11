@@ -28,11 +28,9 @@
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/Patch.h>
 #include <Core/Grid/Level.h>
-#include <Core/Disclosure/TypeDescription.h>
 
 #include <Core/Geometry/IntVector.h>
 #include <Core/Malloc/Allocator.h>
-#include <Core/Util/Endian.h>
 #include <iostream>
 
 //#define REFLUX_DBG

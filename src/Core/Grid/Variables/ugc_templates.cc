@@ -38,7 +38,6 @@
 #include <Core/Grid/Variables/PerPatch.h>
 #include <Core/Math/Matrix3.h>
 
-#include <utility>
 
 
 template class Uintah::ParticleVariable<Uintah::Vector>;

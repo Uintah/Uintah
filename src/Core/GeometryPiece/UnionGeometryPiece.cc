@@ -27,7 +27,6 @@
 #include <Core/Grid/Box.h>
 #include <Core/GeometryPiece/GeometryPieceFactory.h>
 #include <Core/Malloc/Allocator.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
 
 using namespace Uintah;
 using namespace std;

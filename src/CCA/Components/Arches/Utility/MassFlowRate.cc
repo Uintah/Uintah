@@ -23,7 +23,6 @@
  */
 
 #include <Core/Grid/Variables/VarTypes.h>
-#include <CCA/Components/Arches/TransportEqns/DQMOMEqn.h>
 #include <CCA/Components/Arches/TransportEqns/EqnBase.h>
 #include <CCA/Components/Arches/Utility/MassFlowRate.h>
 #include <CCA/Components/Arches/ParticleModels/ParticleTools.h>

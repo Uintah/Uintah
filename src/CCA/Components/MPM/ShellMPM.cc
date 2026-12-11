@@ -29,7 +29,6 @@
 #include <CCA/Ports/Scheduler.h>
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Task.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Util/DebugStream.h>
 
 using namespace Uintah;

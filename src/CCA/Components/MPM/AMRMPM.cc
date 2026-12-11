@@ -44,7 +44,6 @@
 #include <CCA/Components/MPM/PhysicalBC/MPMPhysicalBC.h>
 #include <CCA/Components/MPM/PhysicalBC/MPMPhysicalBCFactory.h>
 #include <CCA/Components/MPM/PhysicalBC/FluxBCModelFactory.h>
-#include <CCA/Components/MPM/PhysicalBC/ScalarFluxBC.h>
 #include <CCA/Components/MPM/PhysicalBC/FluxBCModel.h>
 #include <CCA/Components/MPM/SerialMPM.h>                // for SerialMPM
 #include <Core/Grid/Variables/PerPatchVars.h>       // for PatchFlagP, etc
@@ -53,7 +52,6 @@
 #include <CCA/Ports/Scheduler.h>                         // for Scheduler
 #include <CCA/Ports/Regridder.h>
 #include <Core/Disclosure/TypeUtils.h>                   // for long64
-#include <Core/Exceptions/InternalError.h>               // for InternalError
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Geometry/IntVector.h>                     // for IntVector, operator<<, Max, etc
 #include <Core/Geometry/Point.h>                         // for Point, operator<<
@@ -90,7 +88,6 @@
 #include <algorithm>                                     // for max, min
 #include <cmath>                                         // for cbrt, isinf, isnan
 #include <iostream>                                      // for operator<<, basic_ostream, etc
-#include <mpi.h>                                         // for Uintah::MPI::Pack_size
 #include <stdlib.h>                                      // for abs
 #include <string>                                        // for string, operator==, etc
 

@@ -25,7 +25,6 @@
 
 #include <CCA/Components/MPM/Materials/Contact/FluidContact.h>
 
-#include <Core/Math/Matrix3.h>
 #include <Core/Geometry/Vector.h>
 #include <Core/Geometry/IntVector.h>
 #include <Core/Grid/Level.h>
@@ -40,7 +39,6 @@
 #include <CCA/Components/MPM/Core/HydroMPMLabel.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Components/MPM/Materials/MPMMaterial.h>
-#include <CCA/Components/MPM/Core/MPMBoundCond.h>
 #include <vector>
 #include <iostream>
 

@@ -23,7 +23,6 @@
  */
 
 #include <Core/GeometryPiece/ShellGeometryPiece.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
 
 using namespace Uintah;
 using namespace std;

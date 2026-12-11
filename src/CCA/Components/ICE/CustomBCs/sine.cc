@@ -23,13 +23,7 @@
  */
 
 #include <CCA/Components/ICE/CustomBCs/sine.h>
-#include <CCA/Components/ICE/Materials/ICEMaterial.h>
 #include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Grid/Grid.h>
-#include <Core/Grid/MaterialManager.h>
-#include <Core/Math/MiscMath.h>
-#include <Core/Grid/Variables/CellIterator.h>
-#include <typeinfo>
 #include <Core/Util/DebugStream.h>
 
 using namespace std;

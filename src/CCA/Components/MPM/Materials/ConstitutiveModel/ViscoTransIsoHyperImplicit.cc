@@ -38,7 +38,6 @@
 #include <CCA/Components/MPM/Core/MPMLabel.h>
 #include <CCA/Components/MPM/Core/ImpMPMLabel.h>
 #include <Core/Math/Matrix3.h>
-#include <Core/Math/TangentModulusTensor.h> //added this for stiffness
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Malloc/Allocator.h>
 //#include <iostream>

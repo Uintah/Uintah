@@ -25,10 +25,8 @@
 #include <CCA/Components/Arches/CoalModels/KobayashiSarofimDevol.h>
 
 #include <CCA/Components/Arches/ArchesLabel.h>
-#include <CCA/Components/Arches/Directives.h>
 #include <CCA/Components/Arches/TransportEqns/DQMOMEqn.h>
 #include <CCA/Components/Arches/TransportEqns/EqnBase.h>
-#include <CCA/Components/Arches/TransportEqns/EqnFactory.h>
 
 #include <CCA/Ports/Scheduler.h>
 
@@ -36,7 +34,6 @@
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Variables/CCVariable.h>
 #include <Core/Grid/Variables/VarTypes.h>
-#include <Core/Parallel/Parallel.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 
 //===========================================================================

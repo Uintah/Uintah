@@ -12,7 +12,6 @@
 
 #include <Core/Util/DOUT.hpp>
 
-#include <sstream>
 
 namespace Uintah {
 

@@ -31,7 +31,6 @@
 
 //-- Uintah framework includes --//
 #include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Grid/Box.h>
 #include <Core/Grid/Grid.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/Patch.h>
@@ -43,7 +42,6 @@
 
 //-- system includes --//
 #include <iostream>
-#include <sstream>
 #include <vector>
 
 using namespace Uintah;

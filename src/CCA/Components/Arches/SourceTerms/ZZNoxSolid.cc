@@ -11,7 +11,6 @@
 #include <CCA/Components/Arches/ChemMix/ChemHelper.h>
 #include <CCA/Components/Arches/SourceTerms/ZZNoxSolid.h>
 #include <CCA/Components/Arches/ParticleModels/ParticleTools.h>
-#include <CCA/Components/Arches/ParticleModels/CoalHelper.h>
 //===========================================================================
 using namespace std;
 using namespace Uintah;

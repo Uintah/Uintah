@@ -24,7 +24,6 @@
 
 
 #include <CCA/Ports/SFC.h>
-#include <climits>
 
 namespace Uintah
 {

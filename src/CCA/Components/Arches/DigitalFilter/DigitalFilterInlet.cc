@@ -14,14 +14,9 @@
 
 #include <CCA/Components/Arches/DigitalFilter/DigitalFilterInlet.h>
 #include <iostream>
-#include <math.h>
-#include <stdlib.h>
 
 #include <Core/ProblemSpec/ProblemSpec.h>
-#include <Core/Math/MiscMath.h>
 #include <Core/IO/UintahZlibUtil.h>
-#include <Core/Geometry/Point.h>
-#include <Core/Geometry/Vector.h>
 
 #include <Core/Parallel/Parallel.h>
 #include <Core/Exceptions/ProblemSetupException.h>

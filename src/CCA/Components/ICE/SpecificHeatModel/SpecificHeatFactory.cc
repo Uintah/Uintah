@@ -23,7 +23,6 @@
  */
 
 #include <CCA/Components/ICE/SpecificHeatModel/SpecificHeatFactory.h>
-#include <CCA/Components/ICE/SpecificHeatModel/SpecificHeat.h>
 #include <CCA/Components/ICE/SpecificHeatModel/Debye.h>
 #include <CCA/Components/ICE/SpecificHeatModel/Component.h>
 #include <CCA/Components/ICE/SpecificHeatModel/Polynomial.h>

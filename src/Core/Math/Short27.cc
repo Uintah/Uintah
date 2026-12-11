@@ -25,15 +25,9 @@
 //  Short27.cc
 
 #include <Core/Math/Short27.h>
-#include <Core/Math/CubeRoot.h>
-#include <Core/Disclosure/TypeDescription.h>
-#include <Core/Util/FancyAssert.h>
-#include <Core/Malloc/Allocator.h>
-#include <Core/Util/Assert.h>
 #include <Core/Util/Endian.h>
 
 
-#include <cstdlib>
 
 using namespace Uintah;
 using namespace std;

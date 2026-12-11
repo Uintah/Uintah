@@ -39,12 +39,10 @@
 #include <Core/Grid/Task.h>
 #include <Core/Grid/Variables/NCVariable.h>
 #include <Core/Grid/Variables/NodeIterator.h>
-#include <Core/Grid/Variables/ParticleVariable.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <CCA/Components/MPM/Core/MPMLabel.h>
 
 #include <vector>
-#include <fstream>
 #include <limits>
 #include <dirent.h>
 using std::cerr;

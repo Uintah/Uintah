@@ -24,7 +24,6 @@
 
 
 #include <CCA/Components/Examples/Poisson3.h>
-#include <CCA/Components/Examples/ExamplesLabel.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Grid/Variables/NodeIterator.h>
 #include <Core/Grid/MaterialManager.h>
@@ -38,7 +37,6 @@
 #include <Core/Malloc/Allocator.h>
 #include <Core/Grid/BoundaryConditions/BCDataArray.h>
 #include <Core/Grid/BoundaryConditions/BoundCond.h>
-#include <iomanip>
 
 using namespace std;
 using namespace Uintah;

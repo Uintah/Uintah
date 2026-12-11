@@ -1,13 +1,10 @@
 #include <CCA/Components/Arches/TransportEqns/CQMOMEqn.h>
-#include <CCA/Components/Arches/SourceTerms/SourceTermFactory.h>
-#include <CCA/Components/Arches/SourceTerms/SourceTermBase.h>
 #include <CCA/Ports/Scheduler.h>
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Exceptions/InvalidValue.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Parallel/Parallel.h>
-#include <CCA/Components/Arches/ParticleModels/CQMOMSourceWrapper.h>
 
 using namespace std;
 using namespace Uintah;

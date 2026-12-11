@@ -14,7 +14,6 @@
 #include <CCA/Components/Arches/PropertyModelsV2/ConstantProperty.h>
 #include <CCA/Components/Arches/PropertyModelsV2/FaceVelocities.h>
 #include <CCA/Components/Arches/PropertyModelsV2/VarInterpolation.h>
-#include <CCA/Components/Arches/PropertyModelsV2/UFromRhoU.h>
 #include <CCA/Components/Arches/PropertyModelsV2/CCVel.h>
 #include <CCA/Components/Arches/PropertyModelsV2/BurnsChriston.h>
 #include <CCA/Components/Arches/PropertyModelsV2/cloudBenchmark.h>
@@ -24,12 +23,10 @@
 #include <CCA/Components/Arches/PropertyModelsV2/partRadProperties.h>
 #include <CCA/Components/Arches/PropertyModelsV2/sootVolumeFrac.h>
 #include <CCA/Components/Arches/PropertyModelsV2/CO.h>
-#include <CCA/Components/Arches/PropertyModelsV2/UnweightVariable.h>
 #include <CCA/Components/Arches/PropertyModelsV2/ConsScalarDiffusion.h>
 #include <CCA/Components/Arches/PropertyModelsV2/GasKineticEnergy.h>
 #include <CCA/Components/Arches/PropertyModelsV2/TimeVaryingProperty.h>
 #include <libxml/parser.h>
-#include <libxml/tree.h>
 
 using namespace Uintah;
 

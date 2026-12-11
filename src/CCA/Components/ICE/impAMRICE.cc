@@ -23,12 +23,8 @@
  */
 
 
-#include <CCA/Components/ICE/ICE.h>
 #include <CCA/Components/ICE/AMRICE.h>
 #include <CCA/Components/ICE/impAMRICE.h>
-#include <CCA/Components/ICE/CustomBCs/BoundaryCond.h>
-#include <CCA/Components/ICE/Materials/ICEMaterial.h>
-#include <CCA/Components/MPM/Materials/MPMMaterial.h>
 #include <CCA/Ports/LoadBalancer.h>
 #include <CCA/Ports/Scheduler.h>
 
@@ -38,8 +34,6 @@
 #include <Core/Grid/Variables/CellIterator.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Exceptions/ConvergenceFailure.h>
-#include <Core/Exceptions/ProblemSetupException.h> 
-#include <Core/Exceptions/InvalidValue.h>
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Util/DebugStream.h>
 

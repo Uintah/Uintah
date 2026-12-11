@@ -1,5 +1,4 @@
 #include <CCA/Components/Arches/Task/TaskInterface.h>
-#include <Core/Grid/Variables/VarTypes.h>
 
 //Uintah Includes:
 

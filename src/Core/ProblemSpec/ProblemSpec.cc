@@ -38,7 +38,6 @@
 #include <vector>
 #include <iomanip>
 #include <map>
-#include <sstream>
 
 #include <libxml/tree.h>
 

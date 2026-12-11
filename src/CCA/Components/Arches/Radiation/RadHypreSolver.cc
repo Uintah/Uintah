@@ -34,8 +34,6 @@
 #include <_hypre_struct_mv.h>
 #include <sci_defs/hypre_defs.h>
 
-#include <cstdlib>
-#include <cstdio>
 
 using namespace std;
 using namespace Uintah;

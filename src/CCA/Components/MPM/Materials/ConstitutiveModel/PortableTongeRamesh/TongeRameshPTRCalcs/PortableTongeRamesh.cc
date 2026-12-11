@@ -26,13 +26,10 @@
  */
 
 // C++ headers
-#include <cstring>                                      // memcpy
 #include <cmath>                                        // sqrt
 #include <algorithm>                            // min, max
 #include <complex>
-#include <sstream>                                      // std::cerr, std::cout, std::endl
 #include <stdexcept>                            // std::runtime_error
-#include <iostream>
 #include <fstream>              // ifstream
 #include <iomanip>                              // std::setw, std::setprecision
 #include <vector>
@@ -41,7 +38,6 @@
 #include <stdio.h>              // printf()
 
 // Posix Headers
-#include <unistd.h>                             // getpid()
 
 // PTR headers
 #include "MersenneTwister.h"    // MTRand class

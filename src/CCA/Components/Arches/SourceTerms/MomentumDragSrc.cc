@@ -1,14 +1,9 @@
 #include <CCA/Components/Arches/SourceTerms/MomentumDragSrc.h>
 #include <CCA/Components/Arches/TransportEqns/EqnBase.h>
-#include <CCA/Components/Arches/CoalModels/CoalModelFactory.h>
-#include <CCA/Components/Arches/CoalModels/ModelBase.h>
-#include <CCA/Components/Arches/CoalModels/DragModel.h>
-#include <CCA/Components/Arches/CoalModels/HeatTransfer.h>
 
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <CCA/Ports/Scheduler.h>
 #include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/Variables/CCVariable.h>
 
 //===========================================================================

@@ -29,7 +29,6 @@
 #include <CCA/Components/LoadBalancers/SimpleLoadBalancer.h>
 
 #include <Core/Parallel/Parallel.h>
-#include <Core/Parallel/ProcessorGroup.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 

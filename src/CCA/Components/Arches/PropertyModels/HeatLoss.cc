@@ -1,6 +1,5 @@
 #include <CCA/Components/Arches/PropertyModels/HeatLoss.h>
 #include <CCA/Components/Arches/BoundaryCond_new.h>
-#include <CCA/Components/Arches/Properties.h>
 
 using namespace Uintah;
 using namespace std;

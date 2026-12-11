@@ -25,8 +25,6 @@
 
 #include <CCA/Components/ICE/ViscosityModel/Sutherland.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
-#include <Core/Exceptions/ProblemSetupException.h>
-#include <iostream>
 
 using namespace Uintah;
 //______________________________________________________________________

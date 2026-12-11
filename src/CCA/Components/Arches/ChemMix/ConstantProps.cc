@@ -29,7 +29,6 @@
 #include <CCA/Components/Arches/ChemMix/ConstantProps.h>
 
 // includes for Uintah
-#include <Core/Grid/BoundaryConditions/BCUtils.h>
 #include <CCA/Ports/Scheduler.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Grid/MaterialManager.h>
@@ -37,7 +36,6 @@
 #include <Core/Exceptions/InvalidValue.h>
 #include <Core/Parallel/Parallel.h>
 #include <Core/ProblemSpec/ProblemSpecP.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 
 using namespace std;
 using namespace Uintah;

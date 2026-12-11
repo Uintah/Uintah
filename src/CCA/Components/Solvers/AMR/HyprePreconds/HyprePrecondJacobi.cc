@@ -30,8 +30,6 @@
 
 #include <CCA/Components/Solvers/AMR/HyprePreconds/HyprePrecondJacobi.h>
 #include <CCA/Components/Solvers/AMR/HypreDriver.h>
-#include <Core/Exceptions/ProblemSetupException.h>
-#include <CCA/Components/Solvers/AMR/HypreSolverParams.h>
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Util/DebugStream.h>
 

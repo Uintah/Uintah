@@ -28,7 +28,6 @@
 #include <Core/Grid/Variables/PerPatchVars.h>
 #include <CCA/Components/Models/FluidsBased/FluidsBasedModel.h>
 #include <CCA/Components/Models/HEChem/HEChemModel.h>
-#include <CCA/Ports/SolverInterface.h>
 #include <CCA/Ports/Scheduler.h>
 #include <CCA/Ports/Regridder.h>
 #include <Core/Exceptions/ProblemSetupException.h>
@@ -41,12 +40,8 @@
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Task.h>
-#include <Core/Math/FastMatrix.h>
-#include <Core/Math/Rand48.h>
 #include <Core/Exceptions/InternalError.h>
-#include <Core/Math/MiscMath.h>
 #include <Core/Util/DebugStream.h>
-#include <iomanip>
 #include <cstdio>
 
 

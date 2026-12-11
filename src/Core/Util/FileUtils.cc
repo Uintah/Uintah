@@ -25,7 +25,6 @@
 /* FileUtils.cc */
 
 #include <Core/Exceptions/InternalError.h>
-#include <Core/OS/Dir.h>
 #include <Core/Util/Assert.h>
 #include <Core/Util/Environment.h>
 #include <Core/Util/FileUtils.h>
@@ -39,7 +38,6 @@
 #include <cstring>
 
 #include <sys/stat.h>
-#include <unistd.h>
 #include <dirent.h>
 
 using namespace std;

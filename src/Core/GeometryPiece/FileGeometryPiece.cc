@@ -30,7 +30,6 @@
 #include <Core/Util/Endian.h>
 #include <fstream>
 #include <iostream>
-#include <sstream>
 
 using namespace Uintah;
 using namespace std;

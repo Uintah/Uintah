@@ -9,7 +9,6 @@
 #include <Core/Grid/Variables/ParticleVariable.h>
 #include <CCA/Components/MPM/Core/MPMLabel.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
-#include <Core/Grid/Level.h>
 #include <Core/Math/MinMax.h>
 #include <Core/Math/Matrix3.h>
 #include <CCA/Components/MPM/Materials/MPMMaterial.h>

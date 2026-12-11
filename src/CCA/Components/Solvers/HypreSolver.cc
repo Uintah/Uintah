@@ -29,14 +29,7 @@
 #include <Core/Grid/DbgOutput.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/Variables/SoleVariable.h>
-#include <Core/Grid/Variables/CCVariable.h>
-#include <Core/Grid/Variables/NCVariable.h>
-#include <Core/Grid/Variables/SFCXVariable.h>
-#include <Core/Grid/Variables/SFCYVariable.h>
-#include <Core/Grid/Variables/SFCZVariable.h>
 #include <Core/Grid/Variables/CellIterator.h>
-#include <Core/Grid/Variables/Stencil4.h>
-#include <Core/Grid/Variables/Stencil7.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Exceptions/ConvergenceFailure.h>
@@ -44,8 +37,6 @@
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Geometry/IntVector.h>
-#include <Core/Math/MiscMath.h>
-#include <Core/Math/MinMax.h>
 #include <Core/Util/DebugStream.h>
 #include <Core/Util/StringUtil.h>
 #include <Core/Util/Timers/Timers.hpp>
@@ -59,7 +50,6 @@
 #include <HYPRE_struct_ls.h>
 #include <krylov.h>
 
-#include <iomanip>
 #include <typeinfo>
 #include <cxxabi.h>
 
