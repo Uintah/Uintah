@@ -25,10 +25,7 @@
 # 
 # 
 # 
-# Epilogue fragment for subdirectories.  This is only necessary if
-# we are building small sos
+# Epilogue fragment for subdirectories.
 
-ifneq ($(LARGESOS),yes)
 include $(SCIRUN_SCRIPTS)/so_epilogue.mk
-endif
 

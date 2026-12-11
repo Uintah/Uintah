@@ -28,8 +28,6 @@
 # Makefile fragment for this subdirectory
 
 
-include $(SCIRUN_SCRIPTS)/largeso_prologue.mk
-
 SRCDIR := Core
 
 SUBDIRS := \
@@ -57,6 +55,4 @@ PSELIBS :=
 
 LIBS := $(M_LIBRARY) 
 
-
-include $(SCIRUN_SCRIPTS)/largeso_epilogue.mk
 

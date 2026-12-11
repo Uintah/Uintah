@@ -35,11 +35,7 @@ PROGRAM := $(SRCDIR)/pfs
 ifeq ($(IS_STATIC_BUILD),yes)
   PSELIBS := $(ALL_STATIC_PSE_LIBS)
 else # Non-static build
-  ifeq ($(LARGESOS),yes)
-    PSELIBS := Datflow Packages/Uintah
-  else
-    PSELIBS := $(ALL_PSE_LIBS)
-  endif
+  PSELIBS := $(ALL_PSE_LIBS)
 endif
 
 PSELIBS := $(GPU_EXTRA_LINK) $(PSELIBS)

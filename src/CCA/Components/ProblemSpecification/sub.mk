@@ -57,15 +57,11 @@ include $(SCIRUN_SCRIPTS)/smallso_epilogue.mk
 #include $(SCIRUN_SCRIPTS)/program.mk
 #PROGRAM        := $(SRCDIR)/test2
 #SRCS   := $(SRCDIR)/test2.cc 
-#ifeq ($(LARGESOS),yes)
-#  PSELIBS := Packages/Uintah
-#else
-#  PSELIBS := \
+#PSELIBS := \
 #       CCA/Ports \
 #       Core/Grid \
 #       Core/ProblemSpec \
 #       CCA/Components/ProblemSpecification \
-#endif
 #LIBS   := $(XML2_LIBRARY)
 #include $(SCIRUN_SCRIPTS)/program.mk
 

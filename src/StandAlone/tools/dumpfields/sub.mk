@@ -51,11 +51,7 @@ ifeq ($(IS_STATIC_BUILD),yes)
 
 else # Non-static build
 
-  ifeq ($(LARGESOS),yes)
-    PSELIBS := $(ALL_STATIC_PSE_LIBS)
-  else
-    PSELIBS := $(ALL_PSE_LIBS)
-  endif
+  PSELIBS := $(ALL_PSE_LIBS)
 endif
 
 PSELIBS := $(GPU_EXTRA_LINK) $(PSELIBS)

@@ -50,7 +50,6 @@ PSELIBS := \
         Core/Util                          \
         $(ARCHES)                          \
         $(EXAMPLES)                        \
-        $(HEAT)                            \
         $(ICE)                             \
         $(MPM)                             \
         $(MPMICE)                          \

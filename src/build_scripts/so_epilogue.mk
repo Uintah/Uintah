@@ -26,7 +26,7 @@
 # 
 # 
 # Epilogue fragment for subdirectories.  This is included from
-# either smallso_epilogue.mk or largeso_epilogue.mk
+# smallso_epilogue.mk
 
 OBJS := $(patsubst %.cu,%.$(OBJEXT),$(filter %.cu,$(SRCS))) \
         $(patsubst %.cc,%.$(OBJEXT),$(filter %.cc,$(SRCS)))   \
@@ -41,13 +41,6 @@ OBJS := $(patsubst %.cu,%.$(OBJEXT),$(filter %.cu,$(SRCS))) \
         $(patsubst %.l,%.$(OBJEXT),$(filter %.l,$(SRCS)))
 
 LIBNAME := $(LIBDIR)/lib$(subst /,_,$(SRCDIR)).$(SO_OR_A_FILE)
-
-# We always link against the internal Dataflow malloc
-ifneq ($(SRCDIR),Core/Malloc)
-  ifeq ($(LARGESOS),yes)
-    PSELIBS := $(PSELIBS) $(MALLOCLIB)
-  endif
-endif
 
 # The libraries are specified like Core/Grid but get
 # name-mangled to Core_Grid

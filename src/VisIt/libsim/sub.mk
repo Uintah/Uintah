@@ -37,28 +37,24 @@ SRCS     := $(SRCDIR)/visit_libsim.cc \
 
 INCLUDES += $(VISIT_INCLUDE)
 
-ifeq ($(LARGESOS),yes)
-  PSELIBS := Datflow Packages/Uintah
-else
-  PSELIBS := \
-      CCA/Ports         \
-      CCA/Components/DataArchiver \
-      CCA/Components/Schedulers \
-      Core/Containers   \
-      Core/DataArchive  \
-      Core/Datatypes    \
-      Core/Disclosure   \
-      Core/Exceptions   \
-      Core/Geometry     \
-      Core/Grid         \
-      Core/Math         \
-      Core/Malloc       \
-      Core/Parallel     \
-      Core/ProblemSpec  \
-      Core/Util         \
-      Core/OS           \
-      VisIt/interfaces
-endif
+PSELIBS := \
+    CCA/Ports         \
+    CCA/Components/DataArchiver \
+    CCA/Components/Schedulers \
+    Core/Containers   \
+    Core/DataArchive  \
+    Core/Datatypes    \
+    Core/Disclosure   \
+    Core/Exceptions   \
+    Core/Geometry     \
+    Core/Grid         \
+    Core/Math         \
+    Core/Malloc       \
+    Core/Parallel     \
+    Core/ProblemSpec  \
+    Core/Util         \
+    Core/OS           \
+    VisIt/interfaces
 
 LIBS := $(VISIT_LIBRARY) $(MPI_LIBRARY)
 

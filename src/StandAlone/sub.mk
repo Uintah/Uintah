@@ -47,11 +47,7 @@ ifeq ($(IS_STATIC_BUILD),yes)
 
 else
 
-  ifeq ($(LARGESOS),yes)
-    PSELIBS := Packages/Uintah
-  else
-    PSELIBS := $(ALL_PSE_LIBS)
-  endif
+  PSELIBS := $(ALL_PSE_LIBS)
 endif
 
 ifeq ($(IS_STATIC_BUILD),yes)
