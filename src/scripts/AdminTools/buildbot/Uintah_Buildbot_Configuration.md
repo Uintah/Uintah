@@ -122,7 +122,7 @@ The `*-full` builders and `buildbot_testing` set these environment variables for
 
 | Variable | Value |
 | --- | --- |
-| `TEST_COMPONENTS` | `getTestComponents()`: the try client's `test_components`, else the builder's `defaultTestComps` (`ARCHES Examples ICE IMPM Models MPMICE MPM UCF Wasatch`). For `buildbot_testing`, the components picked in the force form, joined with spaces (`ICE MPM`). |
+| `TEST_COMPONENTS` | `getTestComponents()`: the try client's `test_components`, else the builder's `defaultTestComps` (`ARCHES Examples ICE IMPM Models MPMICE MPM SPICE UCF Wasatch`). For `buildbot_testing`, the components picked in the force form, joined with spaces (`ICE MPM`). |
 | `WHICH_TESTS` | `BUILDBOTTESTS` |
 | `GOLD_STANDARDS` | `/home/rt/Linux/TestData/dbg` or `.../opt` |
 | `RT_CHECKPOINTS` | `/home/rt/CheckPoints/` |

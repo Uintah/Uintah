@@ -47,7 +47,7 @@ usage()
 #              createPatch                run git diff on src/ and submit that patch
 #              testComponents             An optional list of components to run tests, space deliminted surrounded my quotes.
 #                                         Valid options:
-#                                             trunk:  "ARCHES Examples ICE IMPM Models MPMICE MPM UCF Wasatch"
+#                                             trunk:  "ARCHES Examples ICE IMPM Models MPMICE MPM SPICE UCF Wasatch"
 #                                             gpu:    "ARCHES Examples"
 #                                             kokkos: "ARCHES Examples"
 #              myPatch      <patchFile>   submit the patchfile to the try servers
