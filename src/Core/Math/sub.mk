@@ -49,7 +49,8 @@ $(TARGDIR)/fnscanner.cc: $(FNSRCDIR)/fnscanner.l $(TARGDIR)/fnparser.cc
 
 # Core/Geometry and Core/Disclosure are built into this library, not their
 # own, because they and Core/Math include each other's headers (circular
-# dependency).  Those directories have no sub.mk.
+# dependency).  Their sub.mk files are empty and only keep the object
+# directories in the build.
 SRCS += \
         $(SRCDIR)/Gaussian.cc         \
         $(SRCDIR)/Weibull.cc           \

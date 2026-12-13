@@ -30,13 +30,13 @@
 
 SRCDIR := Core
 
-# Geometry and Disclosure have no library of their own; their sources are
-# built into Core/Math (see the comment in Core/Math/sub.mk).
 SUBDIRS := \
 	$(SRCDIR)/Containers     \
 	$(SRCDIR)/DataArchive    \
 	$(SRCDIR)/Datatypes      \
+	$(SRCDIR)/Disclosure     \
 	$(SRCDIR)/Exceptions     \
+	$(SRCDIR)/Geometry       \
 	$(SRCDIR)/GeometryPiece  \
 	$(SRCDIR)/Grid           \
 	$(SRCDIR)/IO             \
