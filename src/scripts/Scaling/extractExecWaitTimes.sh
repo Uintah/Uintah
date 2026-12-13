@@ -196,10 +196,15 @@ main()
 
   #__________________________________
   #     get from the user which times they want to parse
+  #     Non-interactive: EXEC_WAIT_TAGS="ExecTimes WaitTimes" (either or both)
   declare -a exec_wait_tag
-  mapfile -t exec_wait_tag < <(dialog --stdout \
-                                      --separate-output \
-                                      --checklist "Select what you want to extract" 10 35 40 "ExecTimes" "" off, "WaitTimes" "" off )
+  if [[ -n "$EXEC_WAIT_TAGS" ]]; then
+    read -r -a exec_wait_tag <<< "$EXEC_WAIT_TAGS"
+  else
+    mapfile -t exec_wait_tag < <(dialog --stdout \
+                                        --separate-output \
+                                        --checklist "Select what you want to extract" 10 35 40 "ExecTimes" "" off, "WaitTimes" "" off )
+  fi
   #__________________________________
   #     Find the files that have the taskWait or taskExec times
   echo "exec_wait_tag: " "${exec_wait_tag[@]}"
@@ -222,8 +227,12 @@ main()
   declare -x out_clean3="$tmp/out.clean3"
 
   declare -xi nTaskNameChar=-1            # column number where the task name ends
-  declare -i startTimestep=3
-  declare -i endTimestep=100
+  # The window runs from the "Timestep <start> " line to the "Timestep <end> " line.
+  # Each table is printed just before its own "Timestep <k>" line, so the first
+  # table in the window belongs to step start+1 and the last to step end.
+  # Override the defaults with the environment variables START_TIMESTEP and END_TIMESTEP.
+  declare -i startTimestep=${START_TIMESTEP:-3}
+  declare -i endTimestep=${END_TIMESTEP:-100}
 
   declare -a outFilenames                 # array containing all the processed and parsed output filenames
   declare -ax taskNames                   # array containing all task names
@@ -235,17 +244,19 @@ main()
     firstPass=true
 
     for out in "${outputFiles[@]}"; do
-      if ( grep -q "Timestep $endTimestep" "$out" ); then
+      if ( grep -q "Timestep $endTimestep " "$out" ); then
         echo "   working on $tag, $out"
 
-        outFilename="$tmp/task$tag-$out"      # form array of processed file names
+                                              # form array of processed file names.  Replace
+                                              # any / in the path so the name is a valid file
+        outFilename="$tmp/task$tag-${out//\//_}"
 
         outFilenames+=( "$outFilename" )
 
         touch "$outFilename"
 
                                               # find number of MPI processes
-        nMPI+=( $( awk -F: '/Parallel/&&/processes/ {printf "%i", $2}' "$out" ) )
+        nMPI+=( $( awk -F: '/Parallel/&&/process/ {printf "%i", $2}' "$out" ) )
 
                                               # extract all text between starting and ending timesteps
         sed -n /"Timestep $startTimestep "/,/"Timestep $endTimestep "/p "$out" > "$tmp"/out.clean
@@ -254,12 +265,14 @@ main()
 
         findTaskNameDelimiterCol              # find the column that has the delimiter :
 
-        nTaskNameChar=$(more "$tmp"/taskNameDelimiterCol)
+        nTaskNameChar=$(cat "$tmp"/taskNameDelimiterCol)     # was "more", which can hang waiting on a terminal
 
         findTaskNames                         # find the task names
 
         if $firstPass; then
-          userInput_whichTasks
+          if [[ -z "$ALL_TASKS" ]]; then      # ALL_TASKS=1 skips the menu and uses every task
+            userInput_whichTasks
+          fi
 
           printHeader "$outFilename"
         fi
