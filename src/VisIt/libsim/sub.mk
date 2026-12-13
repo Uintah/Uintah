@@ -44,9 +44,7 @@ PSELIBS := \
     Core/Containers   \
     Core/DataArchive  \
     Core/Datatypes    \
-    Core/Disclosure   \
     Core/Exceptions   \
-    Core/Geometry     \
     Core/Grid         \
     Core/Math         \
     Core/Malloc       \

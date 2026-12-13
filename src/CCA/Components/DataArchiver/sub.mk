@@ -39,7 +39,6 @@ PSELIBS := \
 	Core/GeometryPiece \
 	Core/Grid          \
 	Core/Util          \
-	Core/Disclosure    \
 	Core/Math          \
 	Core/Exceptions    \
 	Core/ProblemSpec   \

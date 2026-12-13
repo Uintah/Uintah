@@ -175,9 +175,7 @@ endif
 ALL_PSE_CORE_LIBS =        \
         Core/Containers    \
         Core/DataArchive   \
-        Core/Disclosure    \
         Core/Exceptions    \
-        Core/Geometry      \
         Core/GeometryPiece \
         Core/IO            \
         Core/Grid          \
@@ -270,9 +268,7 @@ ALL_STATIC_PSE_LIBS =                   \
     CCA/Ports                           \
     Core/Parallel                       \
     Core/Math                           \
-    Core/Disclosure                     \
     Core/Util                           \
-    Core/Geometry                       \
     Core/IO                             \
     Core/Exceptions                     \
     Core/Containers                     \

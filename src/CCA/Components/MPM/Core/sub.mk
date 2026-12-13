@@ -40,9 +40,7 @@ SRCS     += \
 	$(SRCDIR)/ImpMPMFlags.cc
 
 PSELIBS := \
-	Core/Disclosure     \
 	Core/Exceptions     \
-	Core/Geometry       \
 	Core/GeometryPiece  \
 	Core/Grid           \
 	Core/Math           \

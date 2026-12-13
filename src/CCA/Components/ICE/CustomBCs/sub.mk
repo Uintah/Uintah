@@ -45,9 +45,7 @@ PSELIBS := \
 	CCA/Components/ICE/Core      \
 	CCA/Components/ICE/EOS       \
 	CCA/Components/ICE/Materials \
-	Core/Disclosure     \
 	Core/Exceptions     \
-	Core/Geometry       \
 	Core/GeometryPiece  \
 	Core/Grid           \
 	Core/Math           \

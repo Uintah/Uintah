@@ -50,11 +50,9 @@ endif # if $(HAVE_HYPRE)
 PSELIBS := \
 	Core/Containers  \
 	Core/Exceptions  \
-	Core/Geometry    \
 	Core/Util        \
 	CCA/Ports        \
 	Core/Grid        \
-	Core/Disclosure  \
 	Core/Parallel    \
 	Core/ProblemSpec \
 	Core/Math

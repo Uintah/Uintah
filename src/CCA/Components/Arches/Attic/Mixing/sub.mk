@@ -49,8 +49,7 @@ PSELIBS := \
         Core/Util             \
         CCA/Components/Models \
         Core/Exceptions       \
-        Core/Parallel         \
-        Core/Geometry   
+        Core/Parallel
 
 LIBS := $(XML2_LIBRARY) $(MPI_LIBRARY) $(M_LIBRARY) $(F_LIBRARY) $(Z_LIBRARY) \
         $(BOOST_LIBRARY)

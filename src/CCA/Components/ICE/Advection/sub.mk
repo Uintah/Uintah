@@ -39,9 +39,7 @@ SRCS += $(SRCDIR)/Advector.cc            \
 
 PSELIBS := \
 	CCA/Components/ICE/Core \
-	Core/Disclosure         \
 	Core/Exceptions         \
-	Core/Geometry           \
 	Core/GeometryPiece      \
 	Core/Grid               \
 	Core/Math               \

@@ -47,8 +47,11 @@ $(TARGDIR)/fnparser.cc $(TARGDIR)/fnparser.h:	$(FNSRCDIR)/fnparser.y
 $(TARGDIR)/fnscanner.cc: $(FNSRCDIR)/fnscanner.l $(TARGDIR)/fnparser.cc
 	$(LEX) -Pfn -o$(TARGDIR)/fnscanner.cc $(FNSRCDIR)/fnscanner.l
 
+# Core/Geometry and Core/Disclosure are built into this library, not their
+# own, because they and Core/Math include each other's headers (circular
+# dependency).  Those directories have no sub.mk.
 SRCS += \
-        $(SRCDIR)/Gaussian.cc          \
+        $(SRCDIR)/Gaussian.cc         \
         $(SRCDIR)/Weibull.cc           \
         $(SRCDIR)/LinAlg.c             \
         $(SRCDIR)/Mat.c                \
@@ -86,8 +89,6 @@ endif
 PSELIBS := \
 	Core/Exceptions Core/Containers \
         Core/Util                       \
-        Core/Geometry                   \
-        Core/Disclosure                 \
 
 
 LIBS := $(M_LIBRARY) $(DL_LIBRARY) $(LAPACK_LIBRARY) $(BLAS_LIBRARY) \

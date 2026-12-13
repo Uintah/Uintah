@@ -43,7 +43,6 @@ PSELIBS := \
         \
         Core/Containers  \
         Core/DataArchive \
-        Core/Disclosure  \
         Core/Exceptions  \
         Core/Grid        \
         Core/OS          \

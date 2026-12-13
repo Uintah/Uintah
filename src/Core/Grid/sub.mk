@@ -68,14 +68,12 @@ SRCS += \
         $(SRCDIR)/fastCpdiInterpolator.cc
 
 PSELIBS := \
-        Core/Geometry    \
         Core/Exceptions  \
         Core/Util        \
         Core/Containers  \
         Core/Parallel    \
         Core/ProblemSpec \
-        Core/Math        \
-        Core/Disclosure
+        Core/Math
 
 LIBS := $(Z_LIBRARY) $(MPI_LIBRARY) 
 #HAVE_PIDX

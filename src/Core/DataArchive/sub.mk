@@ -40,9 +40,7 @@ PSELIBS := \
 	Core/ProblemSpec \
 	CCA/Components/ProblemSpecification \
 	Core/Grid        \
-	Core/Disclosure  \
 	Core/Exceptions  \
-	Core/Geometry                    \
 	Core/Containers                  \
 	Core/Util \
 	\

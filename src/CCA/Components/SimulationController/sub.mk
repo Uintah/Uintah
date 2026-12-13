@@ -36,7 +36,6 @@ SRCS     += $(SRCDIR)/SimulationController.cc \
 
 PSELIBS := \
 	Core/DataArchive \
-	Core/Disclosure  \
 	Core/Exceptions  \
 	Core/Grid        \
 	Core/Parallel    \
@@ -48,7 +47,6 @@ PSELIBS := \
 	CCA/Components/Schedulers      \
 	CCA/Ports        \
 	Core/OS       \
-	Core/Geometry \
 	\
 	Core/Math
 

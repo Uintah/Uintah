@@ -47,14 +47,12 @@ PSELIBS := \
 	CCA/Components/ProblemSpecification  \
 	CCA/Ports                            \
 	Core/DataArchive                     \
-	Core/Disclosure                      \
 	Core/Exceptions                      \
 	Core/Grid                            \
 	Core/Parallel                        \
 	Core/ProblemSpec                     \
 	Core/Util                            \
 	Core/Containers                      \
-	Core/Geometry                        \
 	Core/Math
 
 LIBS := $(XML2_LIBRARY) $(MPI_LIBRARY)

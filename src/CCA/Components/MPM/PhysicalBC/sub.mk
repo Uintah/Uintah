@@ -50,9 +50,7 @@ SRCS     += \
 
 PSELIBS := \
         CCA/Components/MPM/Core \
-        Core/Disclosure     \
         Core/Exceptions     \
-        Core/Geometry       \
         Core/GeometryPiece  \
         Core/Grid           \
         Core/Math           \

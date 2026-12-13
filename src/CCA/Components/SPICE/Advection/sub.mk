@@ -37,9 +37,7 @@ SRCS += $(SRCDIR)/CentralUpwindAdvector.cc \
 PSELIBS := \
 	CCA/Components/ICE/Advection \
 	CCA/Components/ICE/Core      \
-	Core/Disclosure              \
 	Core/Exceptions              \
-	Core/Geometry                \
 	Core/GeometryPiece           \
 	Core/Grid                    \
 	Core/Math                    \

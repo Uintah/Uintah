@@ -52,9 +52,7 @@ SRCS += \
 
 PSELIBS := \
 	CCA/Ports               \
-        Core/Disclosure         \
         Core/Exceptions         \
-        Core/Geometry           \
         Core/GeometryPiece      \
         Core/Grid               \
         Core/Math               \

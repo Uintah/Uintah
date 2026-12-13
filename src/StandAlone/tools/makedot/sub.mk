@@ -36,11 +36,9 @@ SRCS := $(SRCDIR)/makedot.cc
 PSELIBS := \
 	Core/DataArchive \
 	CCA/Components/ProblemSpecification \
-	Core/Disclosure \
 	Core/Grid \
 	Core/ProblemSpec \
-	Core/Exceptions \
-	Core/Geometry
+	Core/Exceptions
 
 LIBS := $(XML2_LIBRARY) $(MPI_LIBRARY)
 
