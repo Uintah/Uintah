@@ -40,6 +40,56 @@
 using namespace Uintah;
 using namespace std;
 
+/*_____________________________________________________________________
+ Function~  slabCentroid--
+ Purpose~   Offset of the centroid of each of the six outflux slabs from the
+            cell center, computed from the slab thicknesses,
+            thick[TOP,BOTTOM,RIGHT,LEFT,FRONT,BACK], and the cell size dx.
+            rx[face], ry[face], rz[face] are the offsets for each slab.
+_____________________________________________________________________*/
+static inline void slabCentroid( const fflux& thick,
+                                 const Vector& dx,
+                                 double rx[6],
+                                 double ry[6],
+                                 double rz[6] )
+{
+  double delX = dx.x(), delY = dx.y(), delZ = dx.z();
+  double delY_top    = thick.fflux[TOP];
+  double delY_bottom = thick.fflux[BOTTOM];
+  double delX_right  = thick.fflux[RIGHT];
+  double delX_left   = thick.fflux[LEFT];
+  double delZ_front  = thick.fflux[FRONT];
+  double delZ_back   = thick.fflux[BACK];
+
+  double r_x = delX_left/2.0   - delX_right/2.0;
+  double r_y = delY_bottom/2.0 - delY_top/2.0;
+  double r_z = delZ_back/2.0   - delZ_front/2.0;
+
+  rx[RIGHT] = delX/2.0 - delX_right/2.0;
+  ry[RIGHT] = r_y;
+  rz[RIGHT] = r_z;
+
+  rx[LEFT] = delX_left/2.0 - delX/2.0;
+  ry[LEFT] = r_y;
+  rz[LEFT] = r_z;
+
+  rx[TOP] = r_x;
+  ry[TOP] = delY/2.0 - delY_top/2.0;
+  rz[TOP] = r_z;
+
+  rx[BOTTOM] = r_x;
+  ry[BOTTOM] = delY_bottom/2.0 - delY/2.0;
+  rz[BOTTOM] = r_z;
+
+  rx[FRONT] = r_x;
+  ry[FRONT] = r_y;
+  rz[FRONT] = delZ/2.0 - delZ_front/2.0;
+
+  rx[BACK] = r_x;
+  ry[BACK] = r_y;
+  rz[BACK] = delZ_back/2.0 - delZ/2.0;
+}
+
 SecondOrderAdvector::SecondOrderAdvector()
 {
 }
@@ -50,9 +100,7 @@ SecondOrderAdvector::SecondOrderAdvector(DataWarehouse* new_dw,
                                          const bool isNewGrid) 
 {
   Ghost::GhostType  gac = Ghost::AroundCells;
-  new_dw->allocateTemporary( d_r_out_x,         patch, gac, 1); 
-  new_dw->allocateTemporary( d_r_out_y,         patch, gac, 1); 
-  new_dw->allocateTemporary( d_r_out_z,         patch, gac, 1);
+  new_dw->allocateTemporary( d_slabThickness,   patch, gac, 1);
   new_dw->allocateTemporary( d_mass_massVertex, patch, gac, 1);
   new_dw->allocateTemporary( d_mass_slabs,      patch, gac, 1);
   
@@ -65,9 +113,7 @@ SecondOrderAdvector::SecondOrderAdvector(DataWarehouse* new_dw,
       const IntVector& c = *iter;
 
       for(int face = TOP; face <= BACK; face++ )  {
-        d_r_out_x[c].fflux[face]   = EVILNUM;
-        d_r_out_y[c].fflux[face]   = EVILNUM;
-        d_r_out_z[c].fflux[face]   = EVILNUM;
+        d_slabThickness[c].fflux[face] = EVILNUM;
         d_mass_slabs[c].fdata[face] = EVILNUM;
       }
       for(int i = 0; i< 8; i++){
@@ -124,7 +170,6 @@ SecondOrderAdvector::inFluxOutFluxVolume( const SFCXVariable<double>& uvel_FC,
   double vol = dx.x()*dx.y()*dx.z();
   double delY_top, delY_bottom, delX_right, delX_left, delZ_front, delZ_back;
   double delX = dx.x(), delY = dx.y(), delZ = dx.z();
-  double r_x, r_y, r_z;
   
   new_dw->allocateTemporary(VB->OFS, patch, Ghost::AroundCells, 1);
   // Compute outfluxes 
@@ -169,38 +214,15 @@ SecondOrderAdvector::inFluxOutFluxVolume( const SFCXVariable<double>& uvel_FC,
     }
         
     //__________________________________
-    //  centroid
-    r_x = delX_left/2.0   - delX_right/2.0;
-    r_y = delY_bottom/2.0 - delY_top/2.0;
-    r_z = delZ_back/2.0   - delZ_front/2.0;
-
-    fflux& rx = d_r_out_x[c];
-    fflux& ry = d_r_out_y[c];
-    fflux& rz = d_r_out_z[c];
-
-    rx.fflux[RIGHT] = delX/2.0 - delX_right/2.0;
-    ry.fflux[RIGHT] = r_y;
-    rz.fflux[RIGHT] = r_z;
-
-    rx.fflux[LEFT] = delX_left/2.0 - delX/2.0;
-    ry.fflux[LEFT] = r_y;
-    rz.fflux[LEFT] = r_z;
-
-    rx.fflux[TOP] = r_x;
-    ry.fflux[TOP] = delY/2.0 - delY_top/2.0;
-    rz.fflux[TOP] = r_z;
-
-    rx.fflux[BOTTOM] = r_x;
-    ry.fflux[BOTTOM] = delY_bottom/2.0 - delY/2.0;
-    rz.fflux[BOTTOM] = r_z;
-
-    rx.fflux[FRONT] = r_x;
-    ry.fflux[FRONT] = r_y;
-    rz.fflux[FRONT] = delZ/2.0 - delZ_front/2.0;
-
-    rx.fflux[BACK] = r_x;
-    ry.fflux[BACK] = r_y;
-    rz.fflux[BACK] = delZ_back/2.0 - delZ/2.0;
+    //  slab thicknesses.  The slab centroid offsets are computed
+    //  from them in qAverageFlux, see slabCentroid().
+    fflux& thick = d_slabThickness[c];
+    thick.fflux[TOP]    = delY_top;
+    thick.fflux[BOTTOM] = delY_bottom;
+    thick.fflux[RIGHT]  = delX_right;
+    thick.fflux[LEFT]   = delX_left;
+    thick.fflux[FRONT]  = delZ_front;
+    thick.fflux[BACK]   = delZ_back;
   }//cell iterator
   
   //__________________________________
@@ -503,6 +525,7 @@ SecondOrderAdvector::qAverageFlux( const bool useCompatibleFluxes,
   // the computational footprint by one cell in ghostCells
   // This operates over the extra cells
   int NGC =1;  // number of ghostCells
+  Vector dx = patch->dCell();
   
   if (!useCompatibleFluxes) {  // non-compatible advection 
     for(CellIterator iter = patch->getExtraCellIterator(NGC); !iter.done(); iter++) {  
@@ -513,14 +536,13 @@ SecondOrderAdvector::qAverageFlux( const bool useCompatibleFluxes,
       T q_grad_Y = grad_y[c];
       T q_grad_Z = grad_z[c];
       facedata<T>& q_slab = q_OAFS[c];
-      const fflux& rx = d_r_out_x[c];
-      const fflux& ry = d_r_out_y[c];
-      const fflux& rz = d_r_out_z[c];
+      double rx[6], ry[6], rz[6];
+      slabCentroid( d_slabThickness[c], dx, rx, ry, rz );
 
       for (int face = TOP; face <= BACK; face ++){
-        q_slab.fdata[face] = q_grad_X * rx.fflux[face] +         
-                              q_grad_Y * ry.fflux[face] +               
-                              q_grad_Z * rz.fflux[face] + Q_CC;   
+        q_slab.fdata[face] = q_grad_X * rx[face] +         
+                              q_grad_Y * ry[face] +               
+                              q_grad_Z * rz[face] + Q_CC;   
       } 
     }
   }
@@ -535,17 +557,16 @@ SecondOrderAdvector::qAverageFlux( const bool useCompatibleFluxes,
       T q_grad_Z = grad_z[c];
       
       facedata<T>& q_slab = q_OAFS[c];
-      const fflux& rx = d_r_out_x[c];
-      const fflux& ry = d_r_out_y[c];
-      const fflux& rz = d_r_out_z[c];
+      double rx[6], ry[6], rz[6];
+      slabCentroid( d_slabThickness[c], dx, rx, ry, rz );
       const facedata<double> mass_slab = d_mass_slabs[c];
       const double mass = mass_CC[c];
       
       for (int face = TOP; face <= BACK; face ++){
         q_slab.fdata[face] = mass_slab.fdata[face] * Q_CC 
-            + mass * ( q_grad_X * rx.fflux[face] +         
-                       q_grad_Y * ry.fflux[face] +               
-                       q_grad_Z * rz.fflux[face]);
+            + mass * ( q_grad_X * rx[face] +         
+                       q_grad_Y * ry[face] +               
+                       q_grad_Z * rz[face]);
       } 
     }
   }
