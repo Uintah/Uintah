@@ -1,0 +1,260 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test movingWedge.ups
+ Moving, non-grid-aligned rigid body (rfspice): a 20 degree copper wedge (tri
+ geometry wedge40) moving at 696 m/s (Mach 2) into air at rest, 300 K, 1 atm.
+ Grid 480 x 75.  Its oblique shock is exact at p2/p1 2.84 and beta 53.4 degrees.
+ Tests the cut cells on the moving inclined faces and the base corner.
+ The test is cut to 30 us (the full run is 0.3 ms) and run on 8 patches
+ instead of 72.
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: 20 degree rigid wedge moving at Mach 2 through still air   </title>
+  </Meta>
+
+  <SimulationComponent type = "rfspice"/>
+
+  <!--____________________________________________________________________-->
+  <!--      T  I  M  E     V  A  R  I  A  B  L  E  S                      -->
+  <!--____________________________________________________________________-->
+  <Time>
+    <maxTime>              3e-05   </maxTime>
+    <initTime>             0.0     </initTime>
+    <delt_min>             0.0     </delt_min>
+    <delt_max>             1.0     </delt_max>
+    <delt_init>            1.0e-4  </delt_init>
+    <timestep_multiplier>  0.8     </timestep_multiplier>
+  </Time>
+
+  <!--____________________________________________________________________-->
+  <!--      G  R  I  D     V  A  R  I  A  B  L  E  S                      -->
+  <!--____________________________________________________________________-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "x-">
+        <BCType id = "0"   label = "Pressure"    var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "Velocity"    var = "Neumann">
+          <value>   [0.0, 0., 0.]   </value>
+        </BCType>
+        <BCType id = "all" label = "Temperature" var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "Density"     var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "scalar-YO2"  var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "scalar-YAR"  var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+      </Face>
+      <Face side = "x+">
+        <BCType id = "0"   label = "Pressure"    var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "Velocity"    var = "Neumann">
+          <value>   [0., 0., 0.]   </value>
+        </BCType>
+        <BCType id = "all" label = "Temperature" var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "Density"     var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "scalar-YO2"  var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "scalar-YAR"  var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+      </Face>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "0"   label = "Pressure"    var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "Velocity"    var = "Neumann">
+          <value>   [0., 0., 0.]   </value>
+        </BCType>
+        <BCType id = "all" label = "Temperature" var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "Density"     var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "scalar-YO2"  var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "scalar-YAR"  var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+      </Face>
+
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+    <Level>
+      <Box label = "1">
+        <lower>       [-0.03, 0.0, -0.0005]   </lower>
+        <upper>       [0.21, 0.0375, 0.0005]  </upper>
+        <extraCells>  [1, 1, 1]               </extraCells>
+        <patches>     [8, 1, 1]               </patches>
+        <resolution>  [480, 75, 1]            </resolution>
+      </Box>
+    </Level>
+  </Grid>
+
+  <!--____________________________________________________________________-->
+  <!--   O  U  P  U  T     V  A  R  I  A  B  L  E  S                      -->
+  <!--____________________________________________________________________-->
+  <DataArchiver>
+    <filebase>        movingWedge.uda  </filebase>
+    <outputInterval>  1e-05            </outputInterval>
+    <save label = "press_CC"/>
+    <save label = "press_equil_CC"/>
+    <save label = "vol_frac_CC"/>
+    <save label = "sp_vol_CC"/>
+    <save label = "speedSound_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "rho_CC"/>
+    <save label = "temp_CC"/>
+    <save label = "mom_source_CC"/>
+    <save label = "p.x"/>
+    <save label = "p.volume"/>
+    <save label = "p.velocity"/>
+    <checkpoint cycle = "2" interval = "1.5e-05"/>
+  </DataArchiver>
+
+  <!--____________________________________________________________________-->
+  <!--    I  C  E     P  A  R  A  M  E  T  E  R  S                        -->
+  <!--____________________________________________________________________-->
+  <CFD>
+    <cfl>   0.5   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>  donorAcceptor    </interfaceTransport>
+        <fluxScheme>          Kurganov         </fluxScheme>
+        <kappaFunction>       MachToAcCourant  </kappaFunction>
+        <faceVelocity>        true             </faceVelocity>
+        <facePressure>        true             </facePressure>
+        <ktPressureFlux>      true             </ktPressureFlux>
+      </CentralUpwind>
+      <PITCH>
+        <nOuterCorrectors>  2    </nOuterCorrectors>
+        <theta>             0.5  </theta>
+        <outerTolerance>    0    </outerTolerance>
+      </PITCH>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>   explicit   </time_integrator>
+  </MPM>
+
+  <!--____________________________________________________________________-->
+  <!--     P  H  Y  S  I  C  A  L     C  O  N  S  T  A  N  T  S           -->
+  <!--____________________________________________________________________-->
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <!--____________________________________________________________________-->
+  <!--    MATERIAL PROPERTIES INITIAL CONDITIONS                          -->
+  <!--____________________________________________________________________-->
+  <MaterialProperties>
+    <MPM>
+      <material>
+        <density>   8900.0   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true     </useModifiedEOS>
+          <bulk_modulus>    117.0e7  </bulk_modulus>
+          <shear_modulus>   43.8e7   </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  400.0  </thermal_conductivity>
+        <specific_heat>         386.0  </specific_heat>
+
+        <geom_object>
+          <tri label = "wedge">
+            <name>   inputs/MPMICE/complex_MPM_geometries/wedge40   </name>
+          </tri>
+          <res>          [2, 2, 1]       </res>
+          <velocity>     [696., 0., 0.]  </velocity>
+          <temperature>  300.            </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>       null  </type>
+        <materials>  [0]   </materials>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name = "source">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0.0    </dynamic_viscosity>
+        <thermal_conductivity>  0.0    </thermal_conductivity>
+        <specific_heat>         716.0  </specific_heat>
+        <gamma>                 1.4    </gamma>
+        <geom_object>
+          <difference>
+            <box label = "the whole computational domain">
+              <min>  [-1.5, -1.05, -1.25]  </min>
+              <max>  [1.5, 1.05, 1.25]     </max>
+            </box>
+            <tri label = "wedge"/>
+          </difference>
+          <res>          [2, 2, 1]                  </res>
+          <velocity>     [0.0, 0.0, 0.0]            </velocity>
+          <temperature>  300.0                      </temperature>
+          <density>      1.1792946927374306000e+00  </density>
+          <pressure>     101325.0                   </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [0.0]   </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+
+  <Models>
+    <Model type = "gasCombustion">
+      <gasCombustion>
+
+        <!-- ideal air (O2:1 N2:3.76) -->
+        <Y_init>          [0.23299972, 0.0]  </Y_init>
+        <material>        source             </material>
+        <closureSpecies>  N2                 </closureSpecies>
+        <mechanism>       idealAir           </mechanism>
+
+        <doChemistry>  false  </doChemistry>
+        <doDiffusion>  false  </doDiffusion>
+      </gasCombustion>
+    </Model>
+  </Models>
+</Uintah_specification>

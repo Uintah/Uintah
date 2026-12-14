@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test ridingPiston.ups
+ Moving, deformable MPM material (fspice).  The test is cut to 0.3 ms
+ (the full run is 1.2 ms) and run on 4 patches instead of 7.
+
+ Original description: PIMPLE suite T1: riding piston entering from an inflow boundary
+
+ 1D, x in [0, 0.7] m, dx 0.5 mm.  A soft piston (0 <= x <= 0.01, touching x-)
+ starts at u_p = 200 m/s and drives a shock into air at rest (1 atm, 300 K).
+ Gas behind the piston enters through x- at the exact post-shock state, moving
+ with the piston, so the piston has p2 on both faces: it must keep u_p exactly.
+ Exact (idealAir thermo, exact_gas.py):
+   shock 487.443 m/s; state 2: p 215580.0 Pa, T 376.392 K, rho 1.98744 kg/m3
+   piston static stretch 0.8008 under p2 - p_ref; 1D reference (lag1d.py):
+   mean strain 0.191, peak 0.342, breathing period 0.338 ms, R = 0.855 per
+   reflection at each gas face.
+ The piston and its trace gas are at T2, so the thermal exchange cannot
+ contaminate the momentum check.
+ BC notes:
+   * x- : gas fully Dirichlet at state 2 (u = u_p; p, T, rho consistent), so the
+     piston's rear face is pushed with p2 from step 1.  MPM entries are Neumann:
+     MPM ignores them, so the piston's rear nodes are free to leave the face
+     (a Symmetric or Dirichlet MPM BC would hold them back).  x- is not
+     Symmetric, so NC_CCweight is not doubled there: the piston's first cell has
+     a mass deficit until it leaves.
+   * x+ : Symmetric (closed end); the shock reaches x = 0.595 m by 1.2 ms.
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: soft piston riding on an inflow (PIMPLE suite T1)   </title>
+  </Meta>
+
+  <SimulationComponent type = "fspice"/>
+
+  <!--==================== TIME ====================-->
+  <Time>
+    <maxTime>              3e-04   </maxTime>
+    <initTime>             0.0     </initTime>
+    <delt_min>             0.0     </delt_min>
+    <delt_max>             1.0     </delt_max>
+    <delt_init>            1.0e-9  </delt_init>
+    <max_delt_increase>    1.0     </max_delt_increase>
+    <timestep_multiplier>  1.0     </timestep_multiplier>
+    <!-- piston c_L 49 m/s << gas c -->
+  </Time>
+
+  <!--==================== GRID ====================-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "x-">
+        <BCType id = "0" label = "Pressure"    var = "Dirichlet">
+          <value>   215580.0   </value>
+        </BCType>
+        <!-- piston (MPM, matl 0): free -->
+        <BCType id = "0" label = "Velocity"    var = "Neumann">
+          <value>   [0., 0., 0.]   </value>
+        </BCType>
+        <BCType id = "0" label = "Temperature" var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "Density"     var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <!-- gas (matl 1): exact post-shock state moving with the piston -->
+        <BCType id = "1" label = "Velocity"    var = "Dirichlet">
+          <value>   [200.0, 0., 0.]   </value>
+        </BCType>
+        <BCType id = "1" label = "Temperature" var = "Dirichlet">
+          <value>   376.392372   </value>
+        </BCType>
+        <BCType id = "1" label = "Density"     var = "Dirichlet">
+          <value>   1.9874397041   </value>
+        </BCType>
+        <BCType id = "1" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "1" label = "scalar-YO2"  var = "Dirichlet">
+          <value>   0.23299972   </value>
+        </BCType>
+        <BCType id = "1" label = "scalar-YAR"  var = "Dirichlet">
+          <value>   0.0   </value>
+        </BCType>
+      </Face>
+      <Face side = "x+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+
+    <Level>
+      <Box label = "domain">
+        <lower>       [0.0, 0.0, 0.0]        </lower>
+        <upper>       [0.7, 0.0005, 0.0005]  </upper>
+        <extraCells>  [1, 1, 1]              </extraCells>
+        <patches>     [4, 1, 1]              </patches>
+        <resolution>  [1400, 1, 1]           </resolution>
+      </Box>
+    </Level>
+  </Grid>
+
+  <!--==================== OUTPUT ====================-->
+  <DataArchiver>
+    <filebase>        ridingPiston.uda  </filebase>
+    <outputInterval>  5e-05             </outputInterval>
+    <save label = "press_CC"/>
+    <save label = "vol_frac_CC"/>
+    <save label = "rho_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "temp_CC"/>
+    <save label = "sp_vol_CC"/>
+    <save label = "scalar-YO2"/>
+    <save label = "p.x"/>
+    <save label = "p.mass"/>
+    <save label = "p.volume"/>
+    <save label = "p.velocity"/>
+    <save label = "p.stress"/>
+    <save label = "p.temperature"/>
+    <save label = "p.particleID"/>
+    <checkpoint cycle = "2" interval = "1.5e-04"/>
+  </DataArchiver>
+
+  <!--==================== ICE / MPM SETUP ====================-->
+  <CFD>
+    <cfl>   0.25   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+      <PITCH>
+        <nOuterCorrectors>   2   </nOuterCorrectors>
+      </PITCH>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>   explicit   </time_integrator>
+    <!-- GIMP: with linear shape functions (the default) particles crossing cells open gaps in a
+         deforming wall (T5 2nd compression -47%, T2 mean compression +9.5% at 0.25 mm) -->
+    <interpolator>   gimp   </interpolator>
+  </MPM>
+
+  <!--==================== CONSTANTS ====================-->
+  <PhysicalConstants>
+    <gravity>             [0.0, 0.0, 0.0]  </gravity>
+    <reference_pressure>  101325.0         </reference_pressure>
+    <!-- piston unstressed at p1 -->
+  </PhysicalConstants>
+
+  <!--==================== MATERIALS ====================-->
+  <MaterialProperties>
+    <MPM>
+      <!-- soft foam-like piston: c_L = sqrt((K+4G/3)/rho) = 49.3 m/s -->
+      <material name = "Piston">
+        <density>   200.0   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <bulk_modulus>   3.37e5  </bulk_modulus>
+          <shear_modulus>  1.12e5  </shear_modulus>
+          <!-- in tension the solid's ICE pressure decays smoothly instead of hitting the 0 clamp -->
+          <useModifiedEOS>   true   </useModifiedEOS>
+        </constitutive_model>
+        <thermal_conductivity>  0.2     </thermal_conductivity>
+        <specific_heat>         1500.0  </specific_heat>
+        <geom_object>
+          <box label = "piston">
+            <min>  [-1.0, -1.0, -1.0]  </min>
+            <max>  [0.01, 1.0, 1.0]    </max>
+          </box>
+          <res>          [2, 2, 2]          </res>
+          <velocity>     [200.0, 0.0, 0.0]  </velocity>
+          <temperature>  376.392372         </temperature>
+        </geom_object>
+      </material>
+    </MPM>
+
+    <ICE>
+      <!-- idealAir; (gamma-1) cv = R_mix at t = 0; mu = k = 0 -->
+      <material name = "Gas">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0.0       </dynamic_viscosity>
+        <thermal_conductivity>  0.0       </thermal_conductivity>
+        <specific_heat>         721.87    </specific_heat>
+        <gamma>                 1.399222  </gamma>
+        <!-- air at rest ahead of the piston -->
+        <geom_object>
+          <box label = "ahead">
+            <min>  [0.01, -1.0, -1.0]  </min>
+            <max>  [2.0, 1.0, 1.0]     </max>
+          </box>
+          <res>          [2, 2, 2]        </res>
+          <velocity>     [0.0, 0.0, 0.0]  </velocity>
+          <temperature>  300.0            </temperature>
+          <density>      1.1719839500     </density>
+          <pressure>     101325.0         </pressure>
+        </geom_object>
+        <!-- trace gas inside the piston: piston temperature and velocity, p_ref -->
+        <geom_object>
+          <box label = "piston"/>
+          <res>             [2, 2, 2]          </res>
+          <velocity>        [200.0, 0.0, 0.0]  </velocity>
+          <temperature>     376.392372         </temperature>
+          <density>         0.9341172959       </density>
+          <pressure>        101325.0           </pressure>
+          <volumeFraction>  0.0                </volumeFraction>
+        </geom_object>
+      </material>
+    </ICE>
+
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [0.0]   </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+
+  <!--==================== MODEL ====================-->
+  <Models>
+    <Model type = "gasCombustion">
+      <gasCombustion>
+        <Y_init>          [0.23299972, 0.0]  </Y_init>
+        <material>        Gas                </material>
+        <closureSpecies>  N2                 </closureSpecies>
+        <mechanism>       idealAir           </mechanism>
+        <doChemistry>     false              </doChemistry>
+        <doDiffusion>     false              </doDiffusion>
+      </gasCombustion>
+    </Model>
+  </Models>
+</Uintah_specification>

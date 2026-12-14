@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+
+from sys import argv, exit
+from os import environ, system
+from helpers.runSusTests_git import runSusTests, ignorePerformanceTests, getInputsDir
+
+
+the_dir = "%s/%s" % ( getInputsDir(),"FSPICE" )
+
+#______________________________________________________________________
+#  FSPICE: SPICE gas coupled to MPM solids.  The inputs are short versions of
+#  the FSPICE verification runs: each header gives the full run and its exact
+#  or reference solution.  "fspice" tests have a deformable MPM solid,
+#  "rfspice" tests a rigid one.  Opt run times are 5-60 s each.
+
+#______________________________________________________________________
+#  Test syntax: ( "folder name", "input file", # processors, "OS", ["flags1","flag2",...])
+#
+#  OS:  Linux, Darwin, or ALL
+#
+#  flags:
+#       gpu:                        - run test if machine is gpu enabled
+#       no_uda_comparison:          - skip the uda comparisons
+#       no_memoryTest:              - skip all memory checks
+#       no_restart:                 - skip the restart tests
+#       no_dbg:                     - skip all debug compilation tests
+#       no_opt:                     - skip all optimized compilation tests
+#       no_cuda:                    - skip test if this is a cuda enable build
+#       do_performance_test:        - Run the performance test, log and plot simulation runtime.
+#                                     (You cannot perform uda comparsions with this flag set)
+#       doesTestRun:                - Checks if a test successfully runs
+#       abs_tolerance=[double]      - absolute tolerance used in comparisons
+#       rel_tolerance=[double]      - relative tolerance used in comparisons
+#       exactComparison             - set absolute/relative tolerance = 0  for uda comparisons
+#       postProcessRun              - start test from an existing uda in the checkpoints directory.  Compute new quantities and save them in a new uda
+#       startFromCheckpoint         - start test from checkpoint. (/home/rt/CheckPoints/..../testname.uda.000)
+#       sus_options="string"        - Additional command line options for sus command
+#       mpirun_options="string"     - Additional command line options for mpirun
+#       compareUda_options="string" - Additional command line options for compare_uda
+#       preProcessCmd="string"      - command run prior to running sus.  The command path must be defined with ADDTL_PATH
+#                                     The command's final argument is the ups filename
+#
+#  Notes:
+#  1) The "folder name" must be the same as input file without the extension.
+#  2) Performance_tests are not run on a debug build.
+#______________________________________________________________________
+
+#  rigid walls whose face lies on the grid: wall shear and heat, and a row of small cut cells
+ALIGNED_WALLS  = [ ("rayleighWall",            "rayleighWall.ups",            1, "ALL", ["exactComparison"]),
+                   ("rayleighColdWall",        "rayleighColdWall.ups",        1, "ALL", ["exactComparison"]),
+                   ("cutCellFlatWall",         "cutCellFlatWall.ups",         1, "ALL", ["exactComparison"])
+                 ]
+
+#  rigid walls at an angle to the grid, static and moving: cut cells
+CUT_WALLS      = [ ("rayleighColdWall_45deg",  "rayleighColdWall_45deg.ups",  2, "ALL", ["exactComparison", "no_dbg"]),
+                   ("movingTiltedPlate",       "movingTiltedPlate.ups",       1, "ALL", ["exactComparison", "no_dbg"]),
+                   ("movingDisk",              "movingDisk.ups",              4, "ALL", ["exactComparison", "no_dbg"]),
+                   ("movingWedge",             "movingWedge.ups",             8, "ALL", ["exactComparison", "no_dbg"])
+                 ]
+
+#  deformable MPM solids: moving, struck by a shock, heated by the gas, next to reacting gas
+DEFORMABLE     = [ ("ridingPiston",            "ridingPiston.ups",            4, "ALL", ["exactComparison", "no_dbg"]),
+                   ("shockSoftWall",           "shockSoftWall.ups",           4, "ALL", ["exactComparison", "no_dbg"]),
+                   ("heatIntoSteelWall",       "heatIntoSteelWall.ups",       1, "ALL", ["exactComparison"]),
+                   ("autoignitionSoftWall",    "autoignitionSoftWall.ups",    1, "ALL", ["exactComparison"])
+                 ]
+
+DEBUGTESTS   = []
+
+NIGHTLYTESTS = ALIGNED_WALLS + CUT_WALLS + DEFORMABLE
+
+#__________________________________
+ADDTL_PATH=[]           # preprocessing cmd path.  It can be an absolute or relative path from the StandAlone directory
+                        # syntax:  (relativePath=<path> or absolutePath=<path>)
+
+#__________________________________
+# The following list is parsed by the local RT script
+# and allows the user to select the tests to run
+#LIST: ALIGNED_WALLS BUILDBOTTESTS CUT_WALLS DEBUGTESTS DEFORMABLE LOCALTESTS NIGHTLYTESTS
+#__________________________________
+
+
+# returns the list
+def getTestList(me) :
+  if me == "ALIGNED_WALLS":
+    TESTS = ALIGNED_WALLS
+  elif me == "CUT_WALLS":
+    TESTS = CUT_WALLS
+  elif me == "DEFORMABLE":
+    TESTS = DEFORMABLE
+  elif me == "DEBUGTESTS":
+    TESTS = DEBUGTESTS
+  elif me == "LOCALTESTS":
+    TESTS = NIGHTLYTESTS
+  elif me == "NIGHTLYTESTS":
+    TESTS = NIGHTLYTESTS
+  elif me == "BUILDBOTTESTS":
+    TESTS = ignorePerformanceTests( NIGHTLYTESTS )
+  else:
+    print("\nERROR:FSPICE.py  getTestList:  The test list (%s) does not exist!\n\n" % me)
+    exit(1)
+  return TESTS
+#__________________________________
+
+if __name__ == "__main__":
+
+  TESTS = getTestList( environ['WHICH_TESTS'] )
+
+  result = runSusTests(argv, TESTS, "FSPICE", ADDTL_PATH)
+
+  exit( result )
