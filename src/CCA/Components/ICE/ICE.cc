@@ -2862,8 +2862,14 @@ void ICE::computeEquilibrationPressure(const ProcessorGroup *,
 
     sum_imp_delP.initialize(0.0); //-- initialize for implicit pressure
 
+    // look up the ICE materials once, not for every cell and iteration
+    vector<ICEMaterial*> iceMatls(numMatls);
     for (unsigned int m = 0; m < numMatls; m++) {
-      ICEMaterial* matl = (ICEMaterial*) m_materialManager->getMaterial( "ICE", m);
+      iceMatls[m] = (ICEMaterial*) m_materialManager->getMaterial( "ICE", m);
+    }
+
+    for (unsigned int m = 0; m < numMatls; m++) {
+      ICEMaterial* matl = iceMatls[m];
       int indx = matl->getDWIndex();
 
       old_dw->get( Temp[m],      lb->temp_CCLabel,      indx,patch, m_gn,0 );
@@ -2913,7 +2919,7 @@ void ICE::computeEquilibrationPressure(const ProcessorGroup *,
         //__________________________________
         // evaluate press_eos at cell i,j,k
         for (unsigned int m = 0; m < numMatls; m++)  {
-          ICEMaterial* ice_matl = (ICEMaterial*) m_materialManager->getMaterial( "ICE", m);
+          ICEMaterial* ice_matl = iceMatls[m];
           ice_matl->getEOS()->computePressEOS(rho_micro[m][c],gamma[m][c],
                                               cv[m][c], Temp[m][c],press_eos[m],
                                               dp_drho[m], dp_de[m]);
@@ -2939,7 +2945,7 @@ void ICE::computeEquilibrationPressure(const ProcessorGroup *,
         //__________________________________
         // backout rho_micro_CC at this new pressure
         for (unsigned int m = 0; m < numMatls; m++) {
-          ICEMaterial* ice_matl = (ICEMaterial*) m_materialManager->getMaterial( "ICE", m);
+          ICEMaterial* ice_matl = iceMatls[m];
           rho_micro[m][c] =
            ice_matl->getEOS()->computeRhoMicro(press_new[c],gamma[m][c],
                                           cv[m][c],Temp[m][c],rho_micro[m][c]);
@@ -2964,7 +2970,7 @@ void ICE::computeEquilibrationPressure(const ProcessorGroup *,
           //__________________________________
           // Find the speed of sound based on converged solution
           for (unsigned int m = 0; m < numMatls; m++) {
-            ICEMaterial* ice_matl = (ICEMaterial*) m_materialManager->getMaterial( "ICE", m);
+            ICEMaterial* ice_matl = iceMatls[m];
 
             ice_matl->getEOS()->computePressEOS(rho_micro[m][c],gamma[m][c],
                                             cv[m][c],Temp[m][c],
