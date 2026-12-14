@@ -32,9 +32,9 @@
 
 //---------------------------------------------------------------
 // Registry of the reaction mechanisms compiled into the library.  Every
-// Mechanisms/<name>.xml is turned into a generated header with an unrolled
-// RHS + Jacobian at build time (mechGen); the generated MechanismList.cc
-// defines table().  gasCombustion looks a mechanism up by its xml basename.
+// Mechanisms/xml/<name>.xml is turned into a generated header with an unrolled
+// RHS + Jacobian by Mechanisms/generateMechanisms.sh (mechGen); the generated
+// code is committed.  The generated MechanismList.cc defines table().  gasCombustion looks a mechanism up by its xml basename.
 //
 // Written by James Karr December 2026
 //--------------------------------------------------------------
@@ -58,7 +58,7 @@ public:
   // names of all compiled-in mechanisms
   static std::vector<std::string> available();
 
-  // defined in the generated Mechanisms/Jacobians/MechanismList.cc
+  // defined in the generated Mechanisms/MechanismList.cc
   static const std::vector<const MechanismEntry*>& table();
 };
 

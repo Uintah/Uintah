@@ -23,7 +23,8 @@
  */
 
 //______________________________________________________________________
-//  mechCheck: build-time host tool, compiled once per mechanism with
+//  mechCheck: developer tool, run by Mechanisms/generateMechanisms.sh (not
+//  compiled by make), compiled once per mechanism with
 //      -include <name>.h -DUINTAH_MECH=<ident>
 //  Verifies the generated rhs / rhsJac against ReactionMech:
 //    (a) rhs        vs a reference RHS built from ReactionMech's public API

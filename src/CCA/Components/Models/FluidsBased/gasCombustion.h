@@ -42,9 +42,9 @@
 
 //---------------------------------------------------------------
 // Model simulates gas phase combustion given a reaction mechanism.
-// The mechanism (an xml file in FluidsBased/Mechanisms/, written by
-// yaml2xml.py) is compiled into the library at build time and selected
-// by name.  It requires the species and their thermodynamic properties
+// The mechanism (an xml file in FluidsBased/Mechanisms/xml/, written by
+// yaml2xml.py) is turned into committed C++ by Mechanisms/generateMechanisms.sh,
+// compiled into the library and selected by name.  It requires the species and their thermodynamic properties
 // along with reactions.  Reactions can be omitted for state dependent
 // modelling of gas mixture transport properties.
 //
@@ -186,7 +186,7 @@ public:
   };
 
   // exprb32 integrator specialized at compile time on a generated mechanism
-  // (Mechanisms/Jacobians/<name>.h).  Defined in gasCombustionExpRB32.h, which
+  // (Mechanisms/<name>.h).  Defined in gasCombustionExpRB32.h, which
   // only the generated registration files include.
   template<class Mech> class expRB32Integrator;
 

@@ -237,8 +237,8 @@ void gasCombustion::problemSetup(GridP&, const bool)
         "instead.", __FILE__, __LINE__);
   }
 
-  // The mechanism is compiled into the library at build time (xml files in
-  // FluidsBased/Mechanisms/); look it up by name
+  // The mechanism is compiled into the library (generated from the xml files in
+  // FluidsBased/Mechanisms/xml/ by generateMechanisms.sh); look it up by name
   const MechanismEntry* entry = MechanismFactory::find(d_mechName);
   if (!entry) {
     std::ostringstream warn;
@@ -246,8 +246,10 @@ void gasCombustion::problemSetup(GridP&, const bool)
     for (const auto& name : MechanismFactory::available()) {
       warn << " " << name;
     }
-    warn << "\nDrop " << d_mechName << ".xml into "
-         << "src/CCA/Components/Models/FluidsBased/Mechanisms/ and rebuild.";
+    warn << "\nAdd " << d_mechName << ".xml as "
+         << "src/CCA/Components/Models/FluidsBased/Mechanisms/xml/" << d_mechName << ".xml, run "
+         << "src/CCA/Components/Models/FluidsBased/Mechanisms/generateMechanisms.sh <buildDir>, "
+         << "then rebuild.";
     throw ProblemSetupException(warn.str(), __FILE__, __LINE__);
   }
 
