@@ -70,7 +70,6 @@ SRCS += \
 PSELIBS := \
         Core/Exceptions  \
         Core/Util        \
-        Core/Containers  \
         Core/Parallel    \
         Core/ProblemSpec \
         Core/Math

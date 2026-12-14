@@ -38,9 +38,7 @@ SRCS += $(SRCDIR)/Advector.cc            \
 	$(SRCDIR)/AdvectionFactory.cc
 
 PSELIBS := \
-	CCA/Components/ICE/Core \
 	Core/Exceptions         \
-	Core/GeometryPiece      \
 	Core/Grid               \
 	Core/Math               \
 	Core/Parallel           \

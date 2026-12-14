@@ -38,13 +38,9 @@ SRCS += \
 
 PSELIBS := \
 	CCA/Components/MPM/Core      \
-	CCA/Components/MPM/Materials \
-	Core/Datatypes               \
 	Core/Exceptions              \
-	Core/GeometryPiece           \
 	Core/Grid                    \
 	Core/Math                    \
-	Core/Parallel                \
 	Core/ProblemSpec             \
 	Core/Util           
 

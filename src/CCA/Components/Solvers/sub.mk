@@ -39,7 +39,6 @@ SRCS += \
 
 PSELIBS := \
 	CCA/Ports         \
-	Core/Containers   \
 	Core/Exceptions   \
 	Core/Grid         \
 	Core/Math         \

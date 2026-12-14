@@ -36,10 +36,7 @@ SRCS    += $(SRCDIR)/ProblemSpecReader.cc
 
 PSELIBS := \
         CCA/Ports        \
-        Core/Containers  \
         Core/Exceptions  \
-        Core/Grid        \
-        Core/Parallel    \
         Core/ProblemSpec \
         Core/Util        
 

@@ -43,7 +43,6 @@ SRCS += $(SRCDIR)/ColumnMatrix.cc               \
 
 
 PSELIBS := \
-        Core/Containers   \
         Core/Exceptions   \
         Core/Grid         \
         Core/Math         \

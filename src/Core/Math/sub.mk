@@ -88,7 +88,7 @@ ifneq ($(HAVE_CUDA),yes)
 endif
 
 PSELIBS := \
-	Core/Exceptions Core/Containers \
+	Core/Exceptions                 \
         Core/Util                       \
 
 

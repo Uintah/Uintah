@@ -44,7 +44,6 @@ SRCS += \
 
 
 PSELIBS := \
-	CCA/Components/ProblemSpecification  \
 	CCA/Ports                            \
 	Core/DataArchive                     \
 	Core/Exceptions                      \
@@ -52,7 +51,6 @@ PSELIBS := \
 	Core/Parallel                        \
 	Core/ProblemSpec                     \
 	Core/Util                            \
-	Core/Containers                      \
 	Core/Math
 
 LIBS := $(XML2_LIBRARY) $(MPI_LIBRARY)

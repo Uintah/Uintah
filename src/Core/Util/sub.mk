@@ -52,7 +52,7 @@ ifeq ($(HAVE_CUDA),yes)
   DLINK_FILES += Core/Util/GPU.o
 endif
 
-PSELIBS := Core/Containers Core/Exceptions Core/Malloc
+PSELIBS := Core/Exceptions Core/Malloc
 
 LIBS := $(DL_LIBRARY) $(Z_LIBRARY) $(CUDA_LIBRARY)
 

@@ -36,10 +36,8 @@ SRCS := $(SRCDIR)/ApplicationCommon.cc
 
 PSELIBS := \
         CCA/Ports                          \
-        Core/Containers                    \
         Core/Exceptions                    \
         Core/Grid                          \
-        Core/GeometryPiece                 \
         Core/Math                          \
         Core/Parallel                      \
         Core/ProblemSpec                   \

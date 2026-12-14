@@ -41,9 +41,7 @@ PSELIBS := \
 	Core/Parallel    \
 	Core/ProblemSpec \
 	Core/Util        \
-	CCA/Components/DataArchiver    \
 	CCA/Components/PostProcessUda  \
-	CCA/Components/Regridder       \
 	CCA/Components/Schedulers      \
 	CCA/Ports        \
 	Core/OS       \

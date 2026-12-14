@@ -41,10 +41,8 @@ SRCS     += \
 
 PSELIBS := \
 	Core/Exceptions     \
-	Core/GeometryPiece  \
 	Core/Grid           \
 	Core/Math           \
-	Core/Parallel       \
 	Core/ProblemSpec    \
 	Core/Util           
 

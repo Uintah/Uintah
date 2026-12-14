@@ -39,7 +39,6 @@ PSELIBS := \
         CCA/Components/Application \
        CCA/Components/OnTheFlyAnalysis \
        CCA/Components/ProblemSpecification \
-        CCA/Ports                  \
         \
         Core/Containers  \
         Core/DataArchive \

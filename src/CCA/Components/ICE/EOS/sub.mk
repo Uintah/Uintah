@@ -48,7 +48,6 @@ SRCS += $(SRCDIR)/EquationOfState.cc        \
 
 PSELIBS := \
 	Core/Exceptions     \
-	Core/GeometryPiece  \
 	Core/Grid           \
 	Core/Math           \
 	Core/Parallel       \

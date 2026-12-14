@@ -29,7 +29,7 @@
 
 SRCDIR := CCA/Components/Models/FluidsBased
 
-# Uncomment this like to compile with cantera
+# Uncomment this line to compile with cantera
 #CANTERA_DIR := /home/sci/sparker/canterataz
 ifneq ($(CANTERA_DIR),)
  INCLUDES := $(INCLUDES) -I$(CANTERA_DIR)/include
@@ -40,7 +40,7 @@ SRCS += \
        $(SRCDIR)/FluidsBasedModel.cc \
        $(SRCDIR)/ArchesTable.cc    \
        $(SRCDIR)/TableInterface.cc \
-       $(SRCDIR)/TableFactory.cc 
+       $(SRCDIR)/TableFactory.cc
 
 # ICE Models
 ifeq ($(BUILD_ICE),yes)
@@ -58,23 +58,23 @@ ifeq ($(BUILD_ICE),yes)
        $(SRCDIR)/BinaryProperties.cc   \
        $(SRCDIR)/MassMomEng_src.cc
 
+# Mixing2.cc and Mixing3.cc are the only Cantera models.  They are not built
+# (disabled in 2008 for a USE_ICE=no / USE_MPM=no build) and are kept for
+# reference.
 #       $(SRCDIR)/Mixing2.cc
 #       $(SRCDIR)/Mixing3.cc
 
   SRCS += $(SRCDIR)/MechanismFactory.cc
 
+  # Compile-time chemistry mechanisms (gasCombustion): generated code is
+  # committed in Mechanisms/, see Mechanisms/README.md
+  SUBDIRS := $(SRCDIR)/Mechanisms
+
+  include $(SCIRUN_SCRIPTS)/recurse.mk
 endif
 
 # MPM - ICE Models
 ifeq ($(BUILD_MPM)$(BUILD_ICE),yesyes)
   SRCS += \
         $(SRCDIR)/TestModel.cc
-endif
-
-# Compile-time chemistry mechanisms (gasCombustion): generated code is
-# committed in Mechanisms/, see Mechanisms/README.md
-ifeq ($(BUILD_ICE),yes)
-  SUBDIRS := $(SRCDIR)/Mechanisms
-
-  include $(SCIRUN_SCRIPTS)/recurse.mk
 endif

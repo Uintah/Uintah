@@ -42,11 +42,8 @@ SRCS += \
         $(SRCDIR)/temporalBCs.cc        
 
 PSELIBS := \
-	CCA/Components/ICE/Core      \
-	CCA/Components/ICE/EOS       \
 	CCA/Components/ICE/Materials \
 	Core/Exceptions     \
-	Core/GeometryPiece  \
 	Core/Grid           \
 	Core/Math           \
 	Core/Parallel       \

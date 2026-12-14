@@ -35,12 +35,9 @@ SRCS     += \
 	$(SRCDIR)/MMS.cc
 
 PSELIBS := \
-	CCA/Components/MPM/Core \
 	Core/Exceptions     \
-	Core/GeometryPiece  \
 	Core/Grid           \
 	Core/Math           \
-	Core/Parallel       \
 	Core/ProblemSpec    \
 	Core/Util           
 

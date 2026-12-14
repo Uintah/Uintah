@@ -53,10 +53,8 @@ SRCS += \
 PSELIBS := \
 	CCA/Ports               \
         Core/Exceptions         \
-        Core/GeometryPiece      \
         Core/Grid               \
         Core/Math               \
-        Core/OS                 \
         Core/Parallel           \
         Core/ProblemSpec        \
         Core/Util
@@ -68,8 +66,7 @@ ifeq ($(BUILD_ICE),yes)
         $(SRCDIR)/vorticity.cc            \
         $(SRCDIR)/SGS_ReynoldsStress.cc
 
-  PSELIBS += CCA/Components/ICE/Core \
-             CCA/Components/ICE/Materials
+  PSELIBS += CCA/Components/ICE/Core
 endif
 
 # MPM analysis modules
@@ -78,8 +75,7 @@ ifeq ($(BUILD_MPM),yes)
         $(SRCDIR)/flatPlate_heatFlux.cc \
         $(SRCDIR)/particleExtract.cc
 
-  PSELIBS += CCA/Components/MPM/Core \
-             CCA/Components/MPM/Materials
+  PSELIBS += CCA/Components/MPM/Core
 endif
 
 # MPM-ICE analysis modules

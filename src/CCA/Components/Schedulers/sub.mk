@@ -57,7 +57,6 @@ ifeq ($(KOKKOS_USING_GPU),yes)
 endif
 
 PSELIBS := \
-        CCA/Components/ProblemSpecification \
         CCA/Components/DataArchiver \
         CCA/Ports        \
         Core/Containers  \
