@@ -181,6 +181,7 @@ void gasCombustion::outputProblemSpec(ProblemSpecP& ps)
   gc_ps->appendElement("doDiffusion",     d_doDiffusion);
   gc_ps->appendElement("chemistryMethod", d_chemistryMethod);
   gc_ps->appendElement("debug",           d_debug);
+  gc_ps->appendElement("warnings",        d_warnings);
 
   gc_ps->appendElement("rtol",   d_rtol);
   gc_ps->appendElement("atol_Y", d_atol_Y);
@@ -279,6 +280,7 @@ void gasCombustion::problemSetup(GridP&, const bool)
   gc_ps->getWithDefault("doDiffusion",     d_doDiffusion, true);
   gc_ps->getWithDefault("chemistryMethod", d_chemistryMethod, std::string("heun"));
   gc_ps->getWithDefault("debug",           d_debug,       false);
+  gc_ps->getWithDefault("warnings",        d_warnings,    true);
   gc_ps->getWithDefault("rtol",            d_rtol,   1e-12);
   gc_ps->getWithDefault("atol_Y",          d_atol_Y, 1e-12);
   gc_ps->getWithDefault("atol_T",          d_atol_T, 1e-12);
@@ -1025,7 +1027,7 @@ void gasCombustion::computeModelSources(const ProcessorGroup  *,
                 warn << "gasCombustion: temperature T=" << T << " K at cell " << c
                      << " is outside the hard limits [" << d_Thard_lo << ", " << d_Thard_hi << "] K";
                 throw InvalidValue(warn.str(), __FILE__, __LINE__);
-            } else {
+            } else if (d_warnings) {
                 std::ostringstream warn;
                 warn << "gasCombustion WARNING: temperature T=" << T << " K at cell " << c
                      << " is outside the valid NASA-7 polynomial range ["

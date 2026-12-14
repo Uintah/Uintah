@@ -349,6 +349,7 @@ private:
   bool d_doChemistry{true};
   bool d_doDiffusion{true};
   bool d_debug{false};
+  bool d_warnings{true};                 // false: suppress non-fatal warnings in the log
   IntVector d_debugCell=IntVector(-9);   // cell for debugging output
 
   //__________________________________

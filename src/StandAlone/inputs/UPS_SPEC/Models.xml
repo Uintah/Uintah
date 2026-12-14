@@ -572,6 +572,7 @@
         <doDiffusion spec="OPTIONAL BOOLEAN"/>
         <chemistryMethod spec="OPTIONAL STRING 'heun, expRB32'"/>
         <debug spec="OPTIONAL BOOLEAN"/>
+        <warnings spec="OPTIONAL BOOLEAN"/>
         <rtol spec="OPTIONAL DOUBLE"/>
         <atol_T spec="OPTIONAL DOUBLE"/>
         <atol_Y spec="OPTIONAL DOUBLE"/>
