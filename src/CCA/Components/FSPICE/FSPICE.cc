@@ -3554,10 +3554,20 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
         //  volumes are fixed and the pressure stays
         delPress = ( C > 0.0 ) ? (A - vol_frac_not_close_packed - B)/C : 0.0;
 
+        const double pPrev = press_new[c];
         press_new[c] += delPress;
 
+        //  A Newton step past zero halves the pressure instead.  sum(vol_frac) - 1
+        //  is convex and decreasing in p (a gas's volume ~ 1/p), so from above the
+        //  root Newton can overshoot far below zero, and from below it approaches
+        //  the root monotonically.  MPMICE's |delPress| put the pressure above where
+        //  it started, the wrong side: in C6's outflow extra cell at the wedge's
+        //  base (held solid 84%, the gas to expand 3x) every step then squeezed the
+        //  gas further, to 1e168 Pa in 14 iterations (rescued by the binary
+        //  search) and to NaN in the run with the t = 0 refill (fsiTests/c6init,
+        //  2026-12-12).  |delPress| stays for a pressure already at zero.
         if(press_new[c] < convergence_crit ){
-          press_new[c] = fabs(delPress);
+          press_new[c] = ( pPrev > convergence_crit ) ? 0.5*pPrev : fabs(delPress);
         }
 
        //__________________________________

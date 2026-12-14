@@ -112,7 +112,11 @@ double parseUnit(ProblemSpecP& units_ps,
 // Multi-material runs: cells where the gas is only a trace (vol_frac below
 // this, e.g. inside an MPM solid) skip the diffusion coefficients, which are
 // output and timestep-limit only; the diffusion flux recomputes them at each
-// face.  Same threshold as LODI2.cc.
+// face.  Same threshold as LODI2.cc.  modifyThermoTransportProperties tests
+// the old step's end-of-step gas fraction rho_CC*sp_vol_CC, the same time
+// level as the rho_CC it uses (not vol_frac_CC, which is from the start of
+// that step: a cell that lost its gas during the step passed the test with a
+// trace density, and its diffusivity cut delT ~1000x).
 constexpr double traceVolFrac = 1.0e-3;
 
 } // anonymous namespace
@@ -1512,7 +1516,7 @@ void gasCombustion::scheduleModifyThermoTransportProperties( SchedulerP&        
   t->requiresVar(Task::OldDW, Ilb->temp_CCLabel, d_gn, 0);
   t->requiresVar(Task::OldDW, Ilb->rho_CCLabel,  d_gn, 0);
   if (m_materialManager->getNumMatls() > 1) {
-    t->requiresVar(Task::OldDW, Ilb->vol_frac_CCLabel, d_gn, 0);   // skip diffCoef in trace cells
+    t->requiresVar(Task::OldDW, Ilb->sp_vol_CCLabel, d_gn, 0);   // skip diffCoef in trace cells
   }
 
   t->modifiesVar(Ilb->specific_heatLabel);
@@ -1554,11 +1558,12 @@ void gasCombustion::modifyThermoTransportProperties( const ProcessorGroup*,
       old_dw->get( temp, Ilb->temp_CCLabel, indx, patch, d_gn, 0);
       old_dw->get( rho , Ilb->rho_CCLabel,  indx, patch, d_gn, 0);
 
-      // Trace cells skip the diffusion coefficients (see traceVolFrac)
+      // Trace cells skip the diffusion coefficients (see traceVolFrac): gas
+      // fraction rho_CC*sp_vol_CC, at rho's time level
       const bool multiMatl = (m_materialManager->getNumMatls() > 1);
-      constCCVariable<double> vol_frac;
+      constCCVariable<double> sp_vol;
       if (multiMatl) {
-        old_dw->get( vol_frac, Ilb->vol_frac_CCLabel, indx, patch, d_gn, 0);
+        old_dw->get( sp_vol, Ilb->sp_vol_CCLabel, indx, patch, d_gn, 0);
       }
 
       CCVariable<double> cv, gamma, mu, lambda;
@@ -1662,7 +1667,7 @@ void gasCombustion::modifyThermoTransportProperties( const ProcessorGroup*,
         // Molecular Diffusion coefficients  [m^2/s], all-species indexed
         // (left at 0 in trace cells)
         //-------------------------------------------------------------------------
-        if (!multiMatl || vol_frac[c] >= traceVolFrac) {
+        if (!multiMatl || rho[c]*sp_vol[c] >= traceVolFrac) {
           computeCellDiffCoefs(c, T, d_rhoConv * rho[c], Y, w, Dk, diffCoef);
         }
       } // cell iterator
