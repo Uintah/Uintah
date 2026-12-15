@@ -375,6 +375,11 @@ ParticleCreator::allocateVariables(particleIndex numParticles,
           subset);
   }
 
+  // For TPS materials
+  new_dw->allocateAndPut(pvars.pSolidMass, d_lb->pSolidMassLabel, subset);
+  new_dw->allocateAndPut(pvars.pResinMass, d_lb->pResinMassLabel, subset);
+  new_dw->allocateAndPut(pvars.pPorosity,  d_lb->pPorosityLabel,  subset);
+
   if(d_artificial_viscosity){
      new_dw->allocateAndPut(pvars.p_q,        d_lb->p_qLabel,           subset);
   }
@@ -689,6 +694,12 @@ ParticleCreator::initializeParticle(const Patch* patch,
                                       0.,                               0.,1.);
 */
 
+  // For TPS materials
+
+  double resinFraction = matl->getInitialResinDensity()/
+                         matl->getInitialDensity();
+  double solidFraction = 1.0 - resinFraction;
+
   pvars.ptemperature[i] = (*obj)->getInitialData_double("temperature");
   pvars.plocalized[i]   = 0;
 
@@ -738,6 +749,7 @@ ParticleCreator::initializeParticle(const Patch* patch,
     else { // Using original line of MPM
 
       double vol_frac_CC = 1.0;
+      pvars.pPorosity[i] = 0.0;
       try {
        if((*obj)->getInitialData_double("volumeFraction") == -1.0) {    
         vol_frac_CC = 1.0;
@@ -751,6 +763,10 @@ ParticleCreator::initializeParticle(const Patch* patch,
         pvars.pmass[i]      = matl->getInitialDensity()*pvars.pvolume[i];
       }
       pvars.pdisp[i]        = Vector(0.,0.,0.);
+      if(matl->getIsTPSMaterial()){
+        pvars.pResinMass[i] = pvars.pmass[i]*resinFraction;
+        pvars.pSolidMass[i] = pvars.pmass[i]*solidFraction;
+      }
 
     } // end else
   }
@@ -978,6 +994,15 @@ void ParticleCreator::registerPermanentParticleState(MPMMaterial* matl)
   
   matl->getErosionModel()->addParticleState( particle_state,
                                              particle_state_preReloc );
+
+  if(matl->getIsTPSMaterial()){
+    particle_state.push_back(d_lb->pSolidMassLabel);
+    particle_state_preReloc.push_back(d_lb->pSolidMassLabel_preReloc);
+    particle_state.push_back(d_lb->pResinMassLabel);
+    particle_state_preReloc.push_back(d_lb->pResinMassLabel_preReloc);
+    particle_state.push_back(d_lb->pPorosityLabel);
+    particle_state_preReloc.push_back(d_lb->pPorosityLabel_preReloc);
+  }
 }
 
 int

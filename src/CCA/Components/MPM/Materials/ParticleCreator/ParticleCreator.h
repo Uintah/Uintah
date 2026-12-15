@@ -29,8 +29,6 @@
 #include <Core/Grid/Variables/CCVariable.h>
 #include <Core/Grid/Variables/ParticleVariable.h>
 #include <Core/Grid/Task.h>
-#include <Core/Grid/MaterialManagerP.h>
-#include <Core/Grid/MaterialManager.h>
 #include <vector>
 #include <map>
 
@@ -124,9 +122,12 @@ namespace Uintah {
     ParticleVariable<double> pPermittivity;
 
     // Hydro-mechanical coupling MPM
-    ParticleVariable<double> pFluidMass, pSolidMass, pPorePressure, pPorosity;
+    ParticleVariable<double> pFluidMass, pSolidMass, pPorePressure,pPorosity;
     ParticleVariable<Vector> pFluidVelocity, pfluidacceleration;
     ParticleVariable<Vector> pPrescribedPorePressure;
+
+    // For TPS materials.  Will also reuse pSolidMass and pPorosity for this
+    ParticleVariable<double> pResinMass;
     } ParticleVars;
 
   protected:

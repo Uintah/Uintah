@@ -130,6 +130,7 @@ MPMMaterial::standardInitialization(ProblemSpecP& ps,
   ps->require("specific_heat",d_specificHeat);
   ps->getWithDefault("linear_thermal_expansion_coef",
                                      d_thermalExpCoeff, 0.);
+  ps->getWithDefault("ResinFraction",d_resinFraction, 0.0);
 
 
 // HK - For MPMGranular
@@ -158,6 +159,8 @@ MPMMaterial::standardInitialization(ProblemSpecP& ps,
         ps->get("initial_pore_pressure", d_initial_porepressure);
     }
   }
+  ps->getWithDefault("IsTPSMaterial", d_isTPSMaterial, false);
+  
 
   // Assume the the centered specific heat is C_v
   d_Cv = d_specificHeat;
@@ -346,6 +349,7 @@ ProblemSpecP MPMMaterial::outputProblemSpec(ProblemSpecP& ps)
   mpm_ps->appendElement("stress_free",d_stress_free); 
   mpm_ps->appendElement("applied_contact_model",d_applied_contact_model); 
   //
+  mpm_ps->appendElement("IsTPSMaterial", d_isTPSMaterial);
 
   d_cm->outputProblemSpec(mpm_ps);
   d_damageModel->outputProblemSpec(mpm_ps);
@@ -449,6 +453,11 @@ double MPMMaterial::getInitialDensity() const
   return d_density;
 }
 
+double MPMMaterial::getInitialResinDensity() const
+{
+  return d_density*d_resinFraction;
+}
+
 double MPMMaterial::getInitialCp() const
 {
   return d_Cp;
@@ -513,6 +522,16 @@ void MPMMaterial::setPossibleAlphaMaterial(const bool possible_alpha)
 bool MPMMaterial::getPossibleAlphaMaterial() const
 {
   return d_possible_alpha;
+}
+
+void MPMMaterial::setIsTPSMaterial(const bool is_tps_material)
+{
+  d_isTPSMaterial=is_tps_material;
+}
+
+bool MPMMaterial::getIsTPSMaterial() const
+{
+  return d_isTPSMaterial;
 }
 
 void MPMMaterial::setIsActive(const bool is_active)

@@ -132,6 +132,7 @@ WARNING
    ParticleCreator* getParticleCreator();
 
    double getInitialDensity() const;
+   double getInitialResinDensity() const;
 
    // Get the specific heats at room temperature
    double getInitialCp() const;
@@ -154,6 +155,9 @@ WARNING
 
    bool getPossibleAlphaMaterial() const;
    void setPossibleAlphaMaterial(const bool possible_alpha);
+
+   bool getIsTPSMaterial() const;
+   void setIsTPSMaterial(const bool is_tps_matl);
 
    double getSpecificHeat() const;
    double getThermalConductivity() const;
@@ -230,6 +234,9 @@ WARNING
 
    // for undeformable force transmission
    bool d_is_force_transmitting_material;
+
+   bool d_isTPSMaterial;
+   double d_resinFraction;
 
    // for insert particles
    bool d_is_active;
