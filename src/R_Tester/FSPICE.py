@@ -65,9 +65,18 @@ DEFORMABLE     = [ ("ridingPiston",            "ridingPiston.ups",            4,
                    ("autoignitionSoftWall",    "autoignitionSoftWall.ups",    1, "ALL", ["exactComparison"])
                  ]
 
+#  the verticalPanel's small-cut-cell failure modes (2026-12-14/15): a crash and a tip
+#  momentum runaway in the code before that round, and two bounded moving-wall errors
+#  kept on purpose (see each input's header before replacing its gold standard)
+SMALL_CUT_CELLS = [ ("cutCellFloorFastFlow",  "cutCellFloorFastFlow.ups",  6, "ALL", ["exactComparison", "no_dbg"]),
+                    ("cutCellPlateTip",       "cutCellPlateTip.ups",       6, "ALL", ["exactComparison", "no_dbg"]),
+                    ("coMovingTiltedPlate",   "coMovingTiltedPlate.ups",   2, "ALL", ["exactComparison", "no_dbg"]),
+                    ("openingSliver",         "openingSliver.ups",         4, "ALL", ["exactComparison", "no_dbg"])
+                  ]
+
 DEBUGTESTS   = []
 
-NIGHTLYTESTS = ALIGNED_WALLS + CUT_WALLS + DEFORMABLE
+NIGHTLYTESTS = ALIGNED_WALLS + CUT_WALLS + DEFORMABLE + SMALL_CUT_CELLS
 
 #__________________________________
 ADDTL_PATH=[]           # preprocessing cmd path.  It can be an absolute or relative path from the StandAlone directory
@@ -76,7 +85,7 @@ ADDTL_PATH=[]           # preprocessing cmd path.  It can be an absolute or rela
 #__________________________________
 # The following list is parsed by the local RT script
 # and allows the user to select the tests to run
-#LIST: ALIGNED_WALLS BUILDBOTTESTS CUT_WALLS DEBUGTESTS DEFORMABLE LOCALTESTS NIGHTLYTESTS
+#LIST: ALIGNED_WALLS BUILDBOTTESTS CUT_WALLS DEBUGTESTS DEFORMABLE LOCALTESTS NIGHTLYTESTS SMALL_CUT_CELLS
 #__________________________________
 
 
@@ -88,6 +97,8 @@ def getTestList(me) :
     TESTS = CUT_WALLS
   elif me == "DEFORMABLE":
     TESTS = DEFORMABLE
+  elif me == "SMALL_CUT_CELLS":
+    TESTS = SMALL_CUT_CELLS
   elif me == "DEBUGTESTS":
     TESTS = DEBUGTESTS
   elif me == "LOCALTESTS":

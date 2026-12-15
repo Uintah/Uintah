@@ -26,6 +26,7 @@
 #include <CCA/Components/SPICE/Core/SPICELabel.h>
 
 #include <Core/Grid/Variables/CCVariable.h>
+#include <Core/Math/Matrix3.h>
 #include <Core/Grid/Variables/SFCXVariable.h>
 #include <Core/Grid/Variables/SFCYVariable.h>
 #include <Core/Grid/Variables/SFCZVariable.h>
@@ -87,6 +88,7 @@ SPICELabel::SPICELabel()
   daMergeFace_FCZLabel   = VarLabel::create( "daMergeFace_FCZ",   SFCZ_double );
   solidVolFracP_CCLabel  = VarLabel::create( "solidVolFracP_CC",  CC_double );
   solidInteriorP_CCLabel = VarLabel::create( "solidInteriorP_CC", CC_double );
+  initCornerVolume_CCLabel = VarLabel::create( "initCornerVolume_CC", CCVariable<Matrix3>::getTypeDescription() );
   gasAperture_FCXLabel   = VarLabel::create( "gasAperture_FCX",   SFCX_double );
   gasAperture_FCYLabel   = VarLabel::create( "gasAperture_FCY",   SFCY_double );
   gasAperture_FCZLabel   = VarLabel::create( "gasAperture_FCZ",   SFCZ_double );
@@ -98,6 +100,7 @@ SPICELabel::SPICELabel()
   cutDeltaMom_CCLabel    = VarLabel::create( "cutDeltaMom_CC",    CC_Vector );
   cutDeltaEng_CCLabel    = VarLabel::create( "cutDeltaEng_CC",    CC_double );
   cutDeltaSpVol_CCLabel  = VarLabel::create( "cutDeltaSpVol_CC",  CC_double );
+  cutGasWork_CCLabel     = VarLabel::create( "cutGasWork_CC",     CC_double );
   cutRoomNext_CCLabel    = VarLabel::create( "cutRoomNext_CC",    CC_double );
   cutRedistClass_CCLabel = VarLabel::create( "cutRedistClass_CC", CC_double );
   surfaceAreaN_CCLabel   = VarLabel::create( "surfaceAreaN_CC",   CC_Vector );
@@ -156,6 +159,7 @@ SPICELabel::~SPICELabel()
   VarLabel::destroy( daMergeFace_FCZLabel );
   VarLabel::destroy( solidVolFracP_CCLabel );
   VarLabel::destroy( solidInteriorP_CCLabel );
+  VarLabel::destroy( initCornerVolume_CCLabel );
   VarLabel::destroy( gasAperture_FCXLabel );
   VarLabel::destroy( gasFaceCentroid_FCXLabel );
   VarLabel::destroy( gasFaceCentroid_FCYLabel );
@@ -165,6 +169,7 @@ SPICELabel::~SPICELabel()
   VarLabel::destroy( cutDeltaMom_CCLabel );
   VarLabel::destroy( cutDeltaEng_CCLabel );
   VarLabel::destroy( cutDeltaSpVol_CCLabel );
+  VarLabel::destroy( cutGasWork_CCLabel );
   VarLabel::destroy( cutRoomNext_CCLabel );
   VarLabel::destroy( cutRedistClass_CCLabel );
   VarLabel::destroy( gasAperture_FCYLabel );

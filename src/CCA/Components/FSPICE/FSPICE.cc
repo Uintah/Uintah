@@ -407,6 +407,9 @@ void FSPICE::scheduleInitialize(const LevelP& level,
   }
 
   sched->addTask(t, level->eachPatch(), m_materialManager->allMaterials());
+
+  //  the cut cells' gas refilled to the room the gas equations give it
+  scheduleInitializeCutCellGas( level, sched );
 }
 
 //______________________________________________________________________
@@ -897,93 +900,23 @@ void FSPICE::pitchFrozenSolidRequires( Task* t )
 }
 
 //______________________________________________________________________
-//  Solid volume fraction of each cell from the MPM particles (time n).
-//
-//  MPMICE's cell mass comes from the nodes (interpolateNCToCC_0), which
-//  spreads a sharp solid surface over about two cells: with linear shape
-//  functions and 2 particles per cell the gas-side cell of a face-aligned
-//  wall holds 1/4 of a full cell's solid.  The no-penetration transport
-//  (ICE::computeCentralFluxes) and the particle-aware exchange need to know
-//  where the solid really is, so they use this instead.
-//
-//  Node volume level set.  r_n = 2^f * sum_m gVolume_m / V_cell is the solid
-//  volume fraction at node n (particle volume interpolated to the node over
-//  the node's volume inside the domain; f = the number of non-periodic
-//  domain faces the node lies on, any BC type; equals MPMICE's 8*NC_CCweight
-//  on Symmetric faces).  It is 1 inside the solid
-//  whatever its compression, 1/2 at a face-aligned surface, 0 in the gas.
-//  The solid fraction of a cell is the part of it where the trilinear
-//  interpolant of r exceeds 1/2, sampled only in cells whose 8 nodes
-//  straddle 1/2.  Face-aligned wall: 0 in the gas-side cell, 1 in the first
-//  wall cell; a surface receding by d is placed within ~0.07 cell.
-//
-//  solidInteriorP_CC (1 = inside the solid) marks cells whose 8 nodes all
-//  hold r >= 0.05: surface nodes (1/2) and corner nodes (1/8) count, the GIMP
-//  spill one node row outside a surface (r ~ 1e-6) does not.
-//
-//  Particle boxes (center +- F*pSize/2, the first version) were dropped:
-//  MPM's deformation gradient drifts from the particle spacing, so the boxes
-//  opened holes inside a stretched solid (T2t, 0.000 two cells in) and
-//  jumped by 0.5 in 10 us near a long-cycled surface (T2).
-void FSPICE::scheduleComputeSolidVolFracP( SchedulerP           & sched,
-                                           const PatchSet       * patches,
-                                           const MaterialSubset * ice_matls,
-                                           const MaterialSubset * mpm_matls,
-                                           const MaterialSet    * all_matls )
-{
-  printSchedule(patches, cout_doing, "FSPICE::scheduleComputeSolidVolFracP");
-
-  Task* t = scinew Task("FSPICE::computeSolidVolFracP",
-                        this, &FSPICE::computeSolidVolFracP);
-
-  t->requiresVar( Task::NewDW, Mlb->gVolumeLabel,    mpm_matls,          Ghost::AroundCells, 1 );
-
-  t->computesVar( Slb->solidVolFracP_CCLabel,  ice_matls );
-  t->computesVar( Slb->solidInteriorP_CCLabel, ice_matls );
-
-  sched->addTask(t, patches, all_matls);
-}
-
-//______________________________________________________________________
-//
-void FSPICE::computeSolidVolFracP( const ProcessorGroup *,
-                                   const PatchSubset    * patches,
-                                   const MaterialSubset *,
-                                   DataWarehouse        * old_dw,
-                                   DataWarehouse        * new_dw )
-{
-  const int iceIndx = m_materialManager->getMaterial( "ICE", 0 )->getDWIndex();
-  const unsigned int numMPM = m_materialManager->getNumMatls( "MPM" );
-
-  for(int p=0;p<patches->size();p++){
-    const Patch* patch = patches->get(p);
-    printTask(patches,patch,cout_doing,"Doing computeSolidVolFracP");
-
+namespace {
+  //______________________________________________________________________
+  //  The sharp solid fraction s of each cell (and the interior flag) from
+  //  the nodal particle volume gVolume summed over the MPM materials (rNode,
+  //  not yet divided by the cell volume): FSPICE::computeSolidVolFracP each
+  //  step, FSPICE::initializeCutCellGas at t = 0.  The method is in
+  //  computeSolidVolFracP's header.  rNode must cover the patch's nodes and one
+  //  layer beyond.
+  void sharpSolidFraction( const Patch        * patch,
+                           NCVariable<double> & rNode,
+                           CCVariable<double> & solidFrac,
+                           CCVariable<double> & interior )
+  {
     const Vector dx      = patch->dCell();
     const double cellVol = dx.x()*dx.y()*dx.z();
-
-    CCVariable<double> solidFrac, interior;
-    new_dw->allocateAndPut( solidFrac, Slb->solidVolFracP_CCLabel,  iceIndx, patch );
-    new_dw->allocateAndPut( interior,  Slb->solidInteriorP_CCLabel, iceIndx, patch );
     solidFrac.initialize( 0.0 );
 
-    //  nodal solid volume fraction
-    NCVariable<double> rNode;
-    new_dw->allocateTemporary( rNode, patch, Ghost::AroundCells, 1 );
-    rNode.initialize( 0.0 );
-
-    for(unsigned int m = 0; m < numMPM; m++){
-      const int indx = m_materialManager->getMaterial( "MPM", m )->getDWIndex();
-      constNCVariable<double> gVolume;
-      new_dw->get( gVolume, Mlb->gVolumeLabel, indx, patch, Ghost::AroundCells, 1 );
-      for( NodeIterator it = patch->getExtraNodeIterator(1); !it.done(); it++ ){
-        const IntVector n = *it;
-        if( n.x() >= gVolume.getLowIndex().x() && n.y() >= gVolume.getLowIndex().y() && n.z() >= gVolume.getLowIndex().z() &&
-            n.x() <  gVolume.getHighIndex().x() && n.y() <  gVolume.getHighIndex().y() && n.z() <  gVolume.getHighIndex().z() ){
-          rNode[n] += gVolume[n];
-        }
-      }
-    }
     //  A node on a non-periodic domain face gets particle volume from the
     //  interior side only, so its control volume inside the domain is
     //  V_cell/2 per face it lies on (edge 1/4, corner 1/8), whatever the BC.
@@ -1087,7 +1020,93 @@ void FSPICE::computeSolidVolFracP( const ProcessorGroup *,
       }
       solidFrac[c] = (double)inside/(double)( kd[0]*kd[1]*kd[2] );
     }
+  }
+}
 
+//  Solid volume fraction of each cell from the MPM particles (time n).
+//
+//  MPMICE's cell mass comes from the nodes (interpolateNCToCC_0), which
+//  spreads a sharp solid surface over about two cells: with linear shape
+//  functions and 2 particles per cell the gas-side cell of a face-aligned
+//  wall holds 1/4 of a full cell's solid.  The no-penetration transport
+//  (ICE::computeCentralFluxes) and the particle-aware exchange need to know
+//  where the solid really is, so they use this instead.
+//
+//  Node volume level set.  r_n = 2^f * sum_m gVolume_m / V_cell is the solid
+//  volume fraction at node n (particle volume interpolated to the node over
+//  the node's volume inside the domain; f = the number of non-periodic
+//  domain faces the node lies on, any BC type; equals MPMICE's 8*NC_CCweight
+//  on Symmetric faces).  It is 1 inside the solid
+//  whatever its compression, 1/2 at a face-aligned surface, 0 in the gas.
+//  The solid fraction of a cell is the part of it where the trilinear
+//  interpolant of r exceeds 1/2, sampled only in cells whose 8 nodes
+//  straddle 1/2.  Face-aligned wall: 0 in the gas-side cell, 1 in the first
+//  wall cell; a surface receding by d is placed within ~0.07 cell.
+//
+//  solidInteriorP_CC (1 = inside the solid) marks cells whose 8 nodes all
+//  hold r >= 0.05: surface nodes (1/2) and corner nodes (1/8) count, the GIMP
+//  spill one node row outside a surface (r ~ 1e-6) does not.
+//
+//  Particle boxes (center +- F*pSize/2, the first version) were dropped:
+//  MPM's deformation gradient drifts from the particle spacing, so the boxes
+//  opened holes inside a stretched solid (T2t, 0.000 two cells in) and
+//  jumped by 0.5 in 10 us near a long-cycled surface (T2).
+void FSPICE::scheduleComputeSolidVolFracP( SchedulerP           & sched,
+                                           const PatchSet       * patches,
+                                           const MaterialSubset * ice_matls,
+                                           const MaterialSubset * mpm_matls,
+                                           const MaterialSet    * all_matls )
+{
+  printSchedule(patches, cout_doing, "FSPICE::scheduleComputeSolidVolFracP");
+
+  Task* t = scinew Task("FSPICE::computeSolidVolFracP",
+                        this, &FSPICE::computeSolidVolFracP);
+
+  t->requiresVar( Task::NewDW, Mlb->gVolumeLabel,    mpm_matls,          Ghost::AroundCells, 1 );
+
+  t->computesVar( Slb->solidVolFracP_CCLabel,  ice_matls );
+  t->computesVar( Slb->solidInteriorP_CCLabel, ice_matls );
+
+  sched->addTask(t, patches, all_matls);
+}
+
+//______________________________________________________________________
+//
+void FSPICE::computeSolidVolFracP( const ProcessorGroup *,
+                                   const PatchSubset    * patches,
+                                   const MaterialSubset *,
+                                   DataWarehouse        * old_dw,
+                                   DataWarehouse        * new_dw )
+{
+  const int iceIndx = m_materialManager->getMaterial( "ICE", 0 )->getDWIndex();
+  const unsigned int numMPM = m_materialManager->getNumMatls( "MPM" );
+
+  for(int p=0;p<patches->size();p++){
+    const Patch* patch = patches->get(p);
+    printTask(patches,patch,cout_doing,"Doing computeSolidVolFracP");
+
+    CCVariable<double> solidFrac, interior;
+    new_dw->allocateAndPut( solidFrac, Slb->solidVolFracP_CCLabel,  iceIndx, patch );
+    new_dw->allocateAndPut( interior,  Slb->solidInteriorP_CCLabel, iceIndx, patch );
+
+    //  nodal solid volume fraction
+    NCVariable<double> rNode;
+    new_dw->allocateTemporary( rNode, patch, Ghost::AroundCells, 1 );
+    rNode.initialize( 0.0 );
+
+    for(unsigned int m = 0; m < numMPM; m++){
+      const int indx = m_materialManager->getMaterial( "MPM", m )->getDWIndex();
+      constNCVariable<double> gVolume;
+      new_dw->get( gVolume, Mlb->gVolumeLabel, indx, patch, Ghost::AroundCells, 1 );
+      for( NodeIterator it = patch->getExtraNodeIterator(1); !it.done(); it++ ){
+        const IntVector n = *it;
+        if( n.x() >= gVolume.getLowIndex().x() && n.y() >= gVolume.getLowIndex().y() && n.z() >= gVolume.getLowIndex().z() &&
+            n.x() <  gVolume.getHighIndex().x() && n.y() <  gVolume.getHighIndex().y() && n.z() <  gVolume.getHighIndex().z() ){
+          rNode[n] += gVolume[n];
+        }
+      }
+    }
+    sharpSolidFraction( patch, rNode, solidFrac, interior );
   }  // patches
 }
 
@@ -2559,6 +2578,182 @@ void FSPICE::actuallyInitialize(const ProcessorGroup*,
       }
     } // cell iterator for volume fraction
   } // Patch loop
+}
+
+//______________________________________________________________________
+//  Tasks:  FSPICE::initCornerVolumes, FSPICE::initializeCutCellGas   (t = 0)
+//  ICE fills each cell's gas from its geometry objects: vol_frac from the
+//  objects' sample points and rho_CC = vol_frac rho_micro at the object's p and
+//  T.  The gas equations give the gas the room 1 - s the solid leaves
+//  (interpolateNCToCC_0 sets the solid's volume fraction to the sharp fraction s
+//  of computeSolidVolFracP), and s, the 1/2 contour of the particle volume at
+//  the nodes, lies up to ~0.2 cell from the geometry the particles were filled
+//  from.  The first equilibration then put a cut cell's gas at
+//  p0 vol_frac/(1 - s): the static flat wall S1 at room 0.11 started at
+//  0.57 p0, and the transient left it 3.6 K too hot for good (fsiTests/pstep).
+//  Here s is computed from the initial particles as the first step will
+//  (gVolume as MPM's interpolateParticlesToGrid, pCurSize = pSize at F = I),
+//  and every interior cell whose gas both measures call real (vol_frac and
+//  1 - s at least 10 traceVolFrac) is refilled to its room at its initial
+//  micro density:
+//      rho_CC_m, vol_frac_m  *=  (1 - s)/sum_ICE vol_frac.
+//  Temperature, velocity and specific volume keep their values, so the gas
+//  starts at its specified pressure.  Cells the two measures disagree on
+//  (real gas by one, solid by the other) are left to the cut-cell lifecycle
+//  (SPICE::computeCentralFluxes: uncovered cells fill, covered cells empty).
+//  The initialization has no old DataWarehouse, which a patch needs to receive
+//  its neighbours' particles (OnDemandDataWarehouse::sendMPI), so the particle
+//  volume reaches the nodes through the cells: at t = 0 a particle's domain
+//  (linear, GIMP: pSize; CPDI: its corners) lies in its own cell, so it weights
+//  only that cell's 8 corner nodes.  initCornerVolumes stores those 8 sums per
+//  cell (initCornerVolume_CC) and initializeCutCellGas adds them up at the
+//  nodes from the cells around, ghost cells included.
+void FSPICE::scheduleInitializeCutCellGas( const LevelP & level,
+                                           SchedulerP   & sched )
+{
+  printSchedule( level, cout_doing, "FSPICE::scheduleInitializeCutCellGas" );
+  const MaterialSubset* ice_matls = m_materialManager->allMaterials( "ICE" )->getUnion();
+  const MaterialSubset* mpm_matls = m_materialManager->allMaterials( "MPM" )->getUnion();
+
+  Task* t = scinew Task( "FSPICE::initCornerVolumes", this, &FSPICE::initCornerVolumes );
+  t->requiresVar( Task::NewDW, Mlb->pXLabel,      mpm_matls, Ghost::None );
+  t->requiresVar( Task::NewDW, Mlb->pVolumeLabel, mpm_matls, Ghost::None );
+  t->requiresVar( Task::NewDW, Mlb->pSizeLabel,   mpm_matls, Ghost::None );
+  t->computesVar( Slb->initCornerVolume_CCLabel,  ice_matls );
+  sched->addTask( t, level->eachPatch(), m_materialManager->allMaterials() );
+
+  t = scinew Task( "FSPICE::initializeCutCellGas", this, &FSPICE::initializeCutCellGas );
+  //  a node one layer beyond the patch takes the corners of cells up to 2 out
+  t->requiresVar( Task::NewDW, Slb->initCornerVolume_CCLabel, ice_matls, Ghost::AroundCells, 2 );
+  t->modifiesVar( Ilb->rho_CCLabel,      ice_matls );
+  t->modifiesVar( Ilb->vol_frac_CCLabel, ice_matls );
+  sched->addTask( t, level->eachPatch(), m_materialManager->allMaterials() );
+}
+
+void FSPICE::initCornerVolumes( const ProcessorGroup *,
+                                const PatchSubset    * patches,
+                                const MaterialSubset *,
+                                DataWarehouse        *,
+                                DataWarehouse        * new_dw )
+{
+  const int iceIndx = m_materialManager->getMaterial( "ICE", 0 )->getDWIndex();
+  const unsigned int numMPM = m_materialManager->getNumMatls( "MPM" );
+
+  for( int p = 0; p < patches->size(); p++ ){
+    const Patch* patch = patches->get( p );
+    printTask( patches, patch, cout_doing, "Doing FSPICE::initCornerVolumes" );
+    const Level* level = patch->getLevel();
+
+    CCVariable<Matrix3> corner;
+    new_dw->allocateAndPut( corner, Slb->initCornerVolume_CCLabel, iceIndx, patch );
+    corner.initialize( Matrix3( 0.0 ) );
+
+    ParticleInterpolator* interpolator = d_mpm->flags->d_interpolator->clone( patch );
+    std::vector<IntVector> ni( interpolator->size() );
+    std::vector<double>    S( interpolator->size() );
+    double lost = 0.0, total = 0.0;          // weight a particle gives nodes outside its cell
+    for( unsigned int m = 0; m < numMPM; m++ ){
+      const int indx = m_materialManager->getMaterial( "MPM", m )->getDWIndex();
+      ParticleSubset* pset = new_dw->getParticleSubset( indx, patch );
+      constParticleVariable<Point>   px;
+      constParticleVariable<double>  pVolume;
+      constParticleVariable<Matrix3> pSize;
+      new_dw->get( px,      Mlb->pXLabel,      pset );
+      new_dw->get( pVolume, Mlb->pVolumeLabel, pset );
+      new_dw->get( pSize,   Mlb->pSizeLabel,   pset );
+      for( ParticleSubset::iterator it = pset->begin(); it != pset->end(); it++ ){
+        const particleIndex idx = *it;
+        const IntVector c  = level->getCellIndex( px[idx] );
+        const int       nn = interpolator->findCellAndWeights( px[idx], ni, S, pSize[idx] );
+        for( int k = 0; k < nn; k++ ){
+          const IntVector o = ni[k] - c;
+          total += std::fabs( S[k] );
+          if( o.x() < 0 || o.y() < 0 || o.z() < 0 || o.x() > 1 || o.y() > 1 || o.z() > 1 ||
+              !patch->containsCell( c ) ){
+            lost += std::fabs( S[k] );
+            continue;
+          }
+          const int L = 4*o.x() + 2*o.y() + o.z();
+          corner[c]( L/3, L%3 ) += pVolume[idx]*S[k];
+        }
+      }
+    }
+    delete interpolator;
+    if( lost > 1.0e-12*std::max( total, 1.0 ) ){
+      std::cout << "WARNING FSPICE::initCornerVolumes: particles weight nodes outside their cell "
+                << "(fraction " << lost/total << " of the weight on patch " << patch->getID()
+                << "); the t = 0 cut-cell gas fill misses it\n";
+    }
+  }
+}
+
+void FSPICE::initializeCutCellGas( const ProcessorGroup *,
+                                   const PatchSubset    * patches,
+                                   const MaterialSubset *,
+                                   DataWarehouse        *,
+                                   DataWarehouse        * new_dw )
+{
+  const int iceIndx = m_materialManager->getMaterial( "ICE", 0 )->getDWIndex();
+  const unsigned int numICE = m_materialManager->getNumMatls( "ICE" );
+  const double realGas = 10.0*1.0e-3;     // 10 traceVolFrac (EqPress, LODI2.cc, gasCombustion)
+
+  for( int p = 0; p < patches->size(); p++ ){
+    const Patch* patch = patches->get( p );
+    printTask( patches, patch, cout_doing, "Doing FSPICE::initializeCutCellGas" );
+
+    constCCVariable<Matrix3> corner;
+    new_dw->get( corner, Slb->initCornerVolume_CCLabel, iceIndx, patch, Ghost::AroundCells, 2 );
+    const IntVector cLo = corner.getLowIndex();
+    const IntVector cHi = corner.getHighIndex();
+
+    //  the particle volume at the patch's nodes and one layer beyond: the
+    //  corners of the up to 8 cells around each node
+    NCVariable<double> rNode;
+    new_dw->allocateTemporary( rNode, patch, Ghost::AroundCells, 1 );
+    rNode.initialize( 0.0 );
+    for( NodeIterator it( rNode.getLowIndex(), rNode.getHighIndex() ); !it.done(); it++ ){
+      const IntVector n = *it;
+      for( int L = 0; L < 8; L++ ){
+        const IntVector o( L/4, ( L/2 )%2, L%2 );
+        const IntVector c = n - o;
+        if( c.x() >= cLo.x() && c.y() >= cLo.y() && c.z() >= cLo.z() &&
+            c.x() <  cHi.x() && c.y() <  cHi.y() && c.z() <  cHi.z() ){
+          rNode[n] += corner[c]( L/3, L%3 );
+        }
+      }
+    }
+
+    CCVariable<double> solidFrac, interior;
+    new_dw->allocateTemporary( solidFrac, patch );
+    new_dw->allocateTemporary( interior,  patch );
+    sharpSolidFraction( patch, rNode, solidFrac, interior );
+
+    std::vector<CCVariable<double> > rho_CC( numICE ), vol_frac( numICE );
+    for( unsigned int m = 0; m < numICE; m++ ){
+      const int indx = m_materialManager->getMaterial( "ICE", m )->getDWIndex();
+      new_dw->getModifiable( rho_CC[m],   Ilb->rho_CCLabel,      indx, patch );
+      new_dw->getModifiable( vol_frac[m], Ilb->vol_frac_CCLabel, indx, patch );
+    }
+    for( CellIterator it = patch->getCellIterator(); !it.done(); it++ ){
+      const IntVector c = *it;
+      double gasVF = 0.0;
+      for( unsigned int m = 0; m < numICE; m++ ){
+        gasVF += vol_frac[m][c];
+      }
+      const double room = 1.0 - solidFrac[c];
+      //  mismatches of 1e-9 or less are left alone: ICE fills the gas cells
+      //  next to a grid-aligned wall to vol_frac 1 - 1e-12, and rescaling those
+      //  cost aligned walls their bit-identity (G0, V2a, flat plate)
+      if( !( gasVF >= realGas ) || !( room >= realGas ) || std::fabs( room - gasVF ) <= 1.0e-9 ){
+        continue;
+      }
+      const double scale = room/gasVF;
+      for( unsigned int m = 0; m < numICE; m++ ){
+        rho_CC[m][c]   *= scale;
+        vol_frac[m][c] *= scale;
+      }
+    }
+  }  // patches
 }
 
 //______________________________________________________________________

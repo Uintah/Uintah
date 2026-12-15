@@ -96,6 +96,10 @@ namespace Uintah {
     const VarLabel* solidVolFracP_CCLabel;
     // 1 where all 8 nodes of the cell carry MPM mass (inside the solid)
     const VarLabel* solidInteriorP_CCLabel;
+    // t = 0 only: the particle volume each cell's particles give its 8 corner
+    // nodes (FSPICE::initializeCutCellGas); corner (i,j,k) has index
+    // L = 4i + 2j + k, entry (L/3, L%3)
+    const VarLabel* initCornerVolume_CCLabel;
     const VarLabel* gasAperture_FCXLabel;   // FSPICE: gas fraction of each face's area (the particles' level set)
     const VarLabel* gasAperture_FCYLabel;
     const VarLabel* gasAperture_FCZLabel;
@@ -112,6 +116,10 @@ namespace Uintah {
     const VarLabel* cutDeltaMom_CCLabel;
     const VarLabel* cutDeltaEng_CCLabel;
     const VarLabel* cutDeltaSpVol_CCLabel;
+    // FSPICE step D: the gas's own pressure work in a cut cell this step
+    // (SPICE::accumulateEnergySourceSinks), which SPICE::redistributeCutCells
+    // shares out with the cell's momentum source (its Lagrangian part)
+    const VarLabel* cutGasWork_CCLabel;
     // FSPICE step D: the cut-cell classes of SPICE::computeCentralFluxes, so the
     // redistribution uses the same ones: the room at the end of the step, and
     // 2 = redistributed (cut, real gas, not closing), 1 = takes part as a

@@ -75,6 +75,8 @@ namespace Uintah {
    computeSurfaceGeometry     flat cut-cell wall pieces, apertures, surface geometry
    computeGridVelocityStarBC  the solids' grid velocity with its Velocity and
                               Symmetric BCs (gVelocityStarBC)
+   initCornerVolumes,         t = 0: the cut cells' gas refilled to the room
+   initializeCutCellGas       1 - s the gas equations give it
  and the frozen-solid PITCH outer loop: MPM runs once per step (the k=0
  pass); the outer iterations re-run the gas tasks only
  (scheduleGasChainForPitch, handed to SPICE through its PITCH hooks),
@@ -254,6 +256,19 @@ ______________________________________________________________________*/
 
     //______________________________________________________________________
     //       A C T U A L   S T E P S :
+    //  t = 0: the cut cells' gas refilled to the room 1 - s (initializeCutCellGas)
+    void scheduleInitializeCutCellGas( const LevelP & level, SchedulerP & sched );
+    void initCornerVolumes( const ProcessorGroup*,
+                            const PatchSubset*,
+                            const MaterialSubset*,
+                            DataWarehouse*,
+                            DataWarehouse* );
+    void initializeCutCellGas( const ProcessorGroup*,
+                               const PatchSubset*,
+                               const MaterialSubset*,
+                               DataWarehouse*,
+                               DataWarehouse* );
+
     void actuallyInitialize( const ProcessorGroup*,
                              const PatchSubset* patch,
                              const MaterialSubset* matls,

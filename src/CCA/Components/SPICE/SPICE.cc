@@ -1404,6 +1404,9 @@ void SPICE::scheduleAccumulateEnergySourceSinks(SchedulerP          & sched,
   if( cond ){
     t->computesVar( Slb->interfaceHeatRate_CCLabel, ice_mss );
   }
+  if( d_cutRedistribute ){                     // step D: the cut-cell work redistributeCutCells shares
+    t->computesVar( Slb->cutGasWork_CCLabel, ice_mss );
+  }
   sched->addTask(t, patches, matls);
 }
 
@@ -4945,6 +4948,13 @@ void SPICE::accumulateEnergySourceSinks(const ProcessorGroup  *,
       int_eng_source.initialize(0.0);
       heatCond_src.initialize(0.0);
 
+      //  step D: this material's share of the cut-cell work, for redistributeCutCells
+      CCVariable<double> cutGasWorkM;
+      if( ice_matl && d_cutRedistribute ){
+        new_dw->allocateAndPut( cutGasWorkM, Slb->cutGasWork_CCLabel, indx, patch );
+        cutGasWorkM.initialize( 0.0 );
+      }
+
       //__________________________________
       //  Source due to conduction ICE only
       if(ice_matl){
@@ -5026,6 +5036,9 @@ void SPICE::accumulateEnergySourceSinks(const ProcessorGroup  *,
             if( cutWork && cutGasFracE[c] > 0.0 ){
               //  cut cell: the gas's own work (above), shared by volume
               int_eng_source[c] += cutGasWork[c]*( vol_frac[c]/cutGasFracE[c] ) + heatCond_src[c];
+              if( d_cutRedistribute ){
+                cutGasWorkM[c] = cutGasWork[c]*( vol_frac[c]/cutGasFracE[c] );
+              }
             }
             else if( placeholderWork && ( interiorP[c] > 0.5 || solidFracP[c] > 0.0 ) &&
                 ( vol_frac[c] < 10.0*traceVolFrac || solidFracP[c] > 1.0 - 0.5*( 1.0 - d_ktCoveredSolid ) ) ){
@@ -6545,6 +6558,10 @@ void SPICE::advectAndAdvanceInTime(const ProcessorGroup * /*pg*/,
  of them.  What stays with computeCentralFluxes is the lifecycle of a cell: one
  the surface uncovers holds trace gas until the mixing fills it, and one it
  covers empties to its neighbours (closing).
+ The cell's Lagrangian change (its momentum source, the kinetic energy that
+ gave it, and its pressure work) is relaxed the same way, with the room it had
+ when they acted (start of the step) and a blend that leaves cells of room
+ >= 1/2 alone (lagrangianPart; 2026-12-14 small-cut-cell round).
  Total energy is redistributed and the internal energy recovered from the
  redistributed momentum, as advectAndAdvanceInTime does.  Positivity: one
  scale theta_c <= 1 per cut cell keeps it from giving more than half its
@@ -6566,6 +6583,8 @@ void SPICE::scheduleRedistributeCutCells( SchedulerP           & sched,
   t->requiresVar( Task::NewDW, Slb->cutDeltaMom_CCLabel,   m_gac, 2 );
   t->requiresVar( Task::NewDW, Slb->cutDeltaEng_CCLabel,   m_gac, 2 );
   t->requiresVar( Task::NewDW, Slb->cutDeltaSpVol_CCLabel, m_gac, 2 );
+  t->requiresVar( Task::NewDW, Slb->cutGasWork_CCLabel,    m_gac, 2 );   // the Lagrangian part: the cut-cell work
+  t->requiresVar( Task::NewDW, lb->mom_source_CCLabel,     m_gac, 2 );   // ... and the momentum source
   t->requiresVar( Task::NewDW, lb->mass_L_CCLabel,         m_gac, 2 );
   t->requiresVar( Task::NewDW, lb->mom_L_ME_CCLabel,       m_gac, 2 );   // D2: the Lagrangian state
   t->requiresVar( Task::NewDW, lb->eng_L_ME_CCLabel,       m_gac, 2 );
@@ -6623,8 +6642,11 @@ void SPICE::redistributeCutCells( const ProcessorGroup *,
       const int indx = ice_matl->getDWIndex();
       const double minMass = ice_matl->getTinyRho()*vol;
 
-      constCCVariable<double> dM, dE, dV, massL, engL, spVolL, s, roomNext, cls;
+      constCCVariable<double> dM, dE, dV, massL, engL, spVolL, s, roomNext, cls, workCut;
       constCCVariable<Vector> dP, momL;
+      new_dw->get( workCut,   Slb->cutGasWork_CCLabel,    indx, patch, m_gac, 2 );
+      constCCVariable<Vector> momSrc;
+      new_dw->get( momSrc,    lb->mom_source_CCLabel,      indx, patch, m_gac, 2 );
       new_dw->get( dM,        Slb->cutDeltaMass_CCLabel,  indx, patch, m_gac, 2 );
       new_dw->get( dP,        Slb->cutDeltaMom_CCLabel,   indx, patch, m_gac, 2 );
       new_dw->get( dE,        Slb->cutDeltaEng_CCLabel,   indx, patch, m_gac, 2 );
@@ -6675,8 +6697,8 @@ void SPICE::redistributeCutCells( const ProcessorGroup *,
         }
         return pl.mSum > 0.0 && pl.wSumNC > 0.0;
       };
-      //  Two parts of a cell's change over the step, each relaxed toward its
-      //  neighbourhood with the end-of-step room kappa':
+      //  Three parts of a cell's change over the step, each relaxed toward its
+      //  neighbourhood; the first two with the end-of-step room kappa':
       //  1) the flux part dX (Colella's hybrid, field by field): delta_c =
       //     (1 - kappa')( dX_c - kappa' V D^NC_c ), D^NC_c V = sum dX_k / sum kappa'_k;
       //  2) the room part of a moving surface, mass only: G_c = m^L_c (1 -
@@ -6689,6 +6711,8 @@ void SPICE::redistributeCutCells( const ProcessorGroup *,
       //     field's room part independently gave the gas behind C6's receding
       //     wedge the wrong energy for its mass: 177 K at step 46.)
       //  Static walls (kappa' = kappa) have no room part: D1 exactly.
+      //  3) the Lagrangian part (force, its kinetic energy, work), with the
+      //     start-of-step room: lagrangianPart below.
       auto dNCflux = [&]( const IntVector & c, const Plan & pl, auto && dX ) {
         auto acc = dX( c )*0.0;
         for( CellIterator it( c - IntVector( 1, 1, 1 ), c + IntVector( 2, 2, 2 ) ); !it.done(); it++ ){
@@ -6795,6 +6819,78 @@ void SPICE::redistributeCutCells( const ProcessorGroup *,
         return net;
       };
 
+      //  3) the Lagrangian part.  The cut cell's own change in the Lagrangian
+      //  phase, its momentum source S (pressure and wall force, viscous, wall
+      //  shear, gravity: accumulateMomentumSourceSinks, already times dt), the
+      //  kinetic energy S gave it, kS = (|P_L|^2 - |P_L - S|^2)/(2 m_L), and its
+      //  pressure work W (accumulateEnergySourceSinks, cutGasWork_CC), is part of
+      //  its update as the face fluxes are: Colella et al. (2006) and every
+      //  moving-boundary cut-cell method since (Day et al. 2022, Bennett et al.
+      //  2018) stabilize the whole divergence, wall pressure and its work
+      //  included.  Kept whole while the flux part above hands (1 - kappa') of the
+      //  advected change on, a force on a small cell had to be balanced by kappa'
+      //  of the advection that answers it, so its velocity ran ~1/kappa off
+      //  (fsiTests/smallcell R4_flat, room 0.109: per step S/m -6.7, advected
+      //  +94, redistributed -87 m/s, u -1449 m/s under +100 above; the panel tip,
+      //  -757 m/s and 178 K at 459 us), and the work alone did the same to the
+      //  energy (hot/cold odd-even cells, the panel's upstream face at 160 us).
+      //  Relaxed toward the neighbourhood like the flux part, with two
+      //  differences:
+      //  - the room the gas had when the force and the work acted, the
+      //    start-of-step room kappa = 1 - s (Day et al. use alpha^n): with the
+      //    end-of-step room a cell a fast surface closes handed its push and
+      //    compression work to its neighbours, gas flowed into it and was
+      //    squeezed cold (C6 wedge front, [108,0]: 138 K at step 2);
+      //  - blended by Colella's 1 - kappa.  The smooth weight 1 - k(kappa),
+      //    k = 3r^2 - 2r^3, r = 2 kappa (Schneiders et al. 2013, eqs. 43-44),
+      //    leaves cells of room >= 1/2 alone and moved the coarse-grid wall
+      //    shear less (n4: +1.5/+1.9 points at 5.7/9.5 deg against +4.2/+5.5),
+      //    but it kept the medium cells' (room 0.3-0.5) steady odd-even pattern
+      //    (R8_room40: dT 126 against 78 K) and a hotter panel root (110 against
+      //    83 K).  With 1 - kappa every wall-shear and C6 offset falls with
+      //    refinement (n16 within 1.3 points of HEAD; C6 p2/p1 error
+      //    3.6/2.3/2.0% against HEAD's 3.2/2.1/1.9%; fsiTests/smallcell,
+      //    MORNING_2026-12-15.md).
+      //  Same members, positivity scale theta and shares (gas mass after the
+      //  advection) as the flux part.
+      auto lagrangianPart = [&]( const IntVector & j, auto && L ) {
+        auto net = L( j )*0.0;
+        for( CellIterator it( j - IntVector( 1, 1, 1 ), j + IntVector( 2, 2, 2 ) ); !it.done(); it++ ){
+          const IntVector c = *it;
+          Plan pl;
+          if( !plan( c, pl ) ){
+            continue;
+          }
+          Plan pn = pl;
+          pn.kappa  = roomN( c );
+          const double b = 1.0 - pn.kappa;                // Colella's blend weight
+          if( !( b > 0.0 ) ){
+            continue;
+          }
+          pn.wSumNC = 0.0;
+          for( CellIterator it2( c - IntVector( 1, 1, 1 ), c + IntVector( 2, 2, 2 ) ); !it2.done(); it2++ ){
+            if( member( *it2 ) ){
+              pn.wSumNC += roomN( *it2 );
+            }
+          }
+          if( !( pn.wSumNC > 0.0 ) ){
+            continue;
+          }
+          const auto d = ( L( c ) - dNCflux( c, pn, L )*( pn.kappa*vol ) )*( b*thetaFor( c, pl, delta( c, pl, fM ) ) );
+          if( c == j ){
+            net -= d;
+          } else if( member( j ) ){
+            net += d*( mAdv( j )/pl.mSum );
+          }
+        }
+        return net;
+      };
+      auto lagP = [&]( const IntVector & c ){ return momSrc[c]; };
+      auto lagE = [&]( const IntVector & c ){
+        const double kS = 0.5*( momL[c].length2() - ( momL[c] - momSrc[c] ).length2() )/std::max( massL[c], minMass );
+        return kS + workCut[c];
+      };
+
       CCVariable<double> mass_adv, int_eng_adv, sp_vol_adv;
       CCVariable<Vector> mom_adv;
       new_dw->getModifiable( mass_adv,    lb->mass_advLabel,   indx, patch );
@@ -6804,9 +6900,9 @@ void SPICE::redistributeCutCells( const ProcessorGroup *,
       for( CellIterator iter = patch->getCellIterator(); !iter.done(); iter++ ){
         const IntVector j = *iter;
         const double nM = netInto( j, fM, xM );
-        const Vector nP = netInto( j, fP, xP );
+        const Vector nP = netInto( j, fP, xP ) + lagrangianPart( j, lagP );
         const double nV = netInto( j, fV, xV );
-        const double nE = netInto( j, fE, xE );
+        const double nE = netInto( j, fE, xE ) + lagrangianPart( j, lagE );
         if( nM == 0.0 && nP == Vector( 0.0, 0.0, 0.0 ) && nV == 0.0 && nE == 0.0 ){
           continue;                                    // untouched (no cut cell near): bits kept
         }

@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test cutCellFloorFastFlow.ups
+ Static, grid-aligned rigid floor (rfspice) whose face is NOT on a cell face:
+ the row of cells it crosses is 93% solid (cut cells with gas room 0.07),
+ under a fast post-shock flow.
+
+ This is the small-cut-cell crash of the verticalPanel runs (gas temperature
+ collapsing in cut cells of room 0.1-0.2 on a nearly static face), reduced to
+ a floor.  The code before the 2026-12-14/15 small-cut-cell round (GitHub
+ master 93d67b4fe9) stops at 35 us with a negative temp_CC in the cut row at
+ the inflow; with the redistributed Lagrangian part of the cut-cell update and
+ the redistributed cut-cell work it runs through.  A crash here means the
+ small-cut-cell stabilization is broken again, whatever the gold standard says.
+ Full run: the small-cut-cell suite case R4_floorFast (fsiTests/smallcell,
+ makeSmallCell.py), 60 us.
+
+ 2D channel, 12 x 8 mm, dx = dy = 0.2 mm, 6 patches:
+   floor    steel, top face at y = 4.186 mm (cut row 4.0-4.2 mm, room 0.07)
+   gas      inviscid, non-conducting ideal gas (gamma 1.4), the post-shock
+            state of the panel case (332.34 K, 154.1 kPa), started at 250 m/s
+            and fed through x- at 109.63 m/s: an unsteady flow along the floor
+   x+       outflow (Neumann)
+ The time step is capped at the panel's (delt_max, MPM-limited there).
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: fast flow over a row of small static cut cells   </title>
+  </Meta>
+
+  <SimulationComponent type = "rfspice"/>
+
+  <!--==================== TIME ====================-->
+  <Time>
+    <maxTime>              4e-05        </maxTime>
+    <initTime>             0.0          </initTime>
+    <delt_min>             0.0          </delt_min>
+    <delt_max>             1.64263e-08  </delt_max>
+    <delt_init>            1.0e-10      </delt_init>
+    <timestep_multiplier>  1.0          </timestep_multiplier>
+  </Time>
+
+  <!--==================== GRID ====================-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "x-">
+        <!-- pressure (stored with matl 0) -->
+        <BCType id = "0" label = "Pressure"    var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <!-- floor (MPM, matl 0) -->
+        <BCType id = "0" label = "Velocity"    var = "Neumann">
+          <value>   [0., 0., 0.]   </value>
+        </BCType>
+        <BCType id = "0" label = "Temperature" var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "Density"     var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <!-- gas (matl 1): inflow at the post-shock state -->
+        <BCType id = "1" label = "Velocity"    var = "Dirichlet">
+          <value>   [109.630742018, 0., 0.]   </value>
+        </BCType>
+        <BCType id = "1" label = "Temperature" var = "Dirichlet">
+          <value>   332.3404   </value>
+        </BCType>
+        <BCType id = "1" label = "Density"     var = "Dirichlet">
+          <value>   1.61721275247   </value>
+        </BCType>
+        <BCType id = "1" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+      </Face>
+      <Face side = "x+">
+        <BCType id = "0"   label = "Pressure"    var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "Velocity"    var = "Neumann">
+          <value>   [0., 0., 0.]   </value>
+        </BCType>
+        <BCType id = "all" label = "Temperature" var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "Density"     var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+      </Face>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+
+    <Level>
+      <Box label = "domain">
+        <lower>       [0, 0, 0]                </lower>
+        <upper>       [0.012, 0.008, 0.0002]   </upper>
+        <extraCells>  [1, 1, 1]                </extraCells>
+        <patches>     [3, 2, 1]                </patches>
+        <resolution>  [60, 40, 1]              </resolution>
+      </Box>
+      <periodic>   [0, 0, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <!--==================== OUTPUT ====================-->
+  <DataArchiver>
+    <filebase>        cutCellFloorFastFlow.uda  </filebase>
+    <outputInterval>  1e-05                     </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "press_CC"/>
+    <save label = "rho_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "vol_frac_CC"/>
+    <save label = "sp_vol_CC"/>
+    <save label = "solidVolFracP_CC"/>
+    <save label = "cutRoomNext_CC"/>
+    <save label = "cutRedistClass_CC"/>
+    <save label = "cutDeltaMass_CC"/>
+    <save label = "cutDeltaMom_CC"/>
+    <save label = "cutDeltaEng_CC"/>
+    <save label = "p.x"/>
+    <checkpoint cycle = "2" interval = "2e-05"/>
+  </DataArchiver>
+
+  <!--==================== ICE / MPM SETUP ====================-->
+  <CFD>
+    <cfl>   0.4   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <!--==================== MATERIALS ====================-->
+  <MaterialProperties>
+    <MPM>
+      <material name = "floor">
+        <density>   7600.0   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true      </useModifiedEOS>
+          <bulk_modulus>    1.67e+11  </bulk_modulus>
+          <shear_modulus>   8.6e+10   </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  26.0   </thermal_conductivity>
+        <specific_heat>         460.0  </specific_heat>
+        <geom_object>
+          <!-- x in [-4, 16] mm, y in [-15.814, 4.186] mm: the top face crosses the row 4.0-4.2 mm -->
+          <parallelepiped label = "floor">
+            <p1>  [-0.004, 0.004186, -1]   </p1>
+            <p2>  [0.016, 0.004186, -1]    </p2>
+            <p3>  [-0.004, -0.015814, -1]  </p3>
+            <p4>  [-0.004, 0.004186, 1]    </p4>
+          </parallelepiped>
+          <res>          [4, 16, 1]  </res>
+          <velocity>     [0, 0, 0]   </velocity>
+          <temperature>  300.0       </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name = "air">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0.0    </dynamic_viscosity>
+        <thermal_conductivity>  0.0    </thermal_conductivity>
+        <specific_heat>         717.0  </specific_heat>
+        <gamma>                 1.4    </gamma>
+        <geom_object>
+          <difference>
+            <box label = "all">
+              <min>  [-1, -1, -1]  </min>
+              <max>  [1, 1, 1]     </max>
+            </box>
+            <parallelepiped label = "floor"/>
+          </difference>
+          <res>          [4, 16, 1]    </res>
+          <velocity>     [250, 0, 0]   </velocity>
+          <temperature>  332.3404      </temperature>
+          <density>      1.617212752   </density>
+          <pressure>     154145.0002   </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [1e15]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>
