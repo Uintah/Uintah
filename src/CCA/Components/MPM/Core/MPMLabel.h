@@ -72,6 +72,8 @@ namespace Uintah {
       const VarLabel* pVolumeLabel_preReloc;
       const VarLabel* pMassLabel;
       const VarLabel* pMassLabel_preReloc;
+      const VarLabel* pResinMassLabel;
+      const VarLabel* pResinMassLabel_preReloc;
       const VarLabel* pVelocityLabel;
       const VarLabel* pVelocityLabel_preReloc;
       const VarLabel* pVelocitySSPlusLabel;

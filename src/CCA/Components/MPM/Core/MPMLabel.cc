@@ -118,6 +118,15 @@ MPMLabel::MPMLabel()
   pMassLabel = VarLabel::create( "p.mass",
                         ParticleVariable<double>::getTypeDescription() );
   
+  pResinMassLabel = VarLabel::create( "p.resinmass",
+                        ParticleVariable<double>::getTypeDescription() );
+
+  pSolidMassLabel = VarLabel::create( "p.solidmass",
+                        ParticleVariable<double>::getTypeDescription() );
+
+  pPorosityLabel = VarLabel::create( "p.porosity",
+                        ParticleVariable<double>::getTypeDescription() );
+
   pDeltaMassSurfLabel = VarLabel::create( "p.deltaMassSurf",
                         ParticleVariable<double>::getTypeDescription() );
   
@@ -227,6 +236,15 @@ MPMLabel::MPMLabel()
   pMassLabel_preReloc = VarLabel::create( "p.mass+",
                         ParticleVariable<double>::getTypeDescription() );
   
+  pResinMassLabel_preReloc = VarLabel::create( "p.resinmass+",
+                        ParticleVariable<double>::getTypeDescription() );
+
+  pSolidMassLabel_preReloc = VarLabel::create( "p.solidmass+",
+                        ParticleVariable<double>::getTypeDescription() );
+
+  pPorosityLabel_preReloc = VarLabel::create( "p.porosity+",
+                        ParticleVariable<double>::getTypeDescription() );
+
   pVelocityLabel_preReloc = VarLabel::create( "p.velocity+", 
                         ParticleVariable<Vector>::getTypeDescription() );
   
@@ -589,6 +607,12 @@ MPMLabel::~MPMLabel()
   VarLabel::destroy(pVolumeLabel_preReloc);
   VarLabel::destroy(pMassLabel);
   VarLabel::destroy(pMassLabel_preReloc);
+  VarLabel::destroy(pResinMassLabel);
+  VarLabel::destroy(pResinMassLabel_preReloc);
+  VarLabel::destroy(pSolidMassLabel);
+  VarLabel::destroy(pSolidMassLabel_preReloc);
+  VarLabel::destroy(pPorosityLabel);
+  VarLabel::destroy(pPorosityLabel_preReloc);
   VarLabel::destroy(pVelocityLabel);
   VarLabel::destroy(pVelocityLabel_preReloc);
   VarLabel::destroy(pVelocitySSPlusLabel);
