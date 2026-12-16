@@ -51,6 +51,10 @@ MPMCommon::MPMCommon( const MaterialManagerP materialManager)
 MPMCommon::~MPMCommon()
 {
   delete lb;
+
+  // Release the static handle now.  Only in static builds: if it waits until
+  // exit(), its labels can be destroyed after the VarLabel map is gone (double free).
+  d_matlManager = nullptr;
 }
 
 //______________________________________________________________________
