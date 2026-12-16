@@ -47,7 +47,22 @@ ifeq ($(IS_STATIC_BUILD),yes)
 
 else
 
-  PSELIBS := $(ALL_PSE_LIBS)
+  PSELIBS := \
+      CCA/Components/DataArchiver         \
+      CCA/Components/LoadBalancers        \
+      CCA/Components/Parent               \
+      CCA/Components/ProblemSpecification \
+      CCA/Components/Regridder            \
+      CCA/Components/Schedulers           \
+      CCA/Components/SimulationController \
+      CCA/Components/Solvers              \
+      CCA/Ports                           \
+      Core/Exceptions                     \
+      Core/Malloc                         \
+      Core/Math                           \
+      Core/Parallel                       \
+      Core/ProblemSpec                    \
+      Core/Util
 endif
 
 ifeq ($(IS_STATIC_BUILD),yes)
@@ -87,7 +102,10 @@ ifeq ($(BUILD_ARCHES),yes)
   SRCS    := $(SRCDIR)/../CCA/Components/Arches/DigitalFilter/DigitalFilterGenerator.cc
   PROGRAM := StandAlone/DigitalFilterGenerator
   ifneq ($(IS_STATIC_BUILD),yes)
-    PSELIBS := $(PSELIBS) Core/IO
+    PSELIBS := \
+        Core/Grid   \
+        Core/IO     \
+        Core/Malloc
   endif
 
   include $(SCIRUN_SCRIPTS)/program.mk
@@ -95,6 +113,18 @@ endif
 
 ##############################################
 # parvarRange
+
+ifneq ($(IS_STATIC_BUILD),yes)
+  PSELIBS := \
+      Core/Containers  \
+      Core/DataArchive \
+      Core/Exceptions  \
+      Core/Grid        \
+      Core/Malloc      \
+      Core/Math        \
+      Core/ProblemSpec \
+      Core/Util
+endif
 
 SRCS := $(SRCDIR)/partvarRange.cc
 PROGRAM := StandAlone/partvarRange
@@ -104,6 +134,19 @@ include $(SCIRUN_SCRIPTS)/program.mk
 ##############################################
 # compare_uda
 
+ifneq ($(IS_STATIC_BUILD),yes)
+  PSELIBS := \
+      Core/Containers  \
+      Core/DataArchive \
+      Core/Exceptions  \
+      Core/Grid        \
+      Core/Malloc      \
+      Core/Math        \
+      Core/Parallel    \
+      Core/ProblemSpec \
+      Core/Util
+endif
+
 SRCS    := $(SRCDIR)/compare_uda.cc
 PROGRAM := StandAlone/compare_uda
 
@@ -111,6 +154,19 @@ include $(SCIRUN_SCRIPTS)/program.mk
 
 ##############################################
 # slb
+
+ifneq ($(IS_STATIC_BUILD),yes)
+  PSELIBS := \
+      CCA/Components/ProblemSpecification \
+      Core/Exceptions                     \
+      Core/GeometryPiece                  \
+      Core/Grid                           \
+      Core/Malloc                         \
+      Core/Math                           \
+      Core/Parallel                       \
+      Core/ProblemSpec                    \
+      Core/Util
+endif
 
 SRCS := $(SRCDIR)/slb.cc
 PROGRAM := StandAlone/slb
@@ -120,9 +176,20 @@ include $(SCIRUN_SCRIPTS)/program.mk
 ##############################################
 # restart_merger
 
-#ifeq ($(IS_STATIC_BUILD),yes)
-#  PSELIBS := CCA/Components/Parent $(CORE_STATIC_PSELIBS)
-#endif
+ifneq ($(IS_STATIC_BUILD),yes)
+  PSELIBS := \
+      CCA/Components/DataArchiver         \
+      CCA/Components/Parent               \
+      CCA/Components/ProblemSpecification \
+      CCA/Ports                           \
+      Core/DataArchive                    \
+      Core/Exceptions                     \
+      Core/Malloc                         \
+      Core/OS                             \
+      Core/Parallel                       \
+      Core/ProblemSpec                    \
+      Core/Util
+endif
 
 SRCS := $(SRCDIR)/restart_merger.cc
 PROGRAM := StandAlone/restart_merger
@@ -132,6 +199,11 @@ include $(SCIRUN_SCRIPTS)/program.mk
 ##############################################
 # gambitFileReader
 
+ifneq ($(IS_STATIC_BUILD),yes)
+  PSELIBS := \
+      Core/Malloc
+endif
+
 SRCS := $(SRCDIR)/gambitFileReader.cc
 PROGRAM := StandAlone/gambitFileReader
 
@@ -140,11 +212,23 @@ include $(SCIRUN_SCRIPTS)/program.mk
 ##############################################
 # selectpart
 
+ifneq ($(IS_STATIC_BUILD),yes)
+  PSELIBS := \
+      Core/Containers  \
+      Core/DataArchive \
+      Core/Exceptions  \
+      Core/Grid        \
+      Core/Malloc      \
+      Core/Math        \
+      Core/ProblemSpec \
+      Core/Util
+endif
+
 SRCS := $(SRCDIR)/selectpart.cc
 PROGRAM := StandAlone/selectpart
 
 ifeq ($(IS_STATIC_BUILD),yes)
-  PSELIBS := $(CORE_STATIC_PSELIBS)
+  PSELIBS := $(ALL_STATIC_PSE_LIBS)
 endif
 
 include $(SCIRUN_SCRIPTS)/program.mk

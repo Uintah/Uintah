@@ -71,16 +71,9 @@ else
   SONAMEFLAG = 
 endif
 
-TMPPSELIBS = $(patsubst %,lib%.$(SO_OR_A_FILE),$(PSELIBS)) 
-TMPP = $(patsubst libPackages_%,PACKAGE%,$(TMPPSELIBS))
-TMPLIBS = $(patsubst lib%,SCIRUN%,$(TMPP))
-TMP_CORE_PSELIBS = $(patsubst SCIRUN%,lib%,$(TMPLIBS))
-CORE_PSELIBS = $(patsubst PACKAGE%,,$(TMP_CORE_PSELIBS))
-TMP_PACK_PSELIBS = $(patsubst PACKAGE%,libPackages_%,$(TMPLIBS))
-PACK_PSELIBS = $(patsubst SCIRUN%,,$(TMP_PACK_PSELIBS))
 COMMON_LIBS = ${MALLOC_TRACE_LIB_DIR_FLAG} ${MALLOC_TRACE_LIB_FLAG} 
 
-$(LIBNAME): $(OBJS) $(patsubst %,$(SCIRUN_LIBDIR)/%,$(CORE_PSELIBS)) $(patsubst %,$(LIBDIR)/%,$(PACK_PSELIBS))
+$(LIBNAME): $(OBJS) $(patsubst %,$(LIBDIR)/lib%.$(SO_OR_A_FILE),$(PSELIBS))
   ifeq ($(SCI_MAKE_BE_QUIET),true)
 	@rm -f $@
   else

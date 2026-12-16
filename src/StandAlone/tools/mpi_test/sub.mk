@@ -34,7 +34,9 @@ ifeq ($(IS_STATIC_BUILD),yes)
 
 else # Non-static build
 
-  PSELIBS := $(ALL_PSE_LIBS)
+  PSELIBS := \
+      Core/Malloc \
+      Core/Util
 
 endif
 

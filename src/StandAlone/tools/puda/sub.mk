@@ -53,7 +53,16 @@ SRCS := \
 ifeq ($(IS_STATIC_BUILD),yes)
   PSELIBS := $(ALL_STATIC_PSE_LIBS)
 else # Non-static build
-  PSELIBS := $(ALL_PSE_LIBS)
+  PSELIBS := \
+      Core/Containers  \
+      Core/DataArchive \
+      Core/Exceptions  \
+      Core/Grid        \
+      Core/Malloc      \
+      Core/Math        \
+      Core/Parallel    \
+      Core/ProblemSpec \
+      Core/Util
 endif
 
 PSELIBS := $(GPU_EXTRA_LINK) $(PSELIBS)

@@ -29,7 +29,8 @@ SRCDIR := testprograms/Malloc
 ifeq ($(IS_STATIC_BUILD),yes)
   PSELIBS := $(ALL_STATIC_PSE_LIBS)
 else # Non-static build
-  PSELIBS := $(ALL_PSE_LIBS)
+  PSELIBS := \
+      Core/Malloc
 endif
 
 PSELIBS := $(GPU_EXTRA_LINK) $(PSELIBS)
