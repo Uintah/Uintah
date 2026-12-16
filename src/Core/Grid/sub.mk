@@ -62,10 +62,10 @@ SRCS += \
         $(SRCDIR)/TOBSplineInterpolator.cc \
         $(SRCDIR)/UnknownVariable.cc       \
         $(SRCDIR)/cptiInterpolator.cc      \
-        $(SRCDIR)/axiCptiInterpolator.cc   \
         $(SRCDIR)/cpdiInterpolator.cc      \
         $(SRCDIR)/axiCpdiInterpolator.cc   \
         $(SRCDIR)/fastCpdiInterpolator.cc
+#        $(SRCDIR)/axiCptiInterpolator.cc   \
 
 PSELIBS := \
         Core/Geometry    \
