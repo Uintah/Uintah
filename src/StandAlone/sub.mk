@@ -101,7 +101,10 @@ include $(SCIRUN_SCRIPTS)/program.mk
 ifeq ($(BUILD_ARCHES),yes)
   SRCS    := $(SRCDIR)/../CCA/Components/Arches/DigitalFilter/DigitalFilterGenerator.cc
   PROGRAM := StandAlone/DigitalFilterGenerator
-  ifneq ($(IS_STATIC_BUILD),yes)
+  ifeq ($(IS_STATIC_BUILD),yes)   # static: every archive, in a link group
+    PSELIBS := $(ALL_STATIC_PSE_LIBS)
+
+  else                            # dynamic: only the libraries this program uses
     PSELIBS := \
         Core/Grid   \
         Core/IO     \
@@ -114,7 +117,10 @@ endif
 ##############################################
 # parvarRange
 
-ifneq ($(IS_STATIC_BUILD),yes)
+ifeq ($(IS_STATIC_BUILD),yes)   # static: every archive, in a link group
+  PSELIBS := $(ALL_STATIC_PSE_LIBS)
+
+else                            # dynamic: only the libraries this program uses
   PSELIBS := \
       Core/Containers  \
       Core/DataArchive \
@@ -134,7 +140,10 @@ include $(SCIRUN_SCRIPTS)/program.mk
 ##############################################
 # compare_uda
 
-ifneq ($(IS_STATIC_BUILD),yes)
+ifeq ($(IS_STATIC_BUILD),yes)   # static: every archive, in a link group
+  PSELIBS := $(ALL_STATIC_PSE_LIBS)
+
+else                            # dynamic: only the libraries this program uses
   PSELIBS := \
       Core/Containers  \
       Core/DataArchive \
@@ -155,7 +164,10 @@ include $(SCIRUN_SCRIPTS)/program.mk
 ##############################################
 # slb
 
-ifneq ($(IS_STATIC_BUILD),yes)
+ifeq ($(IS_STATIC_BUILD),yes)   # static: every archive, in a link group
+  PSELIBS := $(ALL_STATIC_PSE_LIBS)
+
+else                            # dynamic: only the libraries this program uses
   PSELIBS := \
       CCA/Components/ProblemSpecification \
       Core/Exceptions                     \
@@ -176,7 +188,10 @@ include $(SCIRUN_SCRIPTS)/program.mk
 ##############################################
 # restart_merger
 
-ifneq ($(IS_STATIC_BUILD),yes)
+ifeq ($(IS_STATIC_BUILD),yes)   # static: every archive, in a link group
+  PSELIBS := $(ALL_STATIC_PSE_LIBS)
+
+else                            # dynamic: only the libraries this program uses
   PSELIBS := \
       CCA/Components/DataArchiver         \
       CCA/Components/Parent               \
@@ -199,7 +214,10 @@ include $(SCIRUN_SCRIPTS)/program.mk
 ##############################################
 # gambitFileReader
 
-ifneq ($(IS_STATIC_BUILD),yes)
+ifeq ($(IS_STATIC_BUILD),yes)   # static: every archive, in a link group
+  PSELIBS := $(ALL_STATIC_PSE_LIBS)
+
+else                            # dynamic: only the libraries this program uses
   PSELIBS := \
       Core/Malloc
 endif
@@ -212,7 +230,10 @@ include $(SCIRUN_SCRIPTS)/program.mk
 ##############################################
 # selectpart
 
-ifneq ($(IS_STATIC_BUILD),yes)
+ifeq ($(IS_STATIC_BUILD),yes)   # static: every archive, in a link group
+  PSELIBS := $(ALL_STATIC_PSE_LIBS)
+
+else                            # dynamic: only the libraries this program uses
   PSELIBS := \
       Core/Containers  \
       Core/DataArchive \
@@ -226,10 +247,6 @@ endif
 
 SRCS := $(SRCDIR)/selectpart.cc
 PROGRAM := StandAlone/selectpart
-
-ifeq ($(IS_STATIC_BUILD),yes)
-  PSELIBS := $(ALL_STATIC_PSE_LIBS)
-endif
 
 include $(SCIRUN_SCRIPTS)/program.mk
 
