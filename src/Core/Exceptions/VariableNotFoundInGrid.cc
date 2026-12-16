@@ -24,9 +24,7 @@
 
 
 #include <Core/Exceptions/VariableNotFoundInGrid.h>
-#include <Core/Grid/Patch.h>
 #include <Core/Geometry/IntVector.h>
-#include <sstream>
 #include <iostream>
 
 using namespace Uintah;

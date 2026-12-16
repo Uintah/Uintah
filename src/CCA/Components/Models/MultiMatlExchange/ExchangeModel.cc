@@ -28,13 +28,11 @@
 #include <CCA/Ports/Scheduler.h>
 
 #include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Grid/Material.h>
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Variables/ComputeSet.h>
 #include <Core/Grid/Variables/CCVariable.h>
 #include <Core/Grid/Variables/NCVariable.h>
 
-#include <Core/ProblemSpec/ProblemSpec.h>
 
 #include <ostream>                         // for operator<<, basic_ostream
 #include <vector>

@@ -30,19 +30,8 @@
 // present in the problem, so doing contact wouldn't make
 // sense.
 #include <CCA/Components/MPM/Materials/Contact/NullContact.h>
-#include <Core/Geometry/Vector.h>
-#include <Core/Geometry/IntVector.h>
-#include <Core/Grid/Grid.h>
-#include <Core/Grid/Variables/NCVariable.h>
-#include <Core/Grid/Patch.h>
-#include <Core/Grid/Variables/NodeIterator.h>
-#include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/MaterialManagerP.h>
 #include <Core/Grid/Task.h>
-#include <CCA/Components/MPM/Core/MPMLabel.h>
-#include <CCA/Ports/DataWarehouse.h>
-#include <CCA/Components/MPM/Materials/MPMMaterial.h>
-#include <CCA/Components/MPM/Core/MPMFlags.h>
 using namespace Uintah;
 
 NullContact::NullContact(const ProcessorGroup* myworld,

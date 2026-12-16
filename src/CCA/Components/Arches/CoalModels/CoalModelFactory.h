@@ -1,10 +1,12 @@
 #ifndef UT_CoalModelFactory_h
 #define UT_CoalModelFactory_h
 #include <CCA/Components/Arches/ArchesLabel.h>
+#include <CCA/Ports/SchedulerP.h>
 #include <CCA/Components/Arches/ArchesVariables.h>
 #include <CCA/Ports/DataWarehouseP.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Grid/MaterialManagerP.h>
+#include <Core/Grid/MaterialManager.h>  // complete type for inline MaterialManagerP use
 #include <Core/Grid/Variables/VarLabel.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Parallel/Parallel.h>

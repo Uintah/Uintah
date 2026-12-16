@@ -30,9 +30,6 @@
 #include <CCA/Components/MPM/Materials/MPMMaterial.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/Task.h>
-#include <Core/Grid/AMR.h>
-#include <Core/Grid/Level.h>
-#include <Core/Grid/DbgOutput.h>
 #include <Core/Util/DebugStream.h>
 
 #include <iostream>

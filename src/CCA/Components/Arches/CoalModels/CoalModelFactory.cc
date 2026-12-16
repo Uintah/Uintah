@@ -2,10 +2,7 @@
 #include <CCA/Components/Arches/CoalModels/ModelBase.h> 
 #include <CCA/Components/Arches/CoalModels/Devolatilization.h>
 #include <CCA/Components/Arches/CoalModels/CharOxidation.h>
-#include <CCA/Components/Arches/CoalModels/HeatTransfer.h>
 #include <Core/Exceptions/InvalidValue.h>
-#include <Core/Exceptions/ProblemSetupException.h>
-#include <sstream>
 #include <iostream>
 
 //===========================================================================

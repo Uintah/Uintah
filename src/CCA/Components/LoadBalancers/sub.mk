@@ -44,18 +44,12 @@ SRCS += \
 
 
 PSELIBS := \
-	CCA/Components/ProblemSpecification  \
 	CCA/Ports                            \
 	Core/DataArchive                     \
-	Core/Disclosure                      \
 	Core/Exceptions                      \
 	Core/Grid                            \
 	Core/Parallel                        \
 	Core/ProblemSpec                     \
-	Core/Util                            \
-	Core/Containers                      \
-	Core/Exceptions                      \
-	Core/Geometry                        \
 	Core/Util                            \
 	Core/Math
 

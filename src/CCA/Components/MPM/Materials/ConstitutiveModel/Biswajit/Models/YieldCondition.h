@@ -29,7 +29,6 @@
 #include <Core/Math/TangentModulusTensor.h>
 #include <Core/ProblemSpec/ProblemSpecP.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
-#include <Core/Math/TangentModulusTensor.h>
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/Biswajit/Models/ModelState.h>
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/Biswajit/Models/PressureModel.h>
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/Biswajit/Models/ShearModulusModel.h>

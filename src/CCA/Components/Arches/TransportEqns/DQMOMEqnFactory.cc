@@ -2,9 +2,7 @@
 #include <CCA/Components/Arches/TransportEqns/EqnBase.h> 
 #include <CCA/Components/Arches/TransportEqns/DQMOMEqn.h>
 #include <Core/Exceptions/InvalidValue.h>
-#include <sstream>
 #include <iostream>
-#include <stdexcept>
 
 //===========================================================================
 

@@ -39,15 +39,12 @@ PSELIBS := \
 	Core/GeometryPiece \
 	Core/Grid          \
 	Core/Util          \
-	Core/Disclosure    \
 	Core/Math          \
 	Core/Exceptions    \
 	Core/ProblemSpec   \
 	CCA/Components/ProblemSpecification \
 	Core/OS          \
-	Core/Exceptions  \
-	Core/Containers  \
-	Core/Util        
+	Core/Containers
 
 LIBS := $(XML2_LIBRARY) $(MPI_LIBRARY) $(M_LIBRARY)
 

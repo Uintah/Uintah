@@ -26,9 +26,6 @@
 #include <CCA/Components/Schedulers/OnDemandDataWarehouse.h>
 #include <CCA/Components/Schedulers/DetailedTask.h>
 #include <CCA/Components/Schedulers/TaskGraph.h>
-#include <CCA/Ports/ApplicationInterface.h>
-#include <CCA/Ports/LoadBalancer.h>
-#include <CCA/Ports/Output.h>
 
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Util/DOUT.hpp>

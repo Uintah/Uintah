@@ -1,6 +1,8 @@
 #ifndef Uintah_Component_Arches_InverseErrorFunction_h
 #define Uintah_Component_Arches_InverseErrorFunction_h
 
+#include <cmath>  // NAN
+
 namespace Arches {
 
 inline double erfinv (double x);

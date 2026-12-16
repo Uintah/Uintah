@@ -26,33 +26,18 @@
 #include <CCA/Components/Arches/Arches.h> 
 #include <CCA/Components/Arches/ArchesParticlesHelper.h>
 #include <CCA/Components/Arches/ArchesMaterial.h>
-#include <CCA/Components/Arches/ArchesStatsEnum.h>
 #include <CCA/Components/Arches/ExplicitSolver.h>
 #include <CCA/Components/Arches/KokkosSolver.h>
 #include <CCA/Components/Arches/PhysicalConstants.h>
 #include <CCA/Components/Arches/Properties.h>
-#include <CCA/Ports/DataWarehouse.h>
-#include <CCA/Ports/Scheduler.h>
-#include <CCA/Ports/SolverInterface.h>
 #include <Core/Exceptions/InvalidValue.h>
-#include <Core/Exceptions/ParameterNotFound.h>
-#include <Core/Exceptions/VariableNotFoundInGrid.h>
-#include <Core/Grid/Variables/PerPatch.h>
-#include <Core/Grid/Variables/ReductionVariable.h>
 #include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/Variables/CellIterator.h>
-#include <Core/Grid/Task.h>
-#include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/DbgOutput.h>
-#include <Core/IO/UintahZlibUtil.h>
 #include <Core/Parallel/Parallel.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
-#include <Core/Math/MinMax.h>
-#include <Core/Math/MiscMath.h>
 #include <Core/Util/DOUT.hpp>
 
 #include <iostream>
-#include <fstream>
 
 using namespace std;
 using namespace Uintah;

@@ -41,7 +41,6 @@
 #include <Core/Util/Assert.h>
 
 #include <cstdio>
-#include <cstdlib>
 #include <ctype.h> // for toupper() (at least for linux RH8)
 
 namespace Uintah {

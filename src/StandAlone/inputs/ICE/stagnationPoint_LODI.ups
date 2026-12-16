@@ -1,0 +1,458 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!-- Stagnation point flow driven by LODI inlets.
+     Patterned off of stagnationPoint.ups: the four momentum-source "fans" are removed and
+     replaced by four LODI inlets, one in the middle of each x/y boundary face
+     (|tangential coordinate| <= 0.05, same width as the fans).  Each inlet is a LODI
+     rectangle child of its face; the LODI inflow far field (vel_infinity, rho_infinity)
+     drives the inlet velocity into the domain.  The inlets are the named regions
+     inletXminus, inletXplus, inletYminus and inletYplus, and each sets its own
+     vel_infinity and press_infinity with name= (3 m/s and 101300 Pa at inletXminus,
+     2 m/s and 101325 Pa elsewhere).  rho_infinity is set per face because per-region
+     rho_infinity is rejected at problem setup (known defect).
+     The remainder of each face is a no-slip wall, as in stagnationPoint.ups.  Note: with
+     walls elsewhere the only openings are the LODI inlets, so mass enters and the
+     domain pressure rises;
+     LODI switches a cell to its outflow treatment (relaxing toward press_infinity)
+     wherever the normal velocity points out of the domain.
+     The passive scalar enters through the inlets (Dirichlet scalar-f = 1..4, numbered
+     like the fans of stagnationPoint.ups) and tracer particles are seeded and injected
+     in the interior cell layer behind each inlet region.
+-->
+  <!--Please use a consistent set of units, (mks, cgs,...)-->
+  <Meta>
+    <title>   Stagnation point flow with LODI inlets on the boundary faces   </title>
+  </Meta>
+
+  <Solver type = "hypre"/>
+
+  <SimulationComponent type = "ice"/>
+
+  <!--____________________________________________________________________-->
+  <!--      T  I  M  E     V  A  R  I  A  B  L  E  S                      -->
+  <!--____________________________________________________________________-->
+  <Time>
+    <maxTime>              30      </maxTime>
+    <initTime>             0.0     </initTime>
+    <delt_min>             0.0     </delt_min>
+    <delt_max>             1.0     </delt_max>
+    <delt_init>            1.0e-5  </delt_init>
+    <timestep_multiplier>  1.0     </timestep_multiplier>
+    <max_Timesteps>        50      </max_Timesteps>
+  </Time>
+
+  <!--____________________________________________________________________-->
+  <!--      G  R  I  D     V  A  R  I  A  B  L  E  S                      -->
+  <!--____________________________________________________________________-->
+  <Grid>
+    <BoundaryConditions>
+      <LODI>
+        <sigma>     0.27        </sigma>
+        <material>  atmosphere  </material>
+
+        <!-- far field, per named inlet region.  rho_infinity is per face:
+             per-region rho_infinity is rejected (known defect) -->
+        <rho_infinity face = "x-">   1.1792946927374306000e+00   </rho_infinity>
+        <rho_infinity face = "x+">   1.1792946927374306000e+00   </rho_infinity>
+        <rho_infinity face = "y-">   1.1792946927374306000e+00   </rho_infinity>
+        <rho_infinity face = "y+">   1.1792946927374306000e+00   </rho_infinity>
+        <vel_infinity name = "inletXminus">   [3.0, 0.0, 0.0]   </vel_infinity>
+        <vel_infinity name = "inletXplus">   [-2.0, 0.0, 0.0]   </vel_infinity>
+        <vel_infinity name = "inletYminus">   [0.0, 2.0, 0.0]   </vel_infinity>
+        <vel_infinity name = "inletYplus">   [0.0, -2.0, 0.0]   </vel_infinity>
+        <press_infinity name = "inletXminus">   101300.0   </press_infinity>
+        <press_infinity name = "inletXplus">   101325.0   </press_infinity>
+        <press_infinity name = "inletYminus">   101325.0   </press_infinity>
+        <press_infinity name = "inletYplus">   101325.0   </press_infinity>
+      </LODI>
+
+      <!-- x- inlet: LODI, driven toward vel_infinity name="inletXminus" -->
+      <Face rectangle = "x-" lower = "-0.5 -0.05 -0.0025" upper = "-0.5 0.05 0.0025" name = "inletXminus">
+        <BCType id = "0" label = "Pressure"    var = "LODI">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "Velocity"    var = "LODI">
+          <value>   [0., 0., 0.]   </value>
+        </BCType>
+        <BCType id = "0" label = "Temperature" var = "LODI">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "Density"     var = "LODI">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "scalar-f"    var = "Dirichlet">
+          <value>   4   </value>
+        </BCType>
+      </Face>
+      <!-- rest of the x- face: no-slip wall (as in stagnationPoint.ups) -->
+      <Face side = "x-">
+        <BCType id = "0" label = "Pressure"    var = "Neumann">
+          <value>   0.   </value>
+        </BCType>
+        <BCType id = "0" label = "Velocity"    var = "Dirichlet">
+          <value>   [0., 0., 0.]   </value>
+        </BCType>
+        <BCType id = "0" label = "Temperature" var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "Density"     var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "scalar-f"    var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+      </Face>
+      <!-- x+ inlet: LODI, driven toward vel_infinity name="inletXplus" -->
+      <Face rectangle = "x+" lower = "0.5 -0.05 -0.0025" upper = "0.5 0.05 0.0025" name = "inletXplus">
+        <BCType id = "0" label = "Pressure"    var = "LODI">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "Velocity"    var = "LODI">
+          <value>   [0., 0., 0.]   </value>
+        </BCType>
+        <BCType id = "0" label = "Temperature" var = "LODI">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "Density"     var = "LODI">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "scalar-f"    var = "Dirichlet">
+          <value>   2   </value>
+        </BCType>
+      </Face>
+      <!-- rest of the x+ face: no-slip wall (as in stagnationPoint.ups) -->
+      <Face side = "x+">
+        <BCType id = "0" label = "Pressure"    var = "Neumann">
+          <value>   0.   </value>
+        </BCType>
+        <BCType id = "0" label = "Velocity"    var = "Dirichlet">
+          <value>   [0., 0., 0.]   </value>
+        </BCType>
+        <BCType id = "0" label = "Temperature" var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "Density"     var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "scalar-f"    var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+      </Face>
+      <!-- y- inlet: LODI, driven toward vel_infinity name="inletYminus" -->
+      <Face rectangle = "y-" lower = "-0.05 -0.5 -0.0025" upper = "0.05 -0.5 0.0025" name = "inletYminus">
+        <BCType id = "0" label = "Pressure"    var = "LODI">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "Velocity"    var = "LODI">
+          <value>   [0., 0., 0.]   </value>
+        </BCType>
+        <BCType id = "0" label = "Temperature" var = "LODI">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "Density"     var = "LODI">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "scalar-f"    var = "Dirichlet">
+          <value>   3   </value>
+        </BCType>
+      </Face>
+      <!-- rest of the y- face: no-slip wall (as in stagnationPoint.ups) -->
+      <Face side = "y-">
+        <BCType id = "0" label = "Pressure"    var = "Neumann">
+          <value>   0.   </value>
+        </BCType>
+        <BCType id = "0" label = "Velocity"    var = "Dirichlet">
+          <value>   [0., 0., 0.]   </value>
+        </BCType>
+        <BCType id = "0" label = "Temperature" var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "Density"     var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "scalar-f"    var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+      </Face>
+      <!-- y+ inlet: LODI, driven toward vel_infinity name="inletYplus" -->
+      <Face rectangle = "y+" lower = "-0.05 0.5 -0.0025" upper = "0.05 0.5 0.0025" name = "inletYplus">
+        <BCType id = "0" label = "Pressure"    var = "LODI">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "Velocity"    var = "LODI">
+          <value>   [0., 0., 0.]   </value>
+        </BCType>
+        <BCType id = "0" label = "Temperature" var = "LODI">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "Density"     var = "LODI">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "scalar-f"    var = "Dirichlet">
+          <value>   1   </value>
+        </BCType>
+      </Face>
+      <!-- rest of the y+ face: no-slip wall (as in stagnationPoint.ups) -->
+      <Face side = "y+">
+        <BCType id = "0" label = "Pressure"    var = "Neumann">
+          <value>   0.   </value>
+        </BCType>
+        <BCType id = "0" label = "Velocity"    var = "Dirichlet">
+          <value>   [0., 0., 0.]   </value>
+        </BCType>
+        <BCType id = "0" label = "Temperature" var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "Density"     var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "0" label = "scalar-f"    var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+      </Face>
+
+      <Face side = "z-">
+        <BCType id = "0" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "0" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+    <Level>
+      <Box label = "1">
+        <lower>       [-0.5, -0.5, -0.0025]  </lower>
+        <upper>       [0.5, 0.5, 0.0025]     </upper>
+        <extraCells>  [1, 1, 1]              </extraCells>
+        <patches>     [3, 3, 1]              </patches>
+        <resolution>  [200, 200, 1]          </resolution>
+      </Box>
+    </Level>
+  </Grid>
+
+  <!--____________________________________________________________________-->
+  <!--      O  U  P  U  T     V  A  R  I  A  B  L  E  S                   -->
+  <!--____________________________________________________________________-->
+  <DataArchiver>
+    <filebase>   stagnationPoint_LODI.uda   </filebase>
+    <!-- <outputInterval>0.1</outputInterval> -->
+    <outputTimestepInterval>   10   </outputTimestepInterval>
+    <save label = "press_CC"/>
+    <save label = "rho_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "temp_CC"/>
+    <save label = "scalar-f"/>
+    <save label = "Li1"/>
+    <save label = "Li5"/>
+
+    <save label = "p.x"/>
+    <save label = "p.displacement"/>
+    <save label = "p.clone-scalar-f"/>
+    <save label = "p.clone-press_CC"/>
+    <save label = "p.particleID"/>
+    <save label = "totalSum_scalar-f"/>
+
+    <checkpoint timestepInterval = "5" cycle = "2"/>
+  </DataArchiver>
+
+  <!--____________________________________________________________________-->
+  <!--    I  C  E     P  A  R  A  M  E  T  E  R  S                        -->
+  <!--____________________________________________________________________-->
+  <CFD>
+    <cfl>   0.2   </cfl>
+    <ICE>
+      <advection type = "SecondOrder"/>
+
+      <TimeStepControl>
+        <Scheme_for_delT_calc>  aggressive  </Scheme_for_delT_calc>
+        <knob_for_speedSound>   0.001       </knob_for_speedSound>
+      </TimeStepControl>
+
+      <ImplicitSolver>
+        <max_outer_iterations>           20    </max_outer_iterations>
+        <outer_iteration_tolerance>      1e-8  </outer_iteration_tolerance>
+        <iters_before_timestep_restart>  5     </iters_before_timestep_restart>
+        <Parameters variable = "implicitPressure">
+
+          <!-- CGSolver options -->
+          <norm>      LInfinity  </norm>
+          <criteria>  Absolute   </criteria>
+
+          <!-- Hypre options -->
+          <solver>          cg      </solver>
+          <preconditioner>  pfmg    </preconditioner>
+          <tolerance>       1.e-10  </tolerance>
+          <maxiterations>   7500    </maxiterations>
+          <npre>            1       </npre>
+          <npost>           1       </npost>
+          <skip>            0       </skip>
+          <jump>            0       </jump>
+        </Parameters>
+      </ImplicitSolver>
+    </ICE>
+  </CFD>
+
+  <!--____________________________________________________________________-->
+  <!--     P  H  Y  S  I  C  A  L     C  O  N  S  T  A  N  T  S           -->
+  <!--____________________________________________________________________-->
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <!--____________________________________________________________________-->
+  <!--      material Properties and Initial Conditions                    -->
+  <!--____________________________________________________________________-->
+  <MaterialProperties>
+    <ICE>
+      <material name = "atmosphere">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     15.89e-6  </dynamic_viscosity>
+        <thermal_conductivity>  0.0       </thermal_conductivity>
+        <specific_heat>         716.0     </specific_heat>
+        <gamma>                 1.4       </gamma>
+        <geom_object>
+          <box label = "wholeDomain">
+            <min>  [-1., -1., -1.]  </min>
+            <max>  [1., 1., 1.]     </max>
+          </box>
+          <res>          [2, 2, 2]                  </res>
+          <velocity>     [0., 0., 0.]               </velocity>
+          <density>      1.1792946927374306000e+00  </density>
+          <pressure>     101325.0                   </pressure>
+          <temperature>  300.0                      </temperature>
+        </geom_object>
+      </material>
+    </ICE>
+  </MaterialProperties>
+
+  <!--______________________________________________________________________-->
+  <Models>
+    <!--____________________________________________________________________-->
+    <!--  passive scalar: enters through the inlets (see scalar-f BCs)       -->
+    <Model type = "PassiveScalar">
+      <PassiveScalar>
+        <material>   atmosphere   </material>
+        <scalar name = "f">
+          <test_conservation>   true   </test_conservation>
+
+          <constants>
+            <diffusivity>   0.0   </diffusivity>
+          </constants>
+
+          <initialization>
+            <geom_object>
+              <box label = "wholeDomain"/>
+              <scalar>   0.00   </scalar>
+            </geom_object>
+          </initialization>
+        </scalar>
+      </PassiveScalar>
+    </Model>
+
+    <!--____________________________________________________________________-->
+    <!--  tracer particles: the cell layer behind each LODI inlet region    -->
+    <Model type = "TracerParticles">
+      <TracerParticles>
+        <material>   atmosphere   </material>
+
+        <cloneVariables>
+          <CCVarLabel label = "scalar-f"/>
+          <CCVarLabel label = "press_CC"/>
+        </cloneVariables>
+
+        <tracer name = "f">
+          <!-- one box per LODI inlet: the single interior cell layer (dx = 0.005)
+               behind the inlet's <Face rectangle> -->
+          <initialization>
+            <geom_object>
+              <box label = "inlet_left">
+                <min>  [-0.5, -0.05, -1.0]  </min>
+                <max>  [-0.495, 0.05, 1.0]  </max>
+              </box>
+              <particlesPerCell>   8   </particlesPerCell>
+            </geom_object>
+            <geom_object>
+              <box label = "inlet_right">
+                <min>  [0.495, -0.05, -1.0]  </min>
+                <max>  [0.5, 0.05, 1.0]      </max>
+              </box>
+              <particlesPerCell>   8   </particlesPerCell>
+            </geom_object>
+            <geom_object>
+              <box label = "inlet_bottom">
+                <min>  [-0.05, -0.5, -1.0]  </min>
+                <max>  [0.05, -0.495, 1.0]  </max>
+              </box>
+              <particlesPerCell>   8   </particlesPerCell>
+            </geom_object>
+            <geom_object>
+              <box label = "inlet_top">
+                <min>  [-0.05, 0.495, -1.0]  </min>
+                <max>  [0.05, 0.5, 1.0]      </max>
+              </box>
+              <particlesPerCell>   8   </particlesPerCell>
+            </geom_object>
+          </initialization>
+
+          <!-- full geometry, not label references: a restart skips <initialization>,
+                 so its labels would not exist -->
+          <interiorSources>
+            <geom_object>
+              <box>
+                <min>  [-0.5, -0.05, -1.0]  </min>
+                <max>  [-0.495, 0.05, 1.0]  </max>
+              </box>
+              <particlesPerCellPerSecond>   5   </particlesPerCellPerSecond>
+            </geom_object>
+            <geom_object>
+              <box>
+                <min>  [0.495, -0.05, -1.0]  </min>
+                <max>  [0.5, 0.05, 1.0]      </max>
+              </box>
+              <particlesPerCellPerSecond>   5   </particlesPerCellPerSecond>
+            </geom_object>
+            <geom_object>
+              <box>
+                <min>  [-0.05, -0.5, -1.0]  </min>
+                <max>  [0.05, -0.495, 1.0]  </max>
+              </box>
+              <particlesPerCellPerSecond>   5   </particlesPerCellPerSecond>
+            </geom_object>
+            <geom_object>
+              <box>
+                <min>  [-0.05, 0.495, -1.0]  </min>
+                <max>  [0.05, 0.5, 1.0]      </max>
+              </box>
+              <particlesPerCellPerSecond>   5   </particlesPerCellPerSecond>
+            </geom_object>
+          </interiorSources>
+        </tracer>
+      </TracerParticles>
+    </Model>
+  </Models>
+</Uintah_specification>

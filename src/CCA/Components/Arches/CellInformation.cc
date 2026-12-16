@@ -28,8 +28,6 @@
 #include <Core/Grid/Level.h>
 #include <Core/Grid/Patch.h>
 #include <Core/Geometry/Point.h>
-#include <Core/Exceptions/InvalidValue.h>
-#include <Core/Exceptions/ParameterNotFound.h>
 #include <iostream>
 
 using namespace std;

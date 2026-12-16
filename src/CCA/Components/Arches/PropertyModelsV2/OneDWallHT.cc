@@ -1,7 +1,4 @@
 #include <CCA/Components/Arches/PropertyModelsV2/OneDWallHT.h>
-#include <CCA/Components/Arches/BoundaryCond_new.h>
-#include <Core/Datatypes/ColumnMatrix.h>
-#include <Core/Datatypes/DenseMatrix.h>
 
 
 namespace Uintah{

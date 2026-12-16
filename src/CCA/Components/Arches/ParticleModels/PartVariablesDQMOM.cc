@@ -1,6 +1,5 @@
 #include <CCA/Components/Arches/ParticleModels/PartVariablesDQMOM.h>
 #include <CCA/Components/Arches/ParticleModels/ParticleTools.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 
 namespace Uintah{
 

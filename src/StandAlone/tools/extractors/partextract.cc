@@ -46,6 +46,7 @@
 
 
 #include <Core/Disclosure/TypeDescription.h>
+#include <fstream>
 #include <Core/Geometry/Point.h>
 #include <Core/Geometry/Vector.h>
 #include <Core/Grid/Box.h>

@@ -30,6 +30,7 @@
 //#define SUPERBOX_PERFORMANCE_TESTING
 
 #include <Core/Malloc/Allocator.h>
+#include <Core/Geometry/IntVector.h>
 #include <Core/Exceptions/InternalError.h>
 
 #include <unordered_map>

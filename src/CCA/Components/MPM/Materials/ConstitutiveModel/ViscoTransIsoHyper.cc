@@ -24,7 +24,6 @@
 
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/ViscoTransIsoHyper.h>
 #include <CCA/Components/MPM/Materials/MPMMaterial.h>
-#include <CCA/Components/MPM/Solver/Solver.h>
 
 #include <CCA/Ports/DataWarehouse.h>
 
@@ -36,7 +35,6 @@
 #include <Core/Grid/Variables/VarTypes.h>
 #include <CCA/Components/MPM/Core/MPMLabel.h>
 #include <Core/Math/Matrix3.h>
-#include <Core/Math/TangentModulusTensor.h> //added this for stiffness
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Math/MinMax.h>
 //#include <iostream>

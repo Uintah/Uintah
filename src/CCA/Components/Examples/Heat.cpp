@@ -6,10 +6,8 @@
 #include <Core/Grid/Task.h>
 #include <Core/Grid/Variables/NCVariable.h>
 #include <Core/Grid/Variables/NodeIterator.h>
-#include <Core/Grid/Variables/ReductionVariable.h>
 #include <Core/Geometry/IntVector.h>
 
-#include <iostream>
 #include <vector>
 
 using namespace Uintah;

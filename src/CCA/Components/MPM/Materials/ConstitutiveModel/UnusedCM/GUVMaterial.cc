@@ -40,7 +40,6 @@
 #include <Core/Grid/Variables/NodeIterator.h> // just added
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Math/MinMax.h>
-#include <Core/Malloc/Allocator.h>
 #include <Core/Util/DebugStream.h>
 #include <fstream>
 #include <iostream>

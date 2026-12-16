@@ -1,18 +1,10 @@
-#include <CCA/Components/Arches/ArchesMaterial.h>
 #include <CCA/Components/Arches/ChemMix/MixingRxnModel.h>
 #include <CCA/Components/Arches/BoundaryCond_new.h>
-#include <CCA/Ports/Scheduler.h>
-#include <CCA/Ports/SchedulerP.h>
 
-#include <Core/Exceptions/InvalidState.h>
 #include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/Task.h>
-#include <Core/Parallel/ProcessorGroup.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/IO/UintahZlibUtil.h>
 #include <Core/Parallel/Parallel.h>
-#include <fstream>
 
 //===========================================================================
 

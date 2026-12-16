@@ -26,7 +26,6 @@
 #define UINTAH_CCA_COMPONENTS_MPM_REACTIONDIFFUSION_CONDUCTIVITYEQUATION_H
 
 #include <Core/ProblemSpec/ProblemSpecP.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
 //#include <Core/Util/Handle.h>
 
 namespace Uintah{

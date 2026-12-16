@@ -23,7 +23,6 @@
  */
 
 #include <Core/Grid/Variables/PSPatchMatlGhostRange.h>
-#include <Core/Grid/Ghost.h>
 #include <Core/Grid/Patch.h>
 
 using namespace Uintah;

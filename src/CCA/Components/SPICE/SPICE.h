@@ -77,9 +77,10 @@ namespace Uintah {
  Tasks SPICE owns, copied from ICE and then modified.  ICE marks each
  original with "SPICE owns a modified copy"; port ICE fixes to both.
    accumulateEnergySourceSinks      always (new pressure work)
-   accumulateMomentumSourceSinks    always (<interfaceShear> model)
+   accumulateMomentumSourceSinks    always (cut-cell gas force, wall shear)
    computeLagrangianSpecificVolume  always (thermal expansion scaled by TMV)
-   advectAndAdvanceInTime           always (total-energy advection, KT fluxes)
+   advectAndAdvanceInTime           always (total-energy advection, KT fluxes,
+                                    FSPICE small-cell merging)
    computeVel_FC                    KT with <faceVelocity> on
    computePressFC                   KT with <facePressure> on
    computeDelPressAndUpdatePressCC  KT on
@@ -87,9 +88,12 @@ namespace Uintah {
 
  MPM materials: the tasks above also carry the gas-solid interface models
  FSPICE (SPICE + MPM) uses: KT next to solid cells (ktOpen face weights),
- no-penetration transport (<interfaceTransport> donorAcceptor), the
- particle-aware exchange (SPICE/Exchange), interface conduction and wall
- shear, and the frozen-solid PITCH restart.  All of it is inert without
+ the cut-cell transport (<interfaceTransport> donorAcceptor: aperture
+ fluxes, small-cell mixing and merging, second-order values next to the
+ surface through CentralUpwindAdvector::setWallStencil), the exchange
+ lock limited to trace gas (SPICE/Exchange), the cut-cell gas's own
+ pressure force and work (with its entropy bound), wall conduction and
+ wall shear, and the frozen-solid PITCH restart.  All of it is inert without
  MPM materials.  The stand-alone SPICE component rejects MPM materials;
  FSPICE runs SPICE "hosted" (setHostedByFSPICE) on its own ICE setup.
  See Docs/PIMPLE_KT_method.pdf.
@@ -172,6 +176,12 @@ ______________________________________________________________________*/
                                  const MaterialSubset*,
                                  const MaterialSet   * );
 
+    //  SPICE's copy of ICE::scheduleViscousShearStress: the same stresses, plus
+    //  the viscous dissipation inside the gas (viscousHeat_CC)
+    void scheduleViscousShearStress( SchedulerP        &,
+                                     const PatchSet    *,
+                                     const MaterialSet * ice_matls );
+
     void scheduleAccumulateMomentumSourceSinks( SchedulerP          &,
                                                 const PatchSet      *,
                                                 const MaterialSubset*,
@@ -197,6 +207,15 @@ ______________________________________________________________________*/
                                          const PatchSet      *,
                                          const MaterialSubset*,
                                          const MaterialSet   * );
+
+    //  FSPICE step D1 (static walls): Colella et al. (2006) hybrid update with
+    //  redistribution of the advected state in cut cells (redistributeCutCells)
+    void scheduleRedistributeCutCells( SchedulerP          &,
+                                       const PatchSet      *,
+                                       const MaterialSubset* ice_mss,
+                                       const MaterialSubset* mpm_mss,
+                                       const MaterialSet   * ice_matls );
+    bool cutRedistributeOn() const { return d_cutRedistribute; }
 
     //__________________________________
     //  P I M P L E   outer loop (sub-scheduler)
@@ -269,6 +288,12 @@ ______________________________________________________________________*/
                          DataWarehouse        *,
                          DataWarehouse        * );
 
+    void viscousShearStress( const ProcessorGroup *,
+                             const PatchSubset    * patches,
+                             const MaterialSubset * matls,
+                             DataWarehouse        *,
+                             DataWarehouse        * );
+
     void accumulateMomentumSourceSinks( const ProcessorGroup *,
                                         const PatchSubset    * patches,
                                         const MaterialSubset * matls,
@@ -281,9 +306,9 @@ ______________________________________________________________________*/
                                           DataWarehouse        *,
                                           DataWarehouse        * );
 
-    //  <interfaceExchange> conduction (MPM materials): heat conducted across
-    //  the gas/solid interface, as energy sources (J per step) for the gas
-    //  and for each MPM material (in MPM material order)
+    //  wall conduction (MPM materials): heat conducted across the gas/solid
+    //  surface, as energy sources (J per step) for the gas and for each MPM
+    //  material (in MPM material order)
     void interfaceConduction( const Patch                       * patch,
                               DataWarehouse                     * old_dw,
                               DataWarehouse                     * new_dw,
@@ -291,8 +316,9 @@ ______________________________________________________________________*/
                               CCVariable<double>                & gasSrc,
                               std::vector< CCVariable<double> > & solidSrc );
 
-    //  <interfaceShear> model (MPM materials): wall shear between the gas and
-    //  each MPM material (momentum per step) and the heat it dissipates
+    //  wall shear (MPM materials, a gas with <dynamic_viscosity>): shear
+    //  between the gas and each MPM material (momentum per step) and the heat
+    //  it dissipates
     void interfaceShear( const Patch                       * patch,
                          DataWarehouse                     * old_dw,
                          DataWarehouse                     * new_dw,
@@ -312,6 +338,12 @@ ______________________________________________________________________*/
                                  const MaterialSubset * matls,
                                  DataWarehouse        *,
                                  DataWarehouse        * );
+
+    void redistributeCutCells( const ProcessorGroup *,
+                               const PatchSubset    * patches,
+                               const MaterialSubset * matls,
+                               DataWarehouse        *,
+                               DataWarehouse        * );
 
     void pitchCopyModelSources( const ProcessorGroup *,
                                  const PatchSubset    * patches,
@@ -375,6 +407,9 @@ ______________________________________________________________________*/
       IntVector  hi;
       IntVector  periodic;
       const AT * open{nullptr};   // ktOpen_FC (MPM materials only), else nullptr
+      //  FSPICE cut cells (step A): the gas pressure at the open part of face R
+      //  and its weight against the stock face pressure; false where the stock stays
+      const std::function<bool(const IntVector &, double &, double &)> * cutFace{nullptr};
     };
 
     template<class T, class AT> void computeVelFace( int dir, CellIterator it,
@@ -423,6 +458,7 @@ ______________________________________________________________________*/
 
     Ghost::GhostType  m_gn  = Ghost::None;
     Ghost::GhostType  m_gac = Ghost::AroundCells;
+    const int         m_nCutGhost = 4;   // ghost layers of the cut-cell classification inputs (computeCentralFluxes)
 
     //__________________________________
     //  CentralUpwind (Kurganov-Tadmor) options, <CFD><SPICE><CentralUpwind>
@@ -435,15 +471,10 @@ ______________________________________________________________________*/
     bool        d_ktPressureFlux{true};
 
     //  KT next to MPM solids, <CFD><SPICE><CentralUpwind>.  Read only when
-    //  MPM materials exist; the defaults then are donorAcceptor, conduction
-    //  and model (see problemSetup).
+    //  MPM materials exist; the default then is donorAcceptor (see problemSetup).
     double d_ktSolidCellFrac{1.0e-3};   // <solidCellFrac>: MPM solid vol-fraction above which a cell counts as solid (KT off on its faces)
     bool   d_ktInterfaceDA{false};      // <interfaceTransport> donorAcceptor: no-penetration gas transport at gas/solid faces
     double d_ktCoveredSolid{0.9};       // solid fraction (solidVolFracP_CC) at or above which a cell counts as covered by the solid
-    bool   d_ktInterfaceExch{false};    // <interfaceExchange> particles: no gas-MPM heat exchange where no particles are
-    bool   d_ktInterfaceCond{false};    // <interfaceExchange> conduction: particles + conduction across the gas/solid interface
-    bool   d_ktInterfaceSlip{false};    // <interfaceShear> slip: no tangential gas-MPM momentum exchange where no particles are
-    bool   d_ktInterfaceShear{false};   // <interfaceShear> model: slip + the wall shear of SPICE::interfaceShear
 
     //  KT with MPM materials: the MPM materials' vol_frac in the pressure
     //  equation keeps a SecondOrder advector (the KT one is for the gas only)
@@ -461,7 +492,7 @@ ______________________________________________________________________*/
     //__________________________________
     //  PITCH outer-loop options, <CFD><SPICE><PITCH>
     int    d_pitchOuter{1};       // nOuterCorrectors; 1 = PITCH off
-    int    d_pitchNCorr{1};       // nCorrectors (impICE only, future)
+    int    d_pitchNCorr{1};       // nCorrectors: reserved (read and checked, not used yet; impICE only, future)
     double d_pitchTheta{0.5};     // Crank-Nicolson weight
     double d_pitchTol{0.0};       // 0 = fixed iteration count
 
@@ -473,6 +504,11 @@ ______________________________________________________________________*/
     // One "<tvar>_adv0" label per transported variable (see
     // pitchTvarAdv0Label()).
     std::vector<const VarLabel*> d_pitchTvarAdv0Labels;
+
+    //  steps D1/D2: on (FSPICE cut cells), and one "<tvar>_cutDelta" label
+    //  per transported variable (the advected change, as d_pitchTvarAdv0Labels)
+    bool d_cutRedistribute{false};
+    std::vector<const VarLabel*> d_cutDeltaTvarLabels;
 
     //__________________________________
     //  FSPICE: MPM materials allowed, and the PITCH hooks (setPitchHooks)

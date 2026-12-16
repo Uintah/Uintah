@@ -25,7 +25,6 @@
 #include <Core/Grid/Task.h>
 #include <Core/Disclosure/TypeDescription.h>
 #include <Core/Exceptions/InternalError.h>
-#include <Core/Grid/Grid.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/Patch.h>
 #include <Core/Parallel/Parallel.h>

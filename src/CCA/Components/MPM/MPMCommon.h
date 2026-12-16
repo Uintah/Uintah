@@ -26,6 +26,8 @@
 #define UINTAH_HOMEBREW_MPM_COMMON_H
 
 #include <CCA/Ports/DataWarehouseP.h>
+#include <CCA/Ports/SchedulerP.h>
+#include <vector>
 #include <Core/ProblemSpec/ProblemSpecP.h>
 #include <Core/Grid/LevelP.h>
 #include <Core/Grid/MaterialManagerP.h>
@@ -34,6 +36,7 @@
 #include <Core/Util/DebugStream.h>
 
 namespace Uintah {
+  class VarLabel;
 
   class ProcessorGroup;
 

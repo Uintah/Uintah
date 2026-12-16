@@ -25,8 +25,6 @@
 #ifndef CORE_GRID_LEVEL_H
 #define CORE_GRID_LEVEL_H
 
-#include <CCA/Ports/LoadBalancer.h>
-
 #include <Core/Containers/OffsetArray1.h>
 #include <Core/Disclosure/TypeDescription.h>
 
@@ -52,6 +50,7 @@
 namespace Uintah {
 
   class PatchBVH;
+  class LoadBalancer;
   class BoundCondBase;
   class Box;
   class Patch;

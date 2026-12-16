@@ -35,14 +35,9 @@ SRCS     += \
 	$(SRCDIR)/MPMICELabel.cc
 
 PSELIBS := \
-	Core/Disclosure     \
 	Core/Exceptions     \
-	Core/Geometry       \
-	Core/GeometryPiece  \
 	Core/Grid           \
 	Core/Math           \
-	Core/Parallel       \
-	Core/ProblemSpec    \
 	Core/Util           
 
 include $(SCIRUN_SCRIPTS)/smallso_epilogue.mk

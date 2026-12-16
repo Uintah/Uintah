@@ -23,7 +23,6 @@
  */
 
 #include <CCA/Components/Regridder/TiledRegridder.h>
-#include <CCA/Ports/ApplicationInterface.h>
 #include <CCA/Ports/LoadBalancer.h>
 #include <CCA/Ports/Scheduler.h>
 

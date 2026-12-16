@@ -46,11 +46,6 @@ ifeq ($(BUILD_EXAMPLES),yes)
   EXAMPLES :=$(SRCDIR)/Examples
 endif
 
-# Heat
-ifeq ($(BUILD_HEAT),yes)
-  HEAT := $(SRCDIR)/Heat
-endif
-
 # ICE
 ifeq ($(BUILD_ICE),yes)
   ICE := $(SRCDIR)/ICE

@@ -28,8 +28,6 @@
 #include <Core/Math/Matrix3.h>
 #include <Core/Math/TangentModulusTensor.h>
 #include <Core/ProblemSpec/ProblemSpecP.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
-#include <Core/Math/TangentModulusTensor.h>
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/PlasticityModels/PlasticityState.h>
 
 namespace Uintah {

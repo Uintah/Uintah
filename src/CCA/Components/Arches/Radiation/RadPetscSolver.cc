@@ -27,21 +27,9 @@
 #include <CCA/Components/Arches/Radiation/RadPetscSolver.h>
 
 #include <CCA/Components/Arches/Arches.h>
-#include <CCA/Components/Arches/ArchesLabel.h>
 #include <CCA/Components/Arches/ArchesVariables.h>
-#include <CCA/Components/Arches/BoundaryCondition.h>
-#include <CCA/Components/Arches/Discretization.h>
 #include <CCA/Components/Arches/PetscCommon.h>
-#include <CCA/Components/Arches/Source.h>
-#include <CCA/Components/Arches/StencilMatrix.h>
-#include <CCA/Ports/DataWarehouse.h>
-#include <CCA/Ports/LoadBalancer.h>
-#include <CCA/Ports/Scheduler.h>
-#include <Core/Exceptions/InvalidValue.h>
 #include <Core/Exceptions/UintahPetscError.h>
-#include <Core/Grid/Level.h>
-#include <Core/Grid/Task.h>
-#include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <vector>

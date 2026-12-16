@@ -33,7 +33,6 @@
 #include <CCA/Ports/Scheduler.h>
 #include <Core/Grid/Patch.h>
 #include <cmath>
-#include <iomanip>
 
 using namespace Uintah;
 using namespace std;

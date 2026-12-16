@@ -25,30 +25,21 @@
 //----- Properties.cc --------------------------------------------------
 #include <CCA/Components/Arches/Properties.h>
 #include <CCA/Components/Arches/ArchesLabel.h>
-# include <CCA/Components/Arches/ChemMix/ClassicTableInterface.h>
-# include <CCA/Components/Arches/ChemMix/ColdFlow.h>
-# include <CCA/Components/Arches/ChemMix/ConstantProps.h>
-#include <CCA/Components/Arches/ArchesMaterial.h>
 #include <CCA/Components/Arches/CellInformationP.h>
 #include <CCA/Components/Arches/CellInformation.h>
 #include <CCA/Components/Arches/PhysicalConstants.h>
 #include <CCA/Components/Arches/TimeIntegratorLabel.h>
-#include <CCA/Components/Arches/TransportEqns/EqnFactory.h>
 #include <CCA/Components/Arches/TransportEqns/EqnBase.h>
 
 #include <CCA/Ports/Scheduler.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <Core/Grid/Variables/PerPatch.h>
-#include <Core/Grid/Variables/CellIterator.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/MaterialManager.h>
 
 #include <Core/Exceptions/InvalidValue.h>
 #include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Exceptions/VariableNotFoundInGrid.h>
 #include <Core/Math/MiscMath.h>
-#include <Core/Parallel/Parallel.h>
-#include <Core/Parallel/ProcessorGroup.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 
 

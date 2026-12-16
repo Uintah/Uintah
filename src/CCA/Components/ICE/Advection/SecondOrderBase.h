@@ -44,31 +44,14 @@ public:
   SecondOrderBase();
   virtual ~SecondOrderBase();
   
-  template<class T> 
-  void limitedGradient(const CCVariable<T>& q_CC,
-                       const Patch* patch,
-                       DataWarehouse* new_dw,
-                       const CCVariable<vertex<T> >& q_vertex, 
-                       CCVariable<T>& q_grad_x,    
-                       CCVariable<T>& q_grad_y,    
-                       CCVariable<T>& q_grad_z);   
-                                                   
-  template<class T> 
-  void Q_vertex( const bool useCompatibleFluxes,
-                 const CCVariable<T>& q_CC,
-                 CCVariable<vertex<T> >& q_vertex,
-                 const Patch* patch,
-                 const CCVariable<T>& q_grad_x,  
-                 const CCVariable<T>& q_grad_y,  
-                 const CCVariable<T>& q_grad_z); 
-  
-                                 
-  template<class T> 
-  void q_CCMaxMin(const CCVariable<T>& q_CC,
-                  const Patch* patch,
-                  CCVariable<T>& q_CC_max, 
-                  CCVariable<T>& q_CC_min);
-                           
+  template<class T>
+  void limitedGradient( const bool useCompatibleFluxes,
+                        const CCVariable<T>& q_CC,
+                        const Patch* patch,
+                        CCVariable<T>& q_grad_x,
+                        CCVariable<T>& q_grad_y,
+                        CCVariable<T>& q_grad_z);
+
   template<class T>                                    
   void gradQ( const CCVariable<T>& q_CC,
               const Patch* patch,
@@ -91,9 +74,8 @@ public:
                      const CCVariable<double>& mass,
                      CCVariable<T>& q_CC);
                        
-  CCVariable<fflux> d_r_out_x;
-  CCVariable<fflux> d_r_out_y; 
-  CCVariable<fflux> d_r_out_z;
+  // thickness of the slab leaving each face of a cell: TOP, BOTTOM, RIGHT, LEFT, FRONT, BACK
+  CCVariable<fflux> d_slabThickness;
   CCVariable<vertex<double> > d_mass_massVertex;
   
   bool d_smokeOnOff; 
@@ -211,157 +193,6 @@ SecondOrderBase::gradQ( const CCVariable<T>& q_CC,
   }
 }
 /*_____________________________________________________________________
-Function~  q_CCMaxMin
-Purpose~   This calculates the max and min values of q_CC from the surrounding
-           cells
-_____________________________________________________________________*/
-template <class T>
-void
-SecondOrderBase::q_CCMaxMin(const CCVariable<T>& q_CC,
-                            const Patch* patch,
-                            CCVariable<T>& q_CC_max, 
-                            CCVariable<T>& q_CC_min)
-{  
-  int NGC =1;  // number of ghostCells
-  for(CellIterator iter = patch->getCellIterator(NGC); !iter.done(); iter++) {  
-
-    const IntVector& c = *iter;
-       
-    IntVector r = c + IntVector( 1, 0, 0);
-    IntVector l = c + IntVector(-1, 0, 0);
-    IntVector t = c + IntVector( 0, 1, 0);
-    IntVector b = c + IntVector( 0,-1, 0);
-    IntVector f = c + IntVector( 0, 0, 1);    
-    IntVector bk= c + IntVector( 0, 0,-1); 
-
-    T max_tmp, min_tmp;
-    T q_R  = q_CC[r];      // optimization mimize number of [] calls
-    T q_L  = q_CC[l];
-    T q_T  = q_CC[t];
-    T q_B  = q_CC[b];
-    T q_F  = q_CC[f];
-    T q_BK = q_CC[bk];
-        
-    max_tmp = Max( q_R, q_L );
-    max_tmp = Max( max_tmp, q_T );
-    max_tmp = Max( max_tmp, q_B );
-    max_tmp = Max( max_tmp, q_F );
-    max_tmp = Max( max_tmp, q_BK );
-    
-    min_tmp = Min( q_R, q_L );
-    min_tmp = Min( min_tmp, q_T );
-    min_tmp = Min( min_tmp, q_B );
-    min_tmp = Min( min_tmp, q_F );
-    min_tmp = Min( min_tmp, q_BK );
-
-    q_CC_max[c] = max_tmp;
-    q_CC_min[c] = min_tmp;
-  }
-
-  //__________________________________
-  //Coarse fine interface faces
-  std::vector<Patch::FaceType>  faces;
-  patch->getCoarseFaces(faces);
-  IntVector cl = patch->getExtraCellLowIndex();
-  IntVector ch = patch->getExtraCellHighIndex() - IntVector(1,1,1);
-  Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;
-  
-  std::vector<Patch::FaceType>::const_iterator f_iter;
-  for (f_iter  = faces.begin(); f_iter != faces.end(); ++f_iter){
-    Patch::FaceType face = *f_iter; 
-  
-    for (CellIterator iter=patch->getFaceIterator(face, MEC); !iter.done(); iter++) {
-      const IntVector& c = *iter;
-      T max_tmp, min_tmp;
-      
-      max_tmp = T(-DBL_MAX);
-      min_tmp = T(DBL_MAX);
-
-      for (int dir=0; dir<3; dir++ ) {
-        IntVector R = c;
-        IntVector L = c;
-        R[dir] += 1;
-        L[dir] -= 1;
-        
-        // intersection with the patch boundary
-        L[dir] = Max(cl[dir], L[dir]);
-        R[dir] = Min(ch[dir], R[dir]);
-         
-        max_tmp = Max(max_tmp, q_CC[R]);
-        min_tmp = Min(min_tmp, q_CC[L]);
-      }
-      q_CC_max[c] = max_tmp;
-      q_CC_min[c] = min_tmp;
-    }
-  }  //face loop
-}                                                   
-
-/*_____________________________________________________________________
- Function~ q_vertex
- Purpose   compute q_vertex with gradient limited gradients 
-           Equation 3.3.5 of reference.  Note that there 2 different
-           equations depending on if q_CC is mass specific and we're using
-           compatible flux formulation
-_____________________________________________________________________*/
-template<class T> 
-void
-SecondOrderBase::Q_vertex( const bool usingCompatibleFluxes,
-                           const CCVariable<T>& q_CC,
-                           CCVariable<vertex<T> >& q_vertex,
-                           const Patch* patch,
-                              const CCVariable<T>& q_grad_x,
-                              const CCVariable<T>& q_grad_y,
-                              const CCVariable<T>& q_grad_z)
-{
-  Vector dx = patch->dCell();
-  double dx_2 = dx.x()/2.0;  // distance from cell center to vertex
-  double dy_2 = dx.y()/2.0;
-  double dz_2 = dx.z()/2.0;
-  int NGC =1;  // number of ghostCells
-  
-  if(!usingCompatibleFluxes) {        // non-compatible advection
-    for(CellIterator iter = patch->getCellIterator(NGC); !iter.done(); iter++) { 
-      const IntVector& c = *iter;
-
-      T xterm = q_grad_x[c] * dx_2;
-      T yterm = q_grad_y[c] * dy_2;
-      T zterm = q_grad_z[c] * dz_2;
-      T q = q_CC[c];
-      
-      vertex<T>& q_vrtx = q_vertex[c];
-      q_vrtx.d_vrtx[0] = q + (-xterm - yterm - zterm);
-      q_vrtx.d_vrtx[1] = q + (-xterm - yterm + zterm);
-      q_vrtx.d_vrtx[2] = q + (-xterm + yterm - zterm);     
-      q_vrtx.d_vrtx[3] = q + (-xterm + yterm + zterm);
-      q_vrtx.d_vrtx[4] = q + (xterm - yterm - zterm);
-      q_vrtx.d_vrtx[5] = q + (xterm - yterm + zterm);    
-      q_vrtx.d_vrtx[6] = q + (xterm + yterm - zterm);
-      q_vrtx.d_vrtx[7] = q + (xterm + yterm + zterm);
-    }
-  }
-  if(usingCompatibleFluxes) {         // compatible advection
-    for(CellIterator iter = patch->getCellIterator(NGC); !iter.done(); iter++) {  
-      const IntVector& c = *iter;
-      T xterm = q_grad_x[c] * dx_2;
-      T yterm = q_grad_y[c] * dy_2;
-      T zterm = q_grad_z[c] * dz_2;
-      
-      T q = q_CC[c];
-      vertex<T>& q_vrtx = q_vertex[c];
-      const vertex<double>& mass_ratio = d_mass_massVertex[c];
-      
-      q_vrtx.d_vrtx[0] = q + (-xterm - yterm - zterm) * mass_ratio.d_vrtx[0];
-      q_vrtx.d_vrtx[1] = q + (-xterm - yterm + zterm) * mass_ratio.d_vrtx[1];
-      q_vrtx.d_vrtx[2] = q + (-xterm + yterm - zterm) * mass_ratio.d_vrtx[2];     
-      q_vrtx.d_vrtx[3] = q + (-xterm + yterm + zterm) * mass_ratio.d_vrtx[3];
-      q_vrtx.d_vrtx[4] = q + (xterm - yterm - zterm)  * mass_ratio.d_vrtx[4];
-      q_vrtx.d_vrtx[5] = q + (xterm - yterm + zterm)  * mass_ratio.d_vrtx[5];    
-      q_vrtx.d_vrtx[6] = q + (xterm + yterm - zterm)  * mass_ratio.d_vrtx[6];
-      q_vrtx.d_vrtx[7] = q + (xterm + yterm + zterm)  * mass_ratio.d_vrtx[7];
-    }
-  }
-}
-/*_____________________________________________________________________
  Function~ convertFlux_to_primitive.
  Purpose: - IF using compatible fluxes convert flux into primitive variable  
           - For compatible fluxes, q_CC MUST be a mass-specific quantity
@@ -398,90 +229,291 @@ SecondOrderBase::flux_to_primitive( const bool useCompatibleFluxes,
   }
 }
 /*_____________________________________________________________________
- Function~ limitedGradient
+ Helpers for limitedGradient.  They are inline templates in their own
+ namespace, so the compiler folds them back into the cell loop.
+_____________________________________________________________________*/
+namespace limiter {
+
+// cell ranges (high is exclusive) of the coarse fine interface faces
+struct CoarseFineBoxes {
+  std::vector<IntVector> low;
+  std::vector<IntVector> high;
+};
+
+/*_____________________________________________________________________
+ Function~ coarseFineBoxes
+ Purpose   Save the cell range of each coarse fine interface face of the patch
+_____________________________________________________________________*/
+inline CoarseFineBoxes coarseFineBoxes( const Patch* patch )
+{
+  std::vector<Patch::FaceType> faces;
+  patch->getCoarseFaces(faces);
+
+  CoarseFineBoxes boxes;
+  for (size_t i = 0; i < faces.size(); i++) {
+    CellIterator faceCells = patch->getFaceIterator(faces[i], Patch::ExtraMinusEdgeCells);
+    boxes.low.push_back(  faceCells.begin() );
+    boxes.high.push_back( faceCells.end() );
+  }
+  return boxes;
+}
+
+/*_____________________________________________________________________
+ Function~ isOnCoarseFineFace
+ Purpose   Is cell c inside one of the coarse fine interface face ranges
+_____________________________________________________________________*/
+inline bool isOnCoarseFineFace( const IntVector& c,
+                                const CoarseFineBoxes& boxes )
+{
+  bool onFace = false;
+  for (size_t i = 0; i < boxes.low.size(); i++) {
+    const IntVector& lo = boxes.low[i];
+    const IntVector& hi = boxes.high[i];
+    if ( c.x() >= lo.x() && c.x() < hi.x() &&
+         c.y() >= lo.y() && c.y() < hi.y() &&
+         c.z() >= lo.z() && c.z() < hi.z() ) {
+      onFace = true;
+    }
+  }
+  return onFace;
+}
+
+/*_____________________________________________________________________
+ Function~ vertexValues
+ Purpose   Q_CC extrapolated to the 8 cell vertices, Equation 3.3.5 of reference
 _____________________________________________________________________*/
 template <class T>
-void SecondOrderBase::limitedGradient(const CCVariable<T>& q_CC,
-                                      const Patch* patch,
-                                      DataWarehouse* new_dw,
-                                      const CCVariable<vertex<T> >& q_vertex,
-                                          CCVariable<T>& q_grad_x,
-                                          CCVariable<T>& q_grad_y,
-                                          CCVariable<T>& q_grad_z)
+inline void vertexValues( const T& Q_CC,
+                          const T& xTerm,
+                          const T& yTerm,
+                          const T& zTerm,
+                          vertex<T>& vertexVal )
 {
-  T  frac,temp, zero(0.);
-  T  gradLim_max, gradLim_min;
-  T unit = T(1.0);
-  T SN = T(d_SMALL_NUM);
-    
-  CCVariable<T> q_CC_max, q_CC_min;
-  Ghost::GhostType  gac = Ghost::AroundCells;
-  new_dw->allocateTemporary(q_CC_max, patch,gac,1);
-  new_dw->allocateTemporary(q_CC_min, patch,gac,1);
-   
-  q_CCMaxMin( q_CC, patch, q_CC_max, q_CC_min); 
+  vertexVal.d_vrtx[0] = Q_CC + (-xTerm - yTerm - zTerm);
+  vertexVal.d_vrtx[1] = Q_CC + (-xTerm - yTerm + zTerm);
+  vertexVal.d_vrtx[2] = Q_CC + (-xTerm + yTerm - zTerm);
+  vertexVal.d_vrtx[3] = Q_CC + (-xTerm + yTerm + zTerm);
+  vertexVal.d_vrtx[4] = Q_CC + (xTerm - yTerm - zTerm);
+  vertexVal.d_vrtx[5] = Q_CC + (xTerm - yTerm + zTerm);
+  vertexVal.d_vrtx[6] = Q_CC + (xTerm + yTerm - zTerm);
+  vertexVal.d_vrtx[7] = Q_CC + (xTerm + yTerm + zTerm);
+}
 
-#ifdef DUMP_LIMITER  
+/*_____________________________________________________________________
+ Function~ vertexValuesCompatible
+ Purpose   Same as vertexValues, for mass specific Q_CC with compatible fluxes
+_____________________________________________________________________*/
+template <class T>
+inline void vertexValuesCompatible( const T& Q_CC,
+                                    const T& xTerm,
+                                    const T& yTerm,
+                                    const T& zTerm,
+                                    const vertex<double>& massRatio,
+                                    vertex<T>& vertexVal )
+{
+  vertexVal.d_vrtx[0] = Q_CC + (-xTerm - yTerm - zTerm) * massRatio.d_vrtx[0];
+  vertexVal.d_vrtx[1] = Q_CC + (-xTerm - yTerm + zTerm) * massRatio.d_vrtx[1];
+  vertexVal.d_vrtx[2] = Q_CC + (-xTerm + yTerm - zTerm) * massRatio.d_vrtx[2];
+  vertexVal.d_vrtx[3] = Q_CC + (-xTerm + yTerm + zTerm) * massRatio.d_vrtx[3];
+  vertexVal.d_vrtx[4] = Q_CC + (xTerm - yTerm - zTerm)  * massRatio.d_vrtx[4];
+  vertexVal.d_vrtx[5] = Q_CC + (xTerm - yTerm + zTerm)  * massRatio.d_vrtx[5];
+  vertexVal.d_vrtx[6] = Q_CC + (xTerm + yTerm - zTerm)  * massRatio.d_vrtx[6];
+  vertexVal.d_vrtx[7] = Q_CC + (xTerm + yTerm + zTerm)  * massRatio.d_vrtx[7];
+}
+
+/*_____________________________________________________________________
+ Function~ vertexMaxMin
+ Purpose   Max and min of the 8 vertex values
+_____________________________________________________________________*/
+template <class T>
+inline void vertexMaxMin( const vertex<T>& vertexVal,
+                          T& vertexMax,
+                          T& vertexMin )
+{
+  vertexMax = vertexVal.d_vrtx[0];
+  vertexMin = vertexVal.d_vrtx[0];
+  for (int i=1;i<8;i++){
+    vertexMax = Max(vertexMax, vertexVal.d_vrtx[i]);
+    vertexMin = Min(vertexMin, vertexVal.d_vrtx[i]);
+  }
+}
+
+/*_____________________________________________________________________
+ Function~ neighborMaxMin
+ Purpose   Max and min of the 6 neighboring cell-centered values
+_____________________________________________________________________*/
+template <class T>
+inline void neighborMaxMin( const CCVariable<T>& q_CC,
+                            const IntVector& c,
+                            T& nbrMax,
+                            T& nbrMin )
+{
+  T qRight  = q_CC[c + IntVector( 1, 0, 0)];
+  T qLeft   = q_CC[c + IntVector(-1, 0, 0)];
+  T qTop    = q_CC[c + IntVector( 0, 1, 0)];
+  T qBottom = q_CC[c + IntVector( 0,-1, 0)];
+  T qFront  = q_CC[c + IntVector( 0, 0, 1)];
+  T qBack   = q_CC[c + IntVector( 0, 0,-1)];
+
+  nbrMax = Max( qRight, qLeft );
+  nbrMax = Max( nbrMax, qTop );
+  nbrMax = Max( nbrMax, qBottom );
+  nbrMax = Max( nbrMax, qFront );
+  nbrMax = Max( nbrMax, qBack );
+
+  nbrMin = Min( qRight, qLeft );
+  nbrMin = Min( nbrMin, qTop );
+  nbrMin = Min( nbrMin, qBottom );
+  nbrMin = Min( nbrMin, qFront );
+  nbrMin = Min( nbrMin, qBack );
+}
+
+/*_____________________________________________________________________
+ Function~ coarseFineMaxMin
+ Purpose   One-sided version of neighborMaxMin for cells on a coarse fine
+           face.  The neighbors are clamped to the cell range [cl, ch] of
+           the patch.
+_____________________________________________________________________*/
+template <class T>
+inline void coarseFineMaxMin( const CCVariable<T>& q_CC,
+                              const IntVector& c,
+                              const IntVector& cl,
+                              const IntVector& ch,
+                              T& nbrMax,
+                              T& nbrMin )
+{
+  nbrMax = T(-DBL_MAX);
+  nbrMin = T(DBL_MAX);
+
+  for (int dir=0; dir<3; dir++ ) {
+    IntVector rightCell = c;
+    IntVector leftCell  = c;
+    rightCell[dir] += 1;
+    leftCell[dir]  -= 1;
+
+    leftCell[dir]  = Max(cl[dir], leftCell[dir]);
+    rightCell[dir] = Min(ch[dir], rightCell[dir]);
+
+    nbrMax = Max(nbrMax, q_CC[rightCell]);
+    nbrMin = Min(nbrMin, q_CC[leftCell]);
+  }
+}
+
+/*_____________________________________________________________________
+ Function~ gradientLimiter
+ Purpose   Fraction of the gradient that keeps the vertex values within the
+           max and min of the neighboring cells
+_____________________________________________________________________*/
+template <class T>
+inline T gradientLimiter( const T& Q_CC,
+                          const T& vertexMax,
+                          const T& vertexMin,
+                          const T& nbrMax,
+                          const T& nbrMin )
+{
+  T zero(0.);
+  T unit = T(1.0);
+  T smallNum = T(d_SMALL_NUM);
+
+  T frac = (nbrMax - Q_CC + smallNum)/(vertexMax - Q_CC + smallNum);
+  T gradLimMax = Max(zero, frac);
+
+  frac = (nbrMin - Q_CC + smallNum)/(vertexMin - Q_CC + smallNum);
+  T gradLimMin = Max(zero, frac);
+
+  T temp = Min(unit, gradLimMax);
+  temp = Min(temp, gradLimMin);
+  return temp;
+}
+}  // end namespace limiter
+
+/*_____________________________________________________________________
+ Function~ limitedGradient
+ Purpose   Limit the gradients of q_CC so that the values extrapolated to
+           the 8 cell vertices stay within the max and min of the 6
+           neighboring cell-centered values.  The vertex values and the
+           neighbor max/min are evaluated in local variables, so no
+           temporary arrays are needed.
+           There are 2 different equations for the vertex values depending on
+           if q_CC is mass specific and we're using compatible fluxes.
+           d_mass_massVertex must be set before calling this with compatible
+           fluxes (see mass_massVertex_ratio).
+_____________________________________________________________________*/
+template <class T>
+void SecondOrderBase::limitedGradient( const bool usingCompatibleFluxes,
+                                       const CCVariable<T>& q_CC,
+                                       const Patch* patch,
+                                       CCVariable<T>& q_grad_x,
+                                       CCVariable<T>& q_grad_y,
+                                       CCVariable<T>& q_grad_z)
+{
+  Vector dx = patch->dCell();
+  double halfDx = dx.x()/2.0;  // distance from cell center to vertex
+  double halfDy = dx.y()/2.0;
+  double halfDz = dx.z()/2.0;
+
+  limiter::CoarseFineBoxes cfBoxes = limiter::coarseFineBoxes( patch );
+  IntVector cl = patch->getExtraCellLowIndex();
+  IntVector ch = patch->getExtraCellHighIndex() - IntVector(1,1,1);
+
+#ifdef DUMP_LIMITER
   static int counter;
   FILE *fp;
   if(d_smokeOnOff){
     ostringstream fname;
     fname<<"limiter/"<<counter<< ".dat";
     std::string filename = fname.str();
-    
+
     fp = fopen(filename.c_str(), "w");
     counter +=1;
   }
 # endif
 
-  //__________________________________
   //  At patch boundaries you need to extend
   // the computational footprint by one cell in ghostCells
   int NGC =1;  // number of ghostCells
-  for(CellIterator iter = patch->getCellIterator(NGC); !iter.done(); iter++) {  
+  for(CellIterator iter = patch->getCellIterator(NGC); !iter.done(); iter++) {
     const IntVector& c = *iter;
 
-    T q_vrtx_max, q_vrtx_min;
-    T Q_CC = q_CC[c];
-    
-    //__________________________________
-    // q_vertex (max/min)   
-    q_vrtx_max = q_vertex[c].d_vrtx[0];
-    q_vrtx_min = q_vertex[c].d_vrtx[0];
-    
-    for (int i=1;i<8;i++){
-      q_vrtx_max = Max(q_vrtx_max,q_vertex[c].d_vrtx[i]);
-      q_vrtx_min = Min(q_vrtx_min,q_vertex[c].d_vrtx[i]);
+    T Q_CC  = q_CC[c];
+    T xTerm = q_grad_x[c] * halfDx;
+    T yTerm = q_grad_y[c] * halfDy;
+    T zTerm = q_grad_z[c] * halfDz;
+
+    vertex<T> qVrtx;
+    if(!usingCompatibleFluxes) {
+      limiter::vertexValues( Q_CC, xTerm, yTerm, zTerm, qVrtx );
+    } else {
+      limiter::vertexValuesCompatible( Q_CC, xTerm, yTerm, zTerm, d_mass_massVertex[c], qVrtx );
     }
-    
-    //__________________________________
-    // gradient limiter
-    frac = (q_CC_max[c] - Q_CC + SN)/(q_vrtx_max - Q_CC + SN);
-    gradLim_max = Max(zero, frac);
 
-    frac = (q_CC_min[c] - Q_CC + SN)/(q_vrtx_min - Q_CC + SN);
-    gradLim_min = Max(zero, frac);
+    T qVrtxMax, qVrtxMin;
+    limiter::vertexMaxMin( qVrtx, qVrtxMax, qVrtxMin );
 
-    temp = Min(unit, gradLim_max);
-    temp = Min(temp, gradLim_min);
-    T gradLim = temp;
-#ifdef DUMP_LIMITER    
+    T nbrMax, nbrMin;
+    if ( limiter::isOnCoarseFineFace( c, cfBoxes ) ) {
+      limiter::coarseFineMaxMin( q_CC, c, cl, ch, nbrMax, nbrMin );
+    } else {
+      limiter::neighborMaxMin( q_CC, c, nbrMax, nbrMin );
+    }
+
+    T gradLim = limiter::gradientLimiter( Q_CC, qVrtxMax, qVrtxMin, nbrMax, nbrMin );
+#ifdef DUMP_LIMITER
     if(d_smokeOnOff && c.y() == 0 && c.z() == 0){
       fprintf(fp, "%i %16.15E\n",  c.x(),gradLim);
     }
 #endif
-    
+
     q_grad_x[c] = q_grad_x[c] * gradLim;
     q_grad_y[c] = q_grad_y[c] * gradLim;
-    q_grad_z[c] = q_grad_z[c] * gradLim; 
+    q_grad_z[c] = q_grad_z[c] * gradLim;
   }
-  
-#ifdef DUMP_LIMITER  
+
+#ifdef DUMP_LIMITER
   if(d_smokeOnOff){
     fclose(fp);
   }
 #endif
-
 }
 
 } // end namespace Uintah

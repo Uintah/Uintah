@@ -24,6 +24,7 @@
  
  
 #include <CCA/Components/MPM/PhysicalBC/LoadCurve.h>
+#include <Core/ProblemSpec/ProblemSpec.h>
 
 using namespace Uintah;
 

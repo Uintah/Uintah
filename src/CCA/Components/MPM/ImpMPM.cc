@@ -72,7 +72,6 @@
 #include <Core/Geometry/Point.h>
 #include <Core/Math/MinMax.h>
 #include <CCA/Ports/LoadBalancer.h>
-#include <CCA/Ports/Output.h>
 #include <Core/Util/DebugStream.h>
 #include <CCA/Components/MPM/Solver/PetscSolver.h>
 #include <CCA/Components/MPM/Solver/SimpleSolver.h>

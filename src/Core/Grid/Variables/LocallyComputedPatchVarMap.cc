@@ -24,12 +24,9 @@
 
 #include <Core/Grid/Variables/LocallyComputedPatchVarMap.h>
 
-#include <Core/Grid/Grid.h>
 #include <Core/Grid/Level.h>
 #include <Core/Parallel/Parallel.h>
-#include <Core/Exceptions/InternalError.h>
 
-#include <iostream>
 
 using namespace Uintah;
 

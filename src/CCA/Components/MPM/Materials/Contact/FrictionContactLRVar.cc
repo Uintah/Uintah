@@ -22,7 +22,6 @@
  * IN THE SOFTWARE.
  */
 
-#include <Core/Math/Matrix3.h>
 #include <Core/Geometry/Vector.h>
 #include <Core/Geometry/IntVector.h>
 #include <Core/Grid/Level.h>

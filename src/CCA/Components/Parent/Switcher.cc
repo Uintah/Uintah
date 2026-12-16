@@ -48,7 +48,6 @@
 #include <Core/Grid/Variables/NCVariable.h>
 #include <Core/Grid/Variables/ParticleVariable.h>
 #include <Core/Grid/Variables/VarTypes.h>
-#include <Core/OS/Dir.h>
 #include <Core/Parallel/Parallel.h>
 #include <Core/Util/StringUtil.h>
 

@@ -24,17 +24,11 @@
 
 #include <CCA/Components/LoadBalancers/ParticleLoadBalancer.h>
 
-#include <CCA/Components/LoadBalancers/CostModeler.h>
-#include <CCA/Components/LoadBalancers/CostModelForecaster.h>
-#include <CCA/Components/ProblemSpecification/ProblemSpecReader.h>
 #include <CCA/Components/Schedulers/DetailedTasks.h>
 #include <CCA/Ports/ApplicationInterface.h>
 #include <CCA/Ports/DataWarehouse.h>
-#include <CCA/Ports/Regridder.h>
 #include <CCA/Ports/Scheduler.h>
 
-#include <Core/Exceptions/InternalError.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/Grid.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/Patch.h>
@@ -42,11 +36,9 @@
 #include <Core/Parallel/Parallel.h>
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Util/DebugStream.h>
-#include <Core/Util/FancyAssert.h>
 #include <Core/Util/Timers/Timers.hpp>
 
 #include <iostream> // debug only
-#include <stack>
 #include <vector>
 
 using namespace Uintah;

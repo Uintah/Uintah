@@ -24,7 +24,6 @@
 #include <cstring>              // strncpy(),
 #include <cassert>              // assert()
 #include <climits>              // ULONG_MAX
-#include <stdio.h>              // printf()
 
 // This function is provided to track the temperature in the 'SCD' histroy variable
 // instead of the 'TEMP' history variable. Otherwise it is identical to PTR_umat_stressUpdate

@@ -23,6 +23,7 @@
  */
 
 #include <CCA/Components/OnTheFlyAnalysis/controlVolume.h>
+#include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/Patch.h>
 #include <Core/Grid/Level.h>
@@ -30,8 +31,6 @@
 #include <Core/Util/DOUT.hpp>
 
 #include <iostream>
-#include <sstream>
-#include <cstdio>
 
 using namespace Uintah;
 using namespace std;

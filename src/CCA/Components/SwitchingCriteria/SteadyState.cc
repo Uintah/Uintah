@@ -32,7 +32,6 @@
 #include <Core/Grid/Variables/CellIterator.h>
 #include <CCA/Ports/Scheduler.h>
 #include <Core/Parallel/Parallel.h>
-#include <string>
 #include <iostream>
 
 using namespace std;

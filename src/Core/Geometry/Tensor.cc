@@ -42,7 +42,6 @@
 
 using namespace std;
 
-#include <cstdio>
 #include <Core/Exceptions/InternalError.h>
 
 

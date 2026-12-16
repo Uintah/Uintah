@@ -26,6 +26,7 @@
 #define __UNION_GEOMETRY_OBJECT_H__      
 
 #include <Core/GeometryPiece/GeometryPiece.h>
+#include <Core/Util/Handle.h>  // complete Handle<> needed for GeometryPieceP members
 
 #include   <vector>
 

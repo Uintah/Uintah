@@ -668,14 +668,15 @@ its copy of MPMICE's equilibration pressure.
 \midrule
 \code{computeCentralWeights} & open-face weight \code{ktOpen\_FC*}; $\kappa \to w\kappa$ \\
 \code{computeVel\_FC}, \code{computePressFC} & KT face velocity / pressure blended to the stock forms by $w$ \\
-\code{computeCentralFluxes} & donor--acceptor transport on faces with $w<1$, \code{gasFaceFrac\_FC*} \\
+\code{computeCentralFluxes} & cut-cell gas transport on faces with $w<1$ (apertures, small-cell mixing, dead cells), \code{gasFaceFrac\_FC*}; $\kappa=0$ on no-flow domain faces \\
 \code{computeDelPressAndUpdatePressCC} & MPM \code{vol\_frac} with a SecondOrder advector; complementary face partition \\
-\code{accumulateEnergySourceSinks} & mixture pressure work over all matls; placeholder gas; interface conduction and shear heat \\
-\code{accumulateMomentumSourceSinks} & interface shear \\
+\code{viscousShearStress} & SPICE's copy of ICE's: viscous dissipation; no-slip surface in \code{velTau} \\
+\code{accumulateEnergySourceSinks} & mixture pressure work; the cut-cell gas's own work; placeholder gas; surface conduction and shear heat \\
+\code{accumulateMomentumSourceSinks} & the cut-cell gas's own pressure force; surface shear \\
 \code{computeLagrangianSpecificVolume} & thermal-expansion term scaled by $\mathrm{TMV}$ (Section~\ref{sec:tmv}) \\
 \code{advectAndAdvanceInTime} & donor values on no-penetration faces \\
 \code{pimpleOuterLoop} & gas-only chain, solid cells restart from time $n$ \\
-exchange (\file{SPICE/Exchange}) & particle-aware heat exchange, tangential slip \\
+exchange (\file{SPICE/Exchange}) & gas--solid lock only for trace gas; kinematic surface faces \\
 \bottomrule
 \end{tabularx}
 \caption{SPICE tasks that carry the FSPICE gas-solid models.}\label{tab:fspice-tasks}
@@ -712,148 +713,160 @@ all ranks agreeing. The outer loop requires the scalar exchange model without co
 transfer. Known imbalance: the solid keeps the $k=0$ exchange while the gas gets the
 $\theta$-blended one.
 
-\subsection{No-penetration transport (\code{interfaceTransport donorAcceptor})}
+\subsection{Gas--solid coupling: a sharp solid and cut cells (2026-12)}\label{sec:cutcell}
 
 \paragraph{Why}
-Gas leaks into MPM solids even with the $10^{15}$ drag when gas and solid share one face
-velocity: a rigid wall's first cell fills to 0.3 gas. Every scheme, stock SecondOrder too,
-carries the \emph{donor cell's average composition} through a face; the driver is either a
-small face velocity into the wall from the gas-to-wall-cell pressure jump, or wall
-deformation. A drag or slip exchange model cannot stop this, since there is no relative
-velocity to remove: the no-penetration condition has to decide \emph{which material crosses a
-face}. KT made it worse: vanAlbada is far less compressive at a steep front than SecondOrder's
-Barth--Jespersen gradient, and the gas (KT) and MPM (SecondOrder) face fractions in the
-pressure equation did not sum to one.
+In MPMICE the solid's volume fraction is the node average of its mass. That spreads a
+face-aligned surface over two cells: the first gas cell holds 0.20--0.25 of a cell of solid,
+TMV $=1.25V$, and the $10^{15}$ exchange pins that cell's gas to the wall. The wall then sits
+half a cell into the gas, and every $\theta$-weighted term sees a gas whose volume fraction is
+not $\rho v$. FSPICE puts the solid where its particles are. Static walls then have no overlap
+cell. The gas in a cell a moving surface cuts is treated by a cut-cell (embedded boundary)
+finite-volume method. MPMICE, ICE and MPM are unchanged.
 
-\paragraph{The solid fraction}
-\code{FSPICE::computeSolidVolFracP} locates the solid with a sharp field. The nodal solid
-volume fraction $r_n = 2^{f}\sum_m g\mathrm{Volume}_m / V_\text{cell}$ ($f$ the number of
-non-periodic domain faces the node lies on) is 1 inside the solid at any compression,
-$\tfrac12$ at a face-aligned surface and 0 in the gas. A cell's solid fraction is the part of
-it where the trilinear interpolant of $r$ exceeds $\tfrac12$. EqPress's \code{vol\_frac} is not
-used: it inherits the node-averaged cell mass and smears a sharp surface over about two
-cells. Particle boxes (the first version) were dropped: MPM's deformation gradient drifts
-from the particle spacing and opened holes inside a stretched wall.
+\paragraph{The solid fraction and the apertures}
+\code{FSPICE::computeSolidVolFracP} computes the nodal solid volume fraction
+$r_n = 2^{f}\sum_m g\mathrm{Volume}_m / V_\text{cell}$ ($f$ the number of non-periodic domain faces
+the node lies on). It is 1 inside the solid at any compression, $\tfrac12$ at a face-aligned
+surface and 0 in the gas. A cell's solid fraction $s$ is the part of it where the trilinear
+interpolant of $r$ exceeds $\tfrac12$. That contour is wavy inside a cell ($\pm4$--$6^\circ$ at a
+$1\!:\!2$ slope, at any particle count), and flow along it met stagnation and suction pressures on
+alternate cut cells. So \code{FSPICE::computeSurfaceGeometry} rebuilds a flat piece in each cut cell from
+$s$ alone: an ELVIRA normal (Pilliod \& Puckett 2004; column sums of $s$ over the $3\times3(\times3)$ block,
+the candidate whose plane best fits the block's $s$) and a PLIC plane holding the cell's $s$. A face's gas
+aperture $\alpha_f$ (\code{gasAperture\_FC*}) is the gas share of the face under its cut cell's plane (the
+mean where both cells are cut; between uncut cells 0 if both are solid, else 1); for the apertures the
+plane's offset is refitted to the block's $s$ so neighbouring planes line up. A straight wall is straight in
+every cell; a face-aligned wall has no cut cell. \code{FSPICE::interpolateNCToCC\_0} gives each MPM material the volume fraction
+$\theta_m = s\times$(its share of the node-averaged solid volume), so $\rho_m=\theta_m/v_m$. The
+cell mass, velocity, temperature and specific volume stay node averages, so the
+node-to-cell and cell-to-node maps remain adjoint and mass is conserved.
 
-\paragraph{What it does}
-On faces with $w<1$, \code{SPICE::computeCentralFluxes} applies the Hirt--Nichols (1981)
-donor--acceptor rule with that solid fraction:
+\paragraph{Equilibration}
+In \code{FSPICE::computeEquilibrationPressure}, cells with real gas use ICE's start
+$\theta=\rho v$ rather than MPMICE's normalisation by TMV, which hides an overfilled cell at
+unchanged pressure. In a cut cell (room $\varphi=1-s$) the solids are held at their particle
+volume and the gas pressure is the one that fills the room. The iteration starts from that
+gas's closed-form pressure, and the solid takes no part in the Newton update. Both weights are
+linear ramps:
+\begin{itemize}[leftmargin=*]
+  \item real gas: the gas's EOS volume at $\max(p,p_\text{ref})$ over its room, from $10^{-3}$ to
+        $10^{-2}$;
+  \item cut form: $\varphi$ from $\varphi_\text{min}/4$ to $\varphi_\text{min}/2$, with
+        $\varphi_\text{min}=0.1$.
+\end{itemize}
+Trace gas inside the solid, and the rare gas a surface overran faster than predicted, keep
+MPMICE's form.
+
+\paragraph{Exchange}
+\code{InterfaceScalarExch} scales the gas--solid $K$ and $H$ by a lock weight. The weight is 1
+for trace gas (the solid's placeholder) and for the mixture fallback above, and 0 in a cut
+cell with real gas. There the solid acts on the gas through the surface only. On a face
+between a locked and an unlocked cell (the surface), every material takes the solid's face
+velocity (no penetration). Locking real gas in nearly covered cells cost the riding piston
+0.7\% of its energy.
+
+\paragraph{Shear and heat at the surface}
+The harmonic-mean face coefficients carry nothing across the sharp surface face, so
+\code{SPICE::interfaceShear} and \code{SPICE::interfaceConduction} add the face fluxes there:
+\begin{itemize}[leftmargin=*]
+  \item two-point series conductance, $qA=G(T_g-T_s)$ with $G=A/(\delta_g/k_g+\delta_s/k_s)$,
+        $\delta$ the centroid-to-surface distances;
+  \item the drag $\mu u_t/\delta_g$ and normal stress $\tfrac43\mu u_n/\delta_g$, point implicit;
+        the kinetic energy they remove is heat in the gas;
+  \item gas $\mu$ and $k$: the harmonic mean of the gas-node value and the value at the surface
+        temperature, the rule SPICE uses at a Dirichlet domain wall;
+  \item the geometry is the cut cells': each cell holding a piece of the surface has its area
+        vector $A\mathbf n=-\sum_f\alpha_fA_f\mathbf n_f$ and a plane that leaves its solid fraction on
+        the solid side (\code{FSPICE::computeSolidVolFracP}: \code{surfaceAreaN\_CC},
+        \code{surfacePlane\_CC}, \code{gasCentroid\_CC}, \code{solidCentroid\_CC}); the gas--solid pairs
+        share the piece's area, and $\delta$ are normal distances of the centroids to the plane
+        (\code{forInterfacePairs}). A tilted surface gets its true area and normal gradients (per-direction
+        face areas gave a $45^\circ$ wall $\sqrt2$ too much area); a face-aligned one gets $\delta=\Delta x/2$;
+  \item the gas node of a pair is the cut cell's own gas for $s<\tfrac14$ and its gas-side neighbour for
+        $s\ge\tfrac12$, blended between: a thin pocket in a mostly solid cell is refilled from upstream and
+        moves like gas half a cell out, so its gradient over its centroid distance was 3$\times$ too steep;
+  \item the wall's $\mu$ and $k$ come from the nearest fully solid cell along the pair's direction (the
+        pair's own solid cell is often a cut cell with hot real gas);
+  \item the shear acts only when the gas material has a \code{<dynamic\_viscosity>}, as the gas's own
+        viscous stress and the conduction do.
+\end{itemize}
+\code{SPICE::viscousShearStress} adds the viscous dissipation $A\boldsymbol\tau\cdot\Delta\mathbf u$
+of each face to the energy equation, a term the stock equations omit (\code{viscousHeat\_CC}). At
+non-periodic domain faces with $u_f=0$, $\kappa=0$: the KT term through a wall face was numerical
+wall drag. Static walls match SPICE's own Dirichlet wall (the gas-only twin) to 0.0--0.2\% in
+shear and heat (Stokes and flat-plate layers, 2--4 cells across the layer).
+
+\paragraph{Cut-cell transport}
+On faces with $w<1$, \code{SPICE::computeCentralFluxes} solves
+$d(\rho\varphi V)/dt+\sum_f\alpha_f\rho_fu_fA_f=0$. There is no flux through the surface, which
+moves with the solid.
 \begin{enumerate}[leftmargin=*]
-  \item Geometry: the acceptor's or the donor's solid fraction $s_X$, chosen by the dominant
-        component of $\nabla s$ at the donor, gives the gas volume
-        $V_g = (1-s_X)V_f + \max(s_X V_f - s_D V,\,0)$. Gas enters a solid acceptor only once
-        the donor's solid is used up; trace gas in a solid donor leaves toward the gas first;
-        between two gas cells this is exactly upwind.
-  \item Acceptor: a cell its particles cover ($s\ge 0.9$) takes no gas; a trace-gas cell the
-        surface is receding from takes gas only from a particle-free donor and only into the
-        volume its particles have left; a cell with a real gas pocket stays compressible.
-  \item No trace gas moves between two trace-gas cells inside the solid (all 8 nodes carry
-        MPM mass).
-  \item At most half a donor's gas leaves per step, never below the material's
-        \code{tiny\_rho}.
-  \item Momentum, energy, species and \code{sp\_vol} on these faces use the donor's own
-        specific values (first order).
+  \item Between cells with real gas, the face flux is $\alpha_f\times$upwind. A cut donor gives
+        at most half its gas per step, less what its mixing sends out.
+  \item Cells are classified by the room predicted at the end of the step,
+        $\varphi^*=\varphi-\frac{\Delta t}{V}\,\mathbf u_s\cdot\sum_f\alpha_fA_f\mathbf n_f$.
+  \item \emph{Small} cells ($\varphi^*<\tfrac12$) are mixed with their \emph{targets} (real-gas
+        neighbours with $\varphi^*\ge\tfrac12$) to equal end-of-step density,
+        $\delta m=w(m_S\varphi^*_T-m_T\varphi^*_S)/(\varphi^*_S+\varphi^*_T)$ (conservative mixing,
+        Hu, Khoo, Adams \& Huang 2006). On those faces the mixing \emph{replaces} the upwind flux.
+  \item \emph{Dead} cells ($\varphi^*<\varphi_\text{min}$; a static cell only below
+        $\varphi_\text{min}/2$, so a static sliver stays a small cell and does not become a bump) send
+        all their gas to their open neighbours (or out through an outflow face of the domain) in one
+        step, through any face. Their other faces carry nothing.
+  \item Trace gas is moved by no face flux.
 \end{enumerate}
-Each test is a linear ramp, not a switch: with switches a round-off difference opened a cell
-one step early and a 3D periodic detonation left its 1D twin by $4\times10^{-2}$ in gas
-fraction; with the ramps the two agree to round-off. The gas share of each face,
-\code{gasFaceFrac\_FC*}, also sets the face partition in the pressure equation: gas $V_g/V_f$,
-each MPM material its part of the rest.
+The fluxes move mass, all from the time-$n$ mass, so every outer iteration sees the same fluxes.
+Mixing and closing transfers (up to half a donor's gas) carry the donor's momentum, total energy and
+species. Plain transport between two targets (\code{daReconFace\_FC*} $=1$) carries KT's reconstructed
+values, and a stencil cell beyond the wall (more than half solid, next to a cut cell) is replaced by the
+gas profile's continuation $2q_P-q_N$ (\code{CentralUpwindAdvector::setWallStencil}): first-order values
+next to a tilted wall acted as a cross-stream viscosity $\sim|u|\Delta x$, 10--20$\times$ the gas's, and
+flattened the near-wall rows. After advection, \code{advectAndAdvanceInTime} merges each small cell with its
+targets in every variable (Hu et al.'s mixing applied to momentum, total energy, specific volume and
+species, not only mass): $\Delta Q_S=-\Delta Q_T=w\,\mu\,(q_T-q_S)$, $\mu=m_Sm_T/(m_S+m_T)$, $w$ from
+\code{daMergeFace\_FC*}. Without it, 92\%-solid slivers at a $26.6^\circ$ wall took the cut-cell pressure
+force on 8\% of a cell's gas and ran at 1.9$\times$ the free stream. (Merging fixes the slivers' own gas; it
+leaves the tilted-wall shear and heat scores unchanged.)
 
-\paragraph{Placeholder trace gas}
-Trace gas in a cell inside the solid (all 8 nodes carry MPM mass) is a placeholder in
-\code{FSPICE::computeEquilibrationPressure}: it takes no part in the Newton iteration, its
-micro density stays at its start-of-step value, and it deforms with its host. When a solid in
-tension drove its cell pressure to the $10^{-12}$ clamp, the ideal-gas volume inflated and its
-$f_\theta$ share of the solid's pressure work grew to $10^4$ times its own energy per step.
+\paragraph{The cut-cell gas's force and work}
+In a cell where real gas shares room with a solid, \code{accumulateMomentumSourceSinks} gives the
+gas $\mathbf F_g=-\sum_f\alpha_fA_f\mathbf n_f(p_f-p_c)$ (its open faces plus the surface at its
+own pressure). The solids take the rest of MPMICE's total force.
+\code{accumulateEnergySourceSinks} gives the gas its own pressure work,
+\[
+  \Delta E = -\dt\sum_f\nu A_f\big[p_fg_fu_f-p_c\alpha_fu_{s,k}-\alpha_f(p_f-p_c)u_{g,k}\big]
+            -\dt^2|\mathbf F_g|^2/(2m_g),
+\]
+so internal plus kinetic energy is conserved with that force. With $f_\theta$ times the mixture
+work, the gas in cut cells took terms built from the solid's face pressures and velocity, at
+$\pm$28\,K per step. The bracket is $p_c(g_fu_f-\alpha_fu_s)$, the isentropic work of the gas's volume
+change relative to the wall, plus $(p_f-p_c)(g_fu_f-\alpha_fu_g)$; the second part is kept only where it
+heats (an inviscid gas cannot lose entropy). Behind the Mach~2 wedge's receding rear tip it cooled the gas
+9--19\,K per step to 165\,K (physical floor about 210\,K); with the bound the rear face settles at 223\,K
+(steady expansion 219\,K).
 
 \begin{center}\small
 \begin{tabular}{@{}lll@{}}
 \toprule
-T2, KT & before & \code{donorAcceptor} \\
+Guard (HEAD $\to$ 2026-12 build) & HEAD & cut cells \\
 \midrule
-gas 2--3 cells into the wall & 0.17 / 0.10 & $10^{-12}$ \\
-rigid wall, first wall cell & 0.33 & $10^{-12}$ \\
-wall stretched to $\lambda=1.5$ & crash at 28\,\textmu s & runs 1.4\,ms \\
-T3, H$_2$ autoignition: gas inside the wall & $2.5\times10^{-2}$ & $10^{-12}$ \\
+riding piston: energy error & $-0.34\%$ & $-0.21\%$ \\
+riding piston: gas inside the piston & $1.6\times10^{-5}$ & $2.5\times10^{-7}$ \\
+Mach 2 wedge: gas inside the wedge & $1.2\times10^{-4}$ & $1.7\times10^{-7}$ \\
+Mach 2 wedge: $p_2/p_1$ off the face (exact 2.84), $\Delta x$ 0.5 / 0.25\,mm & 2.662 / 2.729 & 2.764 / 2.796 \\
+Mach 2 wedge: local shock angle (exact 53.4$^\circ$), $\Delta x$ 0.5 / 0.25\,mm & 61.1$^\circ$ / 57.0$^\circ$ & 52.2$^\circ$ / 53.6$^\circ$ \\
+static wall in still air: spurious $|v|$ & $1.9\times10^{-2}$\,m/s & $2.4\times10^{-3}$\,m/s \\
 \bottomrule
 \end{tabular}
 \end{center}
-
-\subsection{Heat exchange and pressure work next to solids (\code{interfaceExchange particles})}
-
-\paragraph{Why}
-The gas-side cell of a wall holds about 20\% node-averaged ``solid'' and no particles, and the
-stock $10^{15}$ exchange still acts there: the gas is held at the wall temperature (the
-near-wall density overshoot, which KT spreads over about four cells) and at the wall's speed
-(the reflected shock forms one cell early).
-
-\paragraph{What it does}
-\begin{enumerate}[leftmargin=*]
-  \item No gas--solid heat exchange in a particle-free cell (\code{solidVolFracP\_CC} below
-        0.1 and not inside the solid), ramped over 0.05--0.15. Cell-centred momentum exchange
-        stays stock: removing the drag there let the smear's velocity crush the wall's front
-        particle layer.
-  \item No gas--solid face momentum exchange between two particle-free cells: there the lock
-        held the gas at the smear's face velocity and gas could not refill a cell the wall
-        cooled.
-  \item Pressure work in the conservative face form for all gas, none for placeholder trace
-        gas, whose host's cell pressure is $\sim150\times$ its own.
-  \item EqPress in cells without solid: the gas pressure from its mass over its volume, as in
-        pure ICE. Stock MPMICE normalizes the material volumes by their total, so even in a
-        cell holding only gas the pressure followed the advected specific volume, not the mass.
-\end{enumerate}
-Metal walls need the time step to resolve the solid's sound speed: MPMICE's CFL counts only
-the gas, and steel or aluminium walls next to 1500\,K gas stopped within 1\,\textmu s at
-\code{timestep\_multiplier} 1.0 and ran at 0.5.
-
-\begin{center}\small
-\begin{tabular}{@{}llll@{}}
-\toprule
-T2, KT & stock & \code{donorAcceptor} & + \code{particles} \\
-\midrule
-heat 0: gas $T$ next to the wall (exact 492\,K) & --- & 824\,K & 473\,K \\
-heat 0: reflected shock / interface $T$ vs exact & --- & +9.3\% / $-$5.3\% & +0.9\% / $-$0.2\% \\
-$10^{15}$: reflected shock / interface $p$ vs exact & +2.6\% / $-$2.1\% & +2.6\% / $-$2.2\% & +0.9\% / $-$0.8\% \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-\subsection{Conduction across the interface (\code{interfaceExchange conduction})}
-
-Everything \code{particles} does, plus: no gas--solid heat exchange in any cell (the
-\code{<heat>} coefficient is not used for gas--MPM pairs) and heat conducted across the
-interface located by \code{solidVolFracP\_CC} instead (\code{SPICE::interfaceConduction}),
-between the gas and solid temperature nodes nearest it, with $k_g$ = \code{thermalCond\_CC} and
-$k_s$ the MPM \code{thermal\_conductivity}. It conducts only when the gas material's
-\code{<thermal\_conductivity>} is nonzero. Each side delivers the flux its near-interface
-profile implies: the one-sided second-order gradient when the thermal layer spans the first
-cell, and otherwise the heat-balance integral of an erfc layer,
-\begin{equation}
-  \delta = \frac{\pi}{2}\,w\,\frac{T_2-T_1}{T_2-T_i},\qquad q = k\,\frac{T_2-T_i}{\delta},
-\end{equation}
-exact for a semi-infinite body and without stored history. The interface temperature $T_i$
-makes the two fluxes equal. Each pair is point implicit,
-$\Delta E = G\,\dt\,\Delta T/(1+\dt\sum G_g/C_g+\dt\sum G_s/C_s)$, and the gas loses exactly
-what the solid gains. Inputs are start-of-step values, so every outer iteration books the same
-energy, and the result does not depend on the patch layout. Two semi-infinite bodies (gas
-330\,K, wall 300\,K): heat into the wall 1.025 / 1.024 / 1.022 of exact at 0.2 / 0.5 / 1\,ms,
-wall surface 307.27\,K (exact 307.52\,K).
-
-\subsection{Tangential momentum at the interface (\code{interfaceShear})}
-
-With \code{stock}, the $10^{15}$ cell-centred exchange holds the gas in front of a solid at the
-solid's velocity in every direction: a no-slip wall half a cell off the surface at any
-viscosity. \code{slip} keeps that exchange only along the surface normal
-$\mathbf n=\nabla s/|\nabla s|$ in cells without particles, so the gas slides freely.
-\code{model} adds the wall shear from the near-wall velocity profile
-(\code{SPICE::interfaceShear}): the conduction layer model with interface value 0 (no slip at
-the surface), $k\to\mu$ and $\alpha\to\nu$, point implicit; the kinetic energy it dissipates is
-heat in the gas cell. Air viscosity at 100\,m/s over steel: momentum to the wall +1 to +3\% and
-shear +3 to +5\% of Stokes' solution, against +85\% and $-$65 to $-$28\% with \code{stock}.
-\code{slip} and \code{model} are for walls aligned with the grid: where the surface is a
-staircase, gas sliding along it crosses into locked cut cells and the face-form pressure work
-books compression their gas does not undergo.
+The wedge's pressure ratio is 1.1--1.5\% below that of the build before the flat-surface geometry (2.806 / 2.827), but
+its error still falls with refinement (2.7, 2.0 and 1.5\% at 0.5, 0.375 and 0.25\,mm). Walls tilted to the grid: at $45^\circ$ the wall shear
+and heat errors fall with refinement (Rayleigh layer, $+20/+5\%$, $+15/+20\%$, $+8/+14\%$ at 4, 8, 16 cells per
+$\delta_{99}$); at $26.6^\circ$ and $18.4^\circ$ they are 15--50\% high at $n\le8$ and not yet converging, an
+accepted limitation (the gas in the half-cut cells follows the cut-cell staircase; full account in
+\code{fspiceCouplingUintah.pdf}). Supersonic flow diagonal to the grid needs \code{cfl} 0.2 (ICE's
+per-direction time step gives an effective Courant number twice the input's at $45^\circ$).
 
 \subsection{Thermal expansion in the Lagrangian specific volume}\label{sec:tmv}
 
@@ -866,11 +879,18 @@ always positive. The compression term keeps $V$.
 
 \subsection{Defaults and limitations}
 
-With KT on and MPM materials present the interface options default to \code{donorAcceptor},
-\code{conduction} and \code{model}; KT and PIMPLE themselves stay opt-in. FSPICE requires one
+With KT on and MPM materials present, \code{interfaceTransport} defaults to \code{donorAcceptor}
+(the cut-cell form, Section~\ref{sec:cutcell}); the surface shear and conduction are always on. KT
+and PIMPLE themselves stay opt-in. FSPICE requires one
 level and exactly one ICE material; \code{rfspice} uses rigid MPM. The interface options need
 the scalar exchange model, and the outer loop with MPM materials needs it without convective
 heat transfer.
+
+Open (an ICE change, not made): \code{ICE::computeLagrangianValues} floors a model-carried sensible energy
+$e_s(T,Y)$ at about 0 whenever the cell started the step with $e_s>0$, so gas above the caloric reference
+temperature (298.15\,K) cannot cool below it in one step, while gas already below has no floor. It adds energy
+where it acts. None of the FSPICE verification results depend on it (checked frame by frame); the proposed
+correction is a floor at 0\,K, as for $c_vT$.
 
 %======================================================================
 \clearpage
@@ -894,9 +914,7 @@ heat transfer.
 \code{facePressure} & \code{true} & $\alpha$-weighted face pressure \\
 \code{ktPressureFlux} & \code{true} & $U_{KT}$ in the pressure update \\
 \code{solidCellFrac} & \code{1e-3} & FSPICE: gas fraction below $1-s$ is a solid cell; $0<s<0.1$ \\
-\code{interfaceTransport} & see text & FSPICE: \code{upwind} or \code{donorAcceptor} \\
-\code{interfaceExchange} & see text & FSPICE: \code{stock}, \code{particles} or \code{conduction} \\
-\code{interfaceShear} & see text & FSPICE: \code{stock}, \code{slip} or \code{model} \\
+\code{interfaceTransport} & see text & FSPICE: \code{upwind} or \code{donorAcceptor} (cut cells) \\
 \midrule
 \multicolumn{3}{@{}l}{\sffamily\color{Ink}\code{<CFD><SPICE><PIMPLE>} (optional)}\\
 \code{nOuterCorrectors} & \code{1} & total passes per step; 1 = loop off; the reference uses 2 \\
@@ -910,9 +928,10 @@ heat transfer.
 \paragraph{Enforced at start-up}
 SPICE runs on a single level (no AMR) with exactly one ICE material and no MPM materials: like
 reactingPimpleCentralFoam it is a single-fluid code, with species carried as transported scalars.
-MPM materials need FSPICE (Section~\ref{sec:fspice}), whose interface options default to
-\code{donorAcceptor}, \code{conduction} and \code{model} when KT is on and MPM materials exist,
-and to \code{upwind}, \code{stock} and \code{stock} otherwise.
+MPM materials need FSPICE (Section~\ref{sec:fspice}), whose \code{interfaceTransport} defaults to
+\code{donorAcceptor} when KT is on and MPM materials exist, and to \code{upwind} otherwise.
+\code{<interfaceExchange>} and \code{<interfaceShear>} were removed (2026-12) and are setup
+errors.
 The outer loop requires explicit ICE and no turbulence model. CentralUpwind requires explicit ICE.
 
 \paragraph{Provided inputs} In \file{StandAlone/inputs/SPICE/}:

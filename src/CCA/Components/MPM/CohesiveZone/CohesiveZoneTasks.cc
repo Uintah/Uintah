@@ -27,11 +27,9 @@
 #include <CCA/Components/MPM/Core/MPMLabel.h>
 #include <CCA/Components/MPM/Core/CZLabel.h>
 #include <CCA/Ports/DataWarehouse.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/Patch.h>
 #include <Core/Grid/LinearInterpolator.h>
 #include <Core/Grid/DbgOutput.h>
-#include <fstream>
 
 using namespace Uintah;
 using namespace std;

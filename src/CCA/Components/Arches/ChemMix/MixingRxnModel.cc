@@ -29,7 +29,6 @@
 
 // includes for Arches
 #include <CCA/Components/Arches/ChemMix/MixingRxnModel.h>
-#include <CCA/Components/Arches/Properties.h>
 #include <CCA/Components/Arches/TransportEqns/EqnFactory.h>
 #include <CCA/Components/Arches/TransportEqns/EqnBase.h>
 #include <CCA/Components/Arches/UPSHelper.h>
@@ -44,14 +43,7 @@
 
 // includes for C++
 #include <fstream>
-#include <iomanip>
-#include <iostream>
-#include <sstream>
-#include <fcntl.h>
-#include <cmath>
 #include <cstdio>
-#include <cstdlib>
-#include <unistd.h>
 //======================================================
 
 using namespace std;

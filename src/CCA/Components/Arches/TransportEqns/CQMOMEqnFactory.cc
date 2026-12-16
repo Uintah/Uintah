@@ -1,9 +1,6 @@
 #include <CCA/Components/Arches/TransportEqns/CQMOMEqnFactory.h>
 #include <CCA/Components/Arches/TransportEqns/EqnBase.h>
 #include <Core/Exceptions/InvalidValue.h>
-#include <sstream>
-#include <iostream>
-#include <stdexcept>
 
 //===========================================================================
 

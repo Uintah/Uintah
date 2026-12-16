@@ -54,6 +54,8 @@ WARNING
 
 #include <Core/Exceptions/InvalidValue.h>
 #include <Core/Exceptions/InternalError.h>
+#include <Core/Grid/Variables/VarLabel.h>
+#include <CCA/Components/Arches/ArchesLabel.h>  // lab-> used inline
 
 namespace Uintah {
   class ArchesLabel;

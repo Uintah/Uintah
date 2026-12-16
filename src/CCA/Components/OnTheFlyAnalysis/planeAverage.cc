@@ -29,12 +29,10 @@
 
 #include <Core/Grid/DbgOutput.h>
 #include <Core/Grid/Material.h>
-#include <Core/Math/MiscMath.h>
 #include <Core/Util/DOUT.hpp>
 
 #include <dirent.h>
 #include <iostream>
-#include <fstream>
 #include <cstdio>
 
 #define ALL_LEVELS 99

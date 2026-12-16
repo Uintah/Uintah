@@ -34,11 +34,17 @@ ifeq ($(IS_STATIC_BUILD),yes)
 
 else # Non-static build
 
-  ifeq ($(LARGESOS),yes)
-    PSELIBS := Packages/Uintah
-  else
-    PSELIBS := $(ALL_PSE_LIBS)
-  endif
+  PSELIBS := \
+      Core/Containers  \
+      Core/DataArchive \
+      Core/Exceptions  \
+      Core/Grid        \
+      Core/Malloc      \
+      Core/Math        \
+      Core/OS          \
+      Core/Parallel    \
+      Core/ProblemSpec \
+      Core/Util
 endif
 
 PSELIBS := $(GPU_EXTRA_LINK) $(PSELIBS)

@@ -41,6 +41,7 @@
 #define UINTAH_HOMEBREW_UINTAH_PARAMS_HPP
 
 #include <Core/Grid/TaskStatus.h>
+#include <cstdint>
 
 #include <sci_defs/gpu_defs.h>
 

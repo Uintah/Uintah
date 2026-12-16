@@ -25,7 +25,6 @@
 #include <Core/Util/RWS.h>
 
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 
 #include <Core/Util/notset.h>

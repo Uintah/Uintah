@@ -62,9 +62,8 @@ else # Non-static build
         testprograms/TestMatrix3             \
         testprograms/TestConsecutiveRangeSet \
         testprograms/TestRangeTree           \
-        testprograms/TestBoxGrouper \
-	\
-	$(ALL_PSE_LIBS)
+        testprograms/TestBoxGrouper          \
+        Core/Malloc
 endif
 
 PSELIBS := $(GPU_EXTRA_LINK) $(PSELIBS)

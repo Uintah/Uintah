@@ -31,7 +31,6 @@
 #include <CCA/Components/Solvers/AMR/HypreSolvers/HypreSolverSparseMSG.h>
 #include <CCA//Components/Solvers/AMR/HypreDriverStruct.h>
 #include <Core/Parallel/ProcessorGroup.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Util/DebugStream.h>
 
 using namespace Uintah;

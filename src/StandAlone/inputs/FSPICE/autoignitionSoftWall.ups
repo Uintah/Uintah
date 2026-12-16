@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test autoignitionSoftWall.ups
+ Reacting gas (gasCombustion, Burke2012Modified) on a non-rigid wall (fspice).
+ The test is cut to 40 us, past ignition at 14 us (the full run is 0.5 ms).
+
+ Original description: PIMPLE suite T3: H2-air homogeneous autoignition against a compliant wall
+
+ Not a detonation or a deflagration: the whole column starts at one T and p, so
+ it ignites everywhere at once (constant-volume thermal explosion); no reaction
+ front travels.
+
+ 1D closed box (all faces Symmetric), x in [0, 0.007] m, dx 0.2 mm:
+   0     <= x < 0.005   stoichiometric H2-air, 1500 K, 1 atm, at rest
+   0.005 <= x <= 0.007  soft comp_neo_hook wall at 1500 K (its trace gas too),
+                        back face on the x+ Symmetric face
+ Reference (cv_wall_ref.py: Cantera reactor whose
+ volume follows the front face of a 1D UCNH bar loaded by the reactor pressure;
+ valid because the gas transit time ~4 us << wall period):
+   ignition (max dT/dt) 14.02 us; wall mean compression 0.129, peak 0.212,
+   period 0.119 ms; gas at 0.5 ms 179.4 kPa, 2997 K.
+ Gas: mu = k = 0 and doDiffusion false (adiabatic, so it compares with Cantera).
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: H2-air autoignition against a compliant wall (PIMPLE suite T3)   </title>
+  </Meta>
+
+  <SimulationComponent type = "fspice"/>
+
+  <!--==================== TIME ====================-->
+  <Time>
+    <maxTime>              4e-05   </maxTime>
+    <initTime>             0.0     </initTime>
+    <delt_min>             0.0     </delt_min>
+    <delt_max>             5.0e-8  </delt_max>
+    <delt_init>            1.0e-9  </delt_init>
+    <max_delt_increase>    1.0     </max_delt_increase>
+    <timestep_multiplier>  1.0     </timestep_multiplier>
+    <!-- wall c_L 57 m/s << gas c -->
+  </Time>
+
+  <!--==================== GRID ====================-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "x-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "x+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+
+    <Level>
+      <Box label = "domain">
+        <lower>       [0.0, 0.0, 0.0]          </lower>
+        <upper>       [0.007, 0.0002, 0.0002]  </upper>
+        <extraCells>  [1, 1, 1]                </extraCells>
+        <patches>     [1, 1, 1]                </patches>
+        <resolution>  [35, 1, 1]               </resolution>
+      </Box>
+    </Level>
+  </Grid>
+
+  <!--==================== OUTPUT ====================-->
+  <DataArchiver>
+    <filebase>        autoignitionSoftWall.uda  </filebase>
+    <outputInterval>  5e-06                     </outputInterval>
+    <save label = "press_CC"/>
+    <save label = "temp_CC"/>
+    <save label = "rho_CC"/>
+    <save label = "vol_frac_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "sp_vol_CC"/>
+    <save label = "HeatReleaseRate"/>
+    <save label = "scalar-YH"/>
+    <save label = "scalar-YH2"/>
+    <save label = "scalar-YO"/>
+    <save label = "scalar-YOH"/>
+    <save label = "scalar-YH2O"/>
+    <save label = "scalar-YO2"/>
+    <save label = "scalar-YHO2"/>
+    <save label = "scalar-YH2O2"/>
+    <save label = "p.x"/>
+    <save label = "p.mass"/>
+    <save label = "p.volume"/>
+    <save label = "p.velocity"/>
+    <save label = "p.stress"/>
+    <save label = "p.temperature"/>
+    <save label = "p.particleID"/>
+    <checkpoint cycle = "2" interval = "2e-05"/>
+  </DataArchiver>
+
+  <!--==================== ICE / MPM SETUP ====================-->
+  <CFD>
+    <cfl>   0.25   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <PITCH>
+        <nOuterCorrectors>   2   </nOuterCorrectors>
+      </PITCH>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>   explicit   </time_integrator>
+    <!-- GIMP: with linear shape functions (the default) particles crossing cells open gaps in a
+         deforming wall (T5 2nd compression -47%, T2 mean compression +9.5% at 0.25 mm) -->
+    <interpolator>   gimp   </interpolator>
+  </MPM>
+
+  <!--==================== CONSTANTS ====================-->
+  <PhysicalConstants>
+    <gravity>             [0.0, 0.0, 0.0]  </gravity>
+    <reference_pressure>  101325.0         </reference_pressure>
+  </PhysicalConstants>
+
+  <!--==================== MATERIALS ====================-->
+  <MaterialProperties>
+    <MPM>
+      <!-- soft wall: c_L = sqrt((K+4G/3)/rho) = 57.1 m/s; static strain 0.15 under 0.82 atm -->
+      <material name = "Wall">
+        <density>   150.0   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <bulk_modulus>   3.4e5   </bulk_modulus>
+          <shear_modulus>  1.13e5  </shear_modulus>
+          <!-- in tension the solid's ICE pressure decays smoothly instead of hitting the 0 clamp -->
+          <useModifiedEOS>   true   </useModifiedEOS>
+        </constitutive_model>
+        <thermal_conductivity>  0.2     </thermal_conductivity>
+        <specific_heat>         1500.0  </specific_heat>
+        <geom_object>
+          <box label = "wall">
+            <min>  [0.005, -1.0, -1.0]  </min>
+            <max>  [1.0, 1.0, 1.0]      </max>
+          </box>
+          <res>          [2, 2, 2]        </res>
+          <velocity>     [0.0, 0.0, 0.0]  </velocity>
+          <temperature>  1500.0           </temperature>
+        </geom_object>
+      </material>
+    </MPM>
+
+    <ICE>
+      <!-- stoichiometric H2-air at 1500 K: (gamma-1) cv = R_mix = 397.600 -->
+      <material name = "Gas">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0.0          </dynamic_viscosity>
+        <thermal_conductivity>  0.0          </thermal_conductivity>
+        <specific_heat>         1243.5817    </specific_heat>
+        <gamma>                 1.319721544  </gamma>
+        <geom_object>
+          <box label = "gas">
+            <min>  [-1.0, -1.0, -1.0]  </min>
+            <max>  [0.005, 1.0, 1.0]   </max>
+          </box>
+          <res>          [2, 2, 2]        </res>
+          <velocity>     [0.0, 0.0, 0.0]  </velocity>
+          <temperature>  1500.0           </temperature>
+          <density>      0.1698944217     </density>
+          <pressure>     101325.0         </pressure>
+        </geom_object>
+        <!-- trace gas inside the wall: wall temperature, surrounding pressure -->
+        <geom_object>
+          <box label = "wall"/>
+          <res>             [2, 2, 2]        </res>
+          <velocity>        [0.0, 0.0, 0.0]  </velocity>
+          <temperature>     1500.0           </temperature>
+          <density>         0.1698944217     </density>
+          <pressure>        101325.0         </pressure>
+          <volumeFraction>  0.0              </volumeFraction>
+        </geom_object>
+      </material>
+    </ICE>
+
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>   [1e15]   </momentum>
+        <!-- 0, not the usual 1e15: 1e15 is unlimited gas-solid heat transfer inside
+             mixed cells, which locks the burned gas there to the 1500 K wall and cost
+             9-13% of the gas pressure; the reference is an adiabatic wall -->
+        <heat>   [0.0]   </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+
+  <!--==================== MODEL ====================-->
+  <Models>
+    <Model type = "gasCombustion">
+      <gasCombustion>
+        <!-- stoichiometric H2-air: [H, H2, O, OH, H2O, O2, HO2, H2O2], closure N2 -->
+        <Y_init>          [0.0, 0.028522387527567396, 0.0, 0.0, 0.0, 0.22635400697103147, 0.0, 0.0]  </Y_init>
+        <material>        Gas                                                                        </material>
+        <closureSpecies>  N2                                                                         </closureSpecies>
+        <mechanism>       Burke2012Modified                                                          </mechanism>
+        <doChemistry>     true                                                                       </doChemistry>
+        <doDiffusion>     false                                                                      </doDiffusion>
+        <rtol>            1e-8                                                                       </rtol>
+        <atol_Y>          1e-10                                                                      </atol_Y>
+        <atol_T>          1e-8                                                                       </atol_T>
+      </gasCombustion>
+    </Model>
+  </Models>
+</Uintah_specification>

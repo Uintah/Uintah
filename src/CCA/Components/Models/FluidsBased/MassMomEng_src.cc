@@ -36,7 +36,6 @@
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Exceptions/ParameterNotFound.h>
-#include <Core/Util/DOUT.hpp>
 
 using namespace Uintah;
 using namespace std;

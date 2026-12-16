@@ -32,7 +32,6 @@
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Grid/Patch.h>
 #include <Core/Grid/Variables/Iterator.h>
-#include <Core/Grid/Variables/CellIterator.h> // Uintah::Iterator
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/BoundaryConditions/BoundCond.h>
 #include <Core/Grid/BoundaryConditions/BCGeomBase.h>
@@ -44,7 +43,6 @@
 #include <Core/Parallel/TaskDeclaration.h>
 
 //-- Debug Stream --//
-#include <Core/Util/DebugStream.h>
 
 namespace {
 

@@ -26,9 +26,7 @@
 #include <Core/Grid/BoundaryConditions/BoundCondBase.h>
 #include <Core/Util/DebugStream.h>
 
-#include <algorithm>
 #include <iostream>
-#include <typeinfo> // for typeid
 
 using namespace Uintah;
 

@@ -217,7 +217,6 @@ TotalKineticEnergy<Vel1T,Vel2T,Vel3T>::Builder::build() const
 
 //==========================================================================
 // Explicit template instantiation for supported versions of this expression
-#include <spatialops/structured/FVStaggered.h>
 
 template class KineticEnergy< SpatialOps::SVolField,
                               SpatialOps::XVolField,

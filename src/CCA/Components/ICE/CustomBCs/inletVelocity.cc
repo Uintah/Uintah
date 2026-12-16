@@ -24,10 +24,8 @@
 
 #include <CCA/Components/ICE/CustomBCs/inletVelocity.h>
 #include <CCA/Components/ICE/Materials/ICEMaterial.h>
-#include <Core/Math/MersenneTwister.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/Grid.h>
-#include <Core/Grid/Variables/CellIterator.h>
 
 using namespace std;
 

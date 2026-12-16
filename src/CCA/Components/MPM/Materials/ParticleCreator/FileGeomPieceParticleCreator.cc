@@ -23,33 +23,18 @@
  */
 
 #include <CCA/Components/MPM/Materials/ParticleCreator/FileGeomPieceParticleCreator.h>
-#include <CCA/Components/MPM/Core/MPMDiffusionLabel.h>
 #include <CCA/Components/MPM/Core/MPMFlags.h>
-#include <CCA/Components/MPM/Core/HydroMPMLabel.h>
-#include <CCA/Components/MPM/Core/MPMLabel.h>
-#include <CCA/Components/MPM/Core/AMRMPMLabel.h>
-#include <CCA/Components/MPM/PhysicalBC/MPMPhysicalBCFactory.h>
-#include <CCA/Components/MPM/PhysicalBC/ForceBC.h>
-#include <CCA/Components/MPM/PhysicalBC/PressureBC.h>
 #include <CCA/Components/MPM/PhysicalBC/TorqueBC.h>
-#include <CCA/Components/MPM/PhysicalBC/ScalarFluxBC.h>
-#include <CCA/Components/MPM/PhysicalBC/HeatFluxBC.h>
-#include <CCA/Components/MPM/PhysicalBC/ArchesHeatFluxBC.h>
 #include <CCA/Components/MPM/Materials/MPMMaterial.h>
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/ConstitutiveModel.h>
-#include <CCA/Components/MPM/Materials/ConstitutiveModel/PlasticityModels/DamageModel.h>
-#include <CCA/Components/MPM/Materials/ConstitutiveModel/PlasticityModels/ErosionModel.h>
 #include <CCA/Components/MPM/MMS/MMS.h>
-#include <CCA/Components/MPM/Materials/Diffusion/DiffusionModels/ScalarDiffusionModel.h>
 
-#include <CCA/Ports/DataWarehouse.h>
 
 #include <Core/GeometryPiece/FileGeometryPiece.h>
 #include <Core/GeometryPiece/SmoothGeomPiece.h>
 #include <Core/GeometryPiece/GeometryObject.h>
 #include <Core/GeometryPiece/GeometryPiece.h>
 #include <Core/Grid/Box.h>
-#include <Core/Grid/Variables/CellIterator.h>
 #include <Core/Grid/Patch.h>
 
 #include <iostream>

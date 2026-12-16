@@ -38,15 +38,11 @@ SRCS     += $(SRCDIR)/RegridderCommon.cc \
 
 PSELIBS := \
         CCA/Ports         \
-        Core/Disclosure   \
         Core/ProblemSpec  \
         Core/Parallel     \
         Core/Grid         \
         Core/Util         \
         Core/Exceptions   \
-        Core/Geometry     \
-        Core/Exceptions   \
-        Core/Util         \
         Core/Math
 
 

@@ -32,7 +32,12 @@ SRCS    := $(SRCDIR)/PatchBVHTest.cc
 ifeq ($(IS_STATIC_BUILD),yes)
   PSELIBS := $(ALL_STATIC_PSE_LIBS)
 else # Non-static build
-  PSELIBS := $(ALL_PSE_LIBS)
+  PSELIBS := \
+      Core/Exceptions \
+      Core/Grid       \
+      Core/Malloc     \
+      Core/Math       \
+      Core/Util
 endif
 
 PSELIBS := $(GPU_EXTRA_LINK) $(PSELIBS)

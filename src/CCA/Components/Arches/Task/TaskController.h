@@ -1,6 +1,8 @@
 #ifndef Uintah_Component_Arches_TaskController_h
 #define Uintah_Component_Arches_TaskController_h
 
+#include <Core/ProblemSpec/ProblemSpec.h>  // db_in-> used inline
+
 namespace Uintah{ namespace ArchesCore {
 
 class TaskController{

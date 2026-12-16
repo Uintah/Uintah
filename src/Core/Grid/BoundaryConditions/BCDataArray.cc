@@ -24,21 +24,15 @@
 
 #include <Core/Grid/BoundaryConditions/BCDataArray.h>
 #include <Core/Geometry/Point.h>
-#include <Core/Grid/Box.h>
-#include <Core/Grid/BoundaryConditions/BoundCondFactory.h>
-#include <Core/Grid/BoundaryConditions/DifferenceBCData.h>
 #include <Core/Grid/BoundaryConditions/SideBCData.h>
 #include <Core/Grid/Variables/CellIterator.h>
-#include <Core/Grid/Variables/NodeIterator.h>
 #include <Core/Grid/Level.h>
 #include <Core/Malloc/Allocator.h>
 #include <Core/Util/DebugStream.h>
 
 #include <iostream>
 #include <algorithm>
-#include <set>
 #include <vector>
-#include <functional>
 
 using namespace Uintah;
 using namespace std;

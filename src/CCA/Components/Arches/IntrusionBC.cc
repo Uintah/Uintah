@@ -24,16 +24,12 @@
 
 #include <CCA/Components/Arches/IntrusionBC.h>
 #include <CCA/Components/Arches/ArchesLabel.h>
-#include <CCA/Components/Arches/ArchesVariables.h>
-#include <CCA/Components/Arches/ArchesConstVariables.h>
 #include <CCA/Components/Arches/ChemMix/MixingRxnModel.h>
 #include <CCA/Components/Arches/Properties.h>
 #include <CCA/Components/Arches/ChemMix/TableLookup.h>
-#include <CCA/Components/Arches/HandoffHelper.h>
 #include <CCA/Ports/Scheduler.h>
 #include <CCA/Ports/Output.h>
 
-#include <Core/Exceptions/VariableNotFoundInGrid.h>
 #include <Core/GeometryPiece/TriGeometryPiece.h>
 #include <Core/GeometryPiece/GeometryPieceFactory.h>
 #include <Core/Grid/Variables/VarTypes.h>

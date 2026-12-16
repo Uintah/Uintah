@@ -25,7 +25,6 @@
 //______________________________________________________________________
 //
 #include <Core/Math/Expon.h>
-#include <iostream>
 
 
 using namespace Uintah;

@@ -134,7 +134,7 @@
         <Y_init> [0.0, 0.028522387527567396, 0.0, 0.0, 0.0, 0.22635400697103147, 0.0, 0.0] </Y_init>
         <material>source</material>
         <closureSpecies> N2 </closureSpecies>
-        <mechanismFile> inputs/SPICE/RX_MODELS/Burke2012Modified.xml </mechanismFile>
+        <mechanism> Burke2012Modified </mechanism>
       </gasCombustion>
     </Model>
   </Models>

@@ -1,6 +1,5 @@
 #include <CCA/Components/Arches/Task/FieldContainer.h>
 #include <CCA/Components/Arches/Task/TaskVariableTools.h>
-#include <Core/Util/DebugStream.h>
 
 namespace {
 

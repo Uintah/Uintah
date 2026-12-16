@@ -39,7 +39,6 @@
 #include <CCA/Components/Schedulers/MPIScheduler.h>
 #include <CCA/Ports/LoadBalancer.h>
 #include <CCA/Ports/Output.h>
-#include <CCA/Ports/ProblemSpecInterface.h>
 #include <CCA/Ports/Regridder.h>
 #include <CCA/Ports/Scheduler.h>
 #include <CCA/Ports/ApplicationInterface.h>
@@ -50,15 +49,10 @@
 
 
 #include <cstring>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <map>
-#include <sstream>
-#include <sys/param.h>
 #include <vector>
 
-#include <pwd.h>
 
 namespace {
 

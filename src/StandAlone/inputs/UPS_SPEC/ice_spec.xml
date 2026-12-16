@@ -6,11 +6,21 @@
 <BoundaryConditions  spec="REQUIRED NO_DATA" >
 
       <LODI                 spec="OPTIONAL NO_DATA">
-        <press_infinity     spec="REQUIRED DOUBLE 'positive'" />
+        <!-- press/vel/rho_infinity: face="x-" or name="<Face name>".  Precedence: name -> face.
+             press_infinity may also have no attribute (default for every LODI face);
+             vel/rho_infinity must carry face or name.
+             rho_infinity name="..." is rejected at problem setup (known defect). -->
+        <press_infinity     spec="MULTIPLE DOUBLE 'positive'"
+                            attribute1="face OPTIONAL STRING 'x-, x+, y-, y+, z-, z+'"
+                            attribute2="name OPTIONAL STRING" />
         <sigma              spec="REQUIRED DOUBLE '0, 3.15'"/>
         <Li_scale           spec="OPTIONAL DOUBLE '0, 1.0'"/>
-        <vel_infinity       spec="OPTIONAL VECTOR"/>
-        <rho_infinity       spec="OPTIONAL DOUBLE 'positive'"/>
+        <vel_infinity       spec="MULTIPLE VECTOR"
+                            attribute1="face OPTIONAL STRING 'x-, x+, y-, y+, z-, z+'"
+                            attribute2="name OPTIONAL STRING" />
+        <rho_infinity       spec="MULTIPLE DOUBLE 'positive'"
+                            attribute1="face OPTIONAL STRING 'x-, x+, y-, y+, z-, z+'"
+                            attribute2="name OPTIONAL STRING" />
         <material           spec="REQUIRED STRING"/>
       </LODI>
 

@@ -47,8 +47,12 @@ $(TARGDIR)/fnparser.cc $(TARGDIR)/fnparser.h:	$(FNSRCDIR)/fnparser.y
 $(TARGDIR)/fnscanner.cc: $(FNSRCDIR)/fnscanner.l $(TARGDIR)/fnparser.cc
 	$(LEX) -Pfn -o$(TARGDIR)/fnscanner.cc $(FNSRCDIR)/fnscanner.l
 
+# Core/Geometry and Core/Disclosure are built into this library, not their
+# own, because they and Core/Math include each other's headers (circular
+# dependency).  Their sub.mk files are empty and only keep the object
+# directories in the build.
 SRCS += \
-        $(SRCDIR)/Gaussian.cc          \
+        $(SRCDIR)/Gaussian.cc         \
         $(SRCDIR)/Weibull.cc           \
         $(SRCDIR)/LinAlg.c             \
         $(SRCDIR)/Mat.c                \
@@ -84,10 +88,8 @@ ifneq ($(HAVE_CUDA),yes)
 endif
 
 PSELIBS := \
-	Core/Exceptions Core/Containers \
+	Core/Exceptions                 \
         Core/Util                       \
-        Core/Geometry                   \
-        Core/Disclosure                 \
 
 
 LIBS := $(M_LIBRARY) $(DL_LIBRARY) $(LAPACK_LIBRARY) $(BLAS_LIBRARY) \

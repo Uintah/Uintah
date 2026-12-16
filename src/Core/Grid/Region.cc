@@ -24,7 +24,6 @@
 
 
 #include <Core/Grid/Region.h>
-#include <iostream>
 
 #include <vector>
 

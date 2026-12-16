@@ -6,6 +6,7 @@
 #include <Core/ProblemSpec/ProblemSpecP.h>
 //#include <Core/Grid/LevelP.h>
 #include <Core/Grid/Task.h>
+#include <CCA/Ports/Scheduler.h>  // complete type for SchedulerP members
 
 namespace Uintah {
 

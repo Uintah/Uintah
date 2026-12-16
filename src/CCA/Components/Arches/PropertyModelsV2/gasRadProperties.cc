@@ -1,6 +1,5 @@
 #include <CCA/Components/Arches/PropertyModelsV2/gasRadProperties.h>
 #include <CCA/Components/Arches/Radiation/RadPropertyCalculator.h>
-#include <CCA/Components/Arches/BoundaryCond_new.h>
 #include <CCA/Components/Arches/ChemMix/ChemHelper.h>
 
 using namespace Uintah;

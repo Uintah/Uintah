@@ -38,16 +38,11 @@
 #include <CCA/Components/MPM/RigidMPM.h>
 #include <CCA/Components/MPM/SerialMPM.h>
 #include <CCA/Components/MPM/ShellMPM.h>
-#include <CCA/Components/MPM/ThermalContact/ThermalContact.h>
 #include <CCA/Components/OnTheFlyAnalysis/AnalysisModuleFactory.h>
 
-#include <CCA/Ports/Output.h>
-#include <CCA/Ports/Regridder.h>
 #include <CCA/Ports/Scheduler.h>
-#include <CCA/Ports/SolverInterface.h>
 
 #include <Core/Exceptions/InvalidValue.h>
-#include <Core/Exceptions/ConvergenceFailure.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/AMR.h>
 #include <Core/Grid/AMR_CoarsenRefine.h>
@@ -57,16 +52,12 @@
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/Variables/Utils.h>
 #include <Core/Grid/DbgOutput.h>
-#include <Core/Math/MiscMath.h>
 
 
 #include <cfloat>
-#include <cstdio>
 #include <Core/Util/DebugStream.h>
 
 #include <iomanip>
-#include <errno.h>
-#include <fenv.h>
 
 
 using namespace Uintah;

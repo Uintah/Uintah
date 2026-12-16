@@ -1,7 +1,6 @@
 #include <CCA/Components/Arches/ParticleModels/Burnout.h>
 #include <CCA/Components/Arches/ParticleModels/ParticleTools.h>
 #include <CCA/Components/Arches/GridTools.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 
 namespace Uintah{
 

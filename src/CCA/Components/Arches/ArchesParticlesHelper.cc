@@ -30,13 +30,8 @@
 #include "ArchesParticlesHelper.h"
 
 //-- Uintah Includes --//
-#include <Core/Grid/Box.h>
 #include <Core/Grid/Variables/ParticleVariable.h>
 #include <CCA/Ports/DataWarehouse.h>
-#include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Grid/Variables/VarTypes.h>
-#include <Core/GeometryPiece/GeometryPiece.h>
-#include <Core/GeometryPiece/GeometryPieceFactory.h>
 
 namespace Uintah{ 
   

@@ -26,25 +26,18 @@
 #include <Core/Grid/Variables/Variable.h>
 
 
-#include <Core/Disclosure/TypeDescription.h>
 #include <Core/Exceptions/ErrnoException.h>
 #include <Core/Exceptions/InvalidCompressionMode.h>
 #include <Core/Grid/Patch.h>
-#include <Core/Malloc/Allocator.h>
-#include <Core/Util/Endian.h>
-#include <Core/Util/FancyAssert.h>
 #include <Core/Util/SizeTypeConvert.h>
 
 #include <CCA/Ports/InputContext.h>
 #include <CCA/Ports/OutputContext.h>
-#include <CCA/Ports/PIDXOutputContext.h>
 
-#include <cmath>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <iostream>
-#include <sstream>
 
 #include <zlib.h>
 

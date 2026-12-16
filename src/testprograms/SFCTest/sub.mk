@@ -35,7 +35,11 @@ SRCS := $(SRCDIR)/sfctest.cc
 ifeq ($(IS_STATIC_BUILD),yes)
   PSELIBS := $(ALL_STATIC_PSE_LIBS)
 else # Non-static build
-  PSELIBS := $(ALL_PSE_LIBS)
+  PSELIBS := \
+      CCA/Ports       \
+      Core/Exceptions \
+      Core/Malloc     \
+      Core/Parallel
 endif
 
 PSELIBS := $(GPU_EXTRA_LINK) $(PSELIBS)

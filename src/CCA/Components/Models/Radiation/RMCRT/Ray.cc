@@ -24,9 +24,7 @@
 
 //----- Ray.cc ----------------------------------------------
 #include <CCA/Components/Models/Radiation/RMCRT/Ray.h>
-#include <CCA/Components/Arches/ArchesStatsEnum.h>
 
-#include <CCA/Ports/ApplicationInterface.h>
 
 #include <Core/Exceptions/InternalError.h>
 #include <Core/Exceptions/ProblemSetupException.h>
@@ -39,11 +37,9 @@
 #include <Core/Util/DOUT.hpp>
 #include <Core/Util/Timers/Timers.hpp>
 
-#include <include/sci_defs/uintah_testdefs.h.in>
 
 #include <sci_defs/visit_defs.h>
 
-#include <fstream>
 #include <vector>
 #include <string>
 #include <iostream>

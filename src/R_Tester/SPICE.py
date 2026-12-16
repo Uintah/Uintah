@@ -4,19 +4,9 @@ from sys import argv, exit
 from os import environ, system
 from helpers.runSusTests_git import runSusTests, ignorePerformanceTests, getInputsDir
 from helpers.modUPS import modUPS, modUPS2
-from glob import glob
 
 
 the_dir = "%s/%s" % ( getInputsDir(),"SPICE" )
-#  Compile the expRB32 analytical Jacobian libraries (written by mech2jac.py)
-#  with this machine's compiler.  A .so built on a machine with a newer glibc
-#  will not dlopen here.
-for cc in glob("%s/RX_MODELS/*_jac.cc" % the_dir):
-  so  = cc[:-3] + ".so"
-  cmd = "%s -O2 -fPIC -shared -o %s %s" % (environ.get("CXX", "g++"), so, cc)
-  if system(cmd) != 0:
-    print("\nERROR: SPICE.py could not compile %s\n" % cc)
-    exit(1)
 
 #______________________________________________________________________
 #  Variants of riemann_gc_x.  Turning off a Kurganov-Tadmor option makes SPICE

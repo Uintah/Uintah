@@ -26,6 +26,7 @@
  */
 
 #include <Core/Grid/Grid.h>
+#include <Core/Grid/Region.h>
 #include <Core/Grid/Ghost.h>
 #include <Core/Grid/Level.h>
 #include <Core/Disclosure/TypeDescription.h>

@@ -39,11 +39,7 @@ SRCS     += $(SRCDIR)/SpecificHeatFactory.cc   \
 			$(SRCDIR)/airNasa.cc
 
 PSELIBS := \
-	Core/Disclosure     \
 	Core/Exceptions     \
-	Core/Geometry       \
-	Core/GeometryPiece  \
-	Core/Grid           \
 	Core/Math           \
 	Core/Parallel       \
 	Core/ProblemSpec    \

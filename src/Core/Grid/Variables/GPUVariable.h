@@ -27,6 +27,8 @@
 
 #include <sci_defs/gpu_defs.h>
 
+#include <cstddef>
+
 namespace Uintah {
 
 class GPUVariable {

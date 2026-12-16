@@ -29,12 +29,10 @@
 #include <Core/Parallel/Parallel.h>
 #include <sci_defs/boost_defs.h>
 
-#include <sys/types.h>
 #include <sys/stat.h>
 
 #include <cerrno>
 #include <cstring>
-#include <cstdlib>
 #include <cstdio>
 #include <iostream>
 #include <sstream>

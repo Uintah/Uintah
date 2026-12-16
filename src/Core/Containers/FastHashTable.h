@@ -27,6 +27,7 @@
 #define CORE_GRID_CONTAINERS_FASTHASHTABLE_H 1
 
 #include <Core/Util/Assert.h>
+#include <Core/Malloc/Allocator.h>
 
 namespace Uintah {
 

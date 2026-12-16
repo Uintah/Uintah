@@ -27,14 +27,9 @@
 #include <CCA/Ports/Output.h>
 #include <CCA/Ports/Scheduler.h>
 #include <Core/Grid/DbgOutput.h>
-#include <Core/Grid/Grid.h>
-#include <Core/Util/DebugStream.h>
 
 #include <sci_defs/visit_defs.h>
 
-#include <iostream>
-#include <cstdio>
-#include <iomanip>
 
 //______________________________________________________________________
 

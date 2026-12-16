@@ -23,7 +23,6 @@
  */
 
 #include <Core/Math/Sparse.h>
-#include <Core/Math/Rand48.h>
 #include <iostream>
 
 using namespace std;

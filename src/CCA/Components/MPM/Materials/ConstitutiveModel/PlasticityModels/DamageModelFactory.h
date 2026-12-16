@@ -30,6 +30,7 @@
 #include <string>
 
 namespace Uintah {
+  class MaterialManager;
 
   class DamageModel;
   class MPMLabel;

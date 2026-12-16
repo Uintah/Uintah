@@ -29,20 +29,9 @@
 #include <Core/Geometry/Vector.h>
 #include <CCA/Components/Arches/CellInformation.h>
 #include <CCA/Components/Arches/StencilMatrix.h>
-#include <CCA/Ports/DataWarehouse.h>
-#include <CCA/Ports/Scheduler.h>
-#include <Core/Exceptions/InvalidValue.h>
 #include <Core/Grid/Variables/Array3.h>
 #include <Core/Grid/Variables/CellIterator.h>
-#include <Core/Grid/Level.h>
-#include <Core/Grid/Variables/PerPatch.h>
-#include <Core/Grid/Variables/SoleVariable.h>
-#include <Core/Grid/Task.h>
 
-#include <Core/Exceptions/InternalError.h>
-#include <Core/Math/Expon.h>
-#include <Core/Math/MiscMath.h>
-#include <cmath>
 #include <iostream>
 
 using namespace std;

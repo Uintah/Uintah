@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test rayleighWall.ups
+ Grid-aligned rigid wall (rfspice), static.
+ Rayleigh problem: air at 300 K sliding at M 1.5 (521.7 m/s) over a rigid copper wall
+ at 300 K; 1D (periodic in x), grid 4 x 18, dy 53.65 um.  The wall is 2 cells thick at
+ the bottom of the domain and its face lies on a cell face (no cut cells).
+ Tests the wall shear and heat transfer at an aligned face, gasCombustion's idealAir
+ transport (no reactions).
+ Exact similarity reference: delta99 107.3 um at 50 us.
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: Rayleigh layer on a grid-aligned rigid wall   </title>
+  </Meta>
+
+  <SimulationComponent type = "rfspice"/>
+
+  <Time>
+    <maxTime>              5e-05    </maxTime>
+    <initTime>             0.0      </initTime>
+    <delt_min>             0.0      </delt_min>
+    <delt_max>             1.0e-5   </delt_max>
+    <delt_init>            1.0e-10  </delt_init>
+    <timestep_multiplier>  1.0      </timestep_multiplier>
+  </Time>
+
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "0"   label = "Pressure"    var = "Dirichlet">
+          <value>   101325.0   </value>
+        </BCType>
+        <BCType id = "all" label = "Velocity"    var = "Neumann">
+          <value>   [0.0, 0.0, 0.0]   </value>
+        </BCType>
+        <BCType id = "all" label = "Temperature" var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "Density"     var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "all" label = "SpecificVol" var = "computeFromDensity">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "1"   label = "scalar-YO2"  var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+        <BCType id = "1"   label = "scalar-YAR"  var = "Neumann">
+          <value>   0.0   </value>
+        </BCType>
+      </Face>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+    <Level>
+      <Box label = "domain">
+        <lower>       [0.0, 0.0, 0.0]                                      </lower>
+        <upper>       [0.0008584287331, 0.0009657323247, 0.0002146071833]  </upper>
+        <extraCells>  [0, 1, 1]                                            </extraCells>
+        <patches>     [1, 1, 1]                                            </patches>
+        <resolution>  [4, 18, 1]                                           </resolution>
+      </Box>
+      <periodic>   [1, 0, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <DataArchiver>
+    <filebase>        rayleighWall.uda  </filebase>
+    <outputInterval>  5e-06             </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "rho_CC"/>
+    <save label = "press_CC"/>
+    <save label = "vol_frac_CC"/>
+    <save label = "specific_heat"/>
+    <save label = "gamma"/>
+    <save label = "viscosity"/>
+    <save label = "thermalCond"/>
+    <save label = "scalar-YO2"/>
+    <save label = "solidVolFracP_CC"/>
+    <save label = "interfaceHeatRate_CC"/>
+    <save label = "interfaceShearForce_CC"/>
+    <save label = "mom_source_CC"/>
+    <save label = "intE_source_CC"/>
+    <save label = "p.x"/>
+    <save label = "p.temperature"/>
+    <save label = "p.particleID"/>
+    <save label = "mom_L_CC"/>
+    <save label = "mom_L_ME_CC"/>
+    <save label = "int_eng_L_CC"/>
+    <save label = "eng_L_ME_CC"/>
+    <save label = "viscous_src_CC"/>
+    <save label = "mass_L_CC"/>
+    <save label = "sp_vol_CC"/>
+    <save label = "TMV_CC"/>
+    <checkpoint cycle = "2" interval = "2.5e-05"/>
+  </DataArchiver>
+
+  <CFD>
+    <cfl>   0.4   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <fluxScheme>          Kurganov         </fluxScheme>
+        <kappaFunction>       MachToAcCourant  </kappaFunction>
+        <faceVelocity>        true             </faceVelocity>
+        <facePressure>        true             </facePressure>
+        <ktPressureFlux>      true             </ktPressureFlux>
+        <interfaceTransport>  donorAcceptor    </interfaceTransport>
+      </CentralUpwind>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <MaterialProperties>
+    <MPM>
+      <material name = "wall">
+        <density>   8900.0   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true      </useModifiedEOS>
+          <bulk_modulus>    1.17e+11  </bulk_modulus>
+          <shear_modulus>   4.38e+10  </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  400.0  </thermal_conductivity>
+        <specific_heat>         386.0  </specific_heat>
+        <geom_object>
+          <box label = "plate">
+            <min>  [-1.0, -1.0, -1.0]           </min>
+            <max>  [1.0, 0.0001073035916, 1.0]  </max>
+          </box>
+          <res>          [2, 2, 1]        </res>
+          <velocity>     [0.0, 0.0, 0.0]  </velocity>
+          <temperature>  300              </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+
+    <ICE>
+      <!-- transport/caloric properties are overwritten by gasCombustion (idealAir fits);
+           nonzero values switch gas viscosity and conduction on -->
+      <material name = "air">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     1.8e-5  </dynamic_viscosity>
+        <thermal_conductivity>  0.026   </thermal_conductivity>
+        <specific_heat>         717.0   </specific_heat>
+        <gamma>                 1.4     </gamma>
+        <geom_object>
+          <difference>
+            <box label = "gas0">
+              <min>  [-1, -1.0, -1.0]  </min>
+              <max>  [1, 1.0, 1.0]     </max>
+            </box>
+            <box label = "plate"/>
+          </difference>
+          <res>          [2, 2, 1]        </res>
+          <velocity>     [0.0, 0.0, 0.0]  </velocity>
+          <temperature>  300              </temperature>
+          <density>      1.17198395       </density>
+          <pressure>     101325           </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [1e15]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+
+  <Models>
+    <Model type = "gasCombustion">
+      <gasCombustion>
+        <Y_init>          [0.23299972, 0.0]  </Y_init>
+        <material>        air                </material>
+        <closureSpecies>  N2                 </closureSpecies>
+        <mechanism>       idealAir           </mechanism>
+        <doChemistry>     true               </doChemistry>
+        <doDiffusion>     true               </doDiffusion>
+      </gasCombustion>
+    </Model>
+  </Models>
+</Uintah_specification>

@@ -2,7 +2,6 @@
 #include <CCA/Components/Arches/ParticleModels/ParticleTools.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <CCA/Components/Arches/BoundaryCond_new.h>
-#include <CCA/Components/Arches/TransportEqns/DQMOMEqnFactory.h>
 #include <CCA/Components/Arches/ParticleModels/CoalHelper.h>
 
 using namespace Uintah;

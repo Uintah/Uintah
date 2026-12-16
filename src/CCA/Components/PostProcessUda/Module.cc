@@ -25,11 +25,8 @@
 #include <CCA/Components/PostProcessUda/Module.h>
 #include <Core/DataArchive/DataArchive.h>
 #include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Grid/Material.h>
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/MaterialManagerP.h>
-#include <Core/Grid/Variables/ComputeSet.h>
-#include <Core/Grid/Variables/CCVariable.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <ostream>                         // for operator<<, basic_ostream
 #include <vector>

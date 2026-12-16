@@ -24,7 +24,6 @@
 
 #include <CCA/Components/MPM/Materials/ParticleCreator/ImplicitParticleCreator.h>
 #include <CCA/Ports/DataWarehouse.h>
-#include <CCA/Components/MPM/Core/MPMLabel.h>
 #include <CCA/Components/MPM/Core/ImpMPMLabel.h>
 #include <Core/Grid/Variables/ParticleVariable.h>
 

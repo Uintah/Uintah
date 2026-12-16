@@ -28,50 +28,33 @@
 #include <CCA/Components/Arches/Arches.h>
 #include <CCA/Components/Arches/ArchesLabel.h>
 #include <CCA/Components/Arches/CellInformation.h>
-#include <CCA/Components/Arches/CellInformationP.h>
 #include <CCA/Components/Arches/BoundaryCond_new.h>
 #include <CCA/Components/Arches/ChemMix/MixingRxnModel.h>
 #include <CCA/Components/Arches/IntrusionBC.h>
-#include <CCA/Components/Arches/Filter.h>
 #include <CCA/Components/Arches/SourceTerms/SourceTermFactory.h>
-#include <CCA/Components/Arches/Task/TaskInterface.h>
 #include <CCA/Components/Arches/WBCHelper.h>
 #include <CCA/Components/Arches/BoundaryConditions/BoundaryFunctors.h>
 
 #include <CCA/Components/Arches/ArchesVariables.h>
 #include <CCA/Components/Arches/ArchesConstVariables.h>
-#include <CCA/Components/Arches/TimeIntegratorLabel.h>
 #include <CCA/Components/Arches/PhysicalConstants.h>
-#include <CCA/Components/Arches/Properties.h>
 #include <CCA/Components/Arches/ChemMix/TableLookup.h>
-#include <CCA/Components/Arches/ArchesMaterial.h>
 #include <CCA/Components/Arches/ParticleModels/ParticleTools.h>
 
 #include <CCA/Ports/Scheduler.h>
 #include <CCA/Ports/DataWarehouse.h>
-#include <CCA/Ports/Output.h>
 
 #include <Core/Exceptions/InvalidValue.h>
-#include <Core/Exceptions/ParameterNotFound.h>
-#include <Core/Exceptions/VariableNotFoundInGrid.h>
 
-#include <Core/GeometryPiece/GeometryPieceFactory.h>
-#include <Core/GeometryPiece/UnionGeometryPiece.h>
 
-#include <Core/Grid/Box.h>
 #include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/Variables/PerPatch.h>
 #include <Core/Grid/Variables/VarTypes.h>
 
 #include <Core/Parallel/Parallel.h>
-#include <Core/Parallel/ProcessorGroup.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
-#include <Core/Math/MiscMath.h>
 #include <Core/IO/UintahZlibUtil.h>
 
 #include <iostream>
-#include <sstream>
-#include <stdlib.h>
 
 using namespace std;
 using namespace Uintah;

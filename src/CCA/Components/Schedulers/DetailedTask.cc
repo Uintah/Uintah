@@ -32,9 +32,7 @@
 #include <Core/Containers/ConsecutiveRangeSet.h>
 #include <Core/Parallel/MasterLock.h>
 #include <Core/Parallel/Parallel.h>
-#include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Parallel/UintahParams.h>
-#include <Core/Util/DebugStream.h>
 #include <Core/Util/DOUT.hpp>
 
 #include <sci_defs/config_defs.h>
@@ -43,7 +41,6 @@
   #include <CCA/Components/Schedulers/GPUMemoryPool.h>
 #endif
 
-#include <sstream>
 #include <string>
 
 

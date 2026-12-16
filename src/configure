@@ -869,7 +869,6 @@ ASSERTION_LEVEL
 DEF_MALLOC_LINENUMBERS
 DEF_MALLOC
 SCI_MALLOC_ON
-LARGESOS
 NOPRINTDIR
 IS_BGQ
 LONG_LONG_SWAP
@@ -1000,7 +999,6 @@ enable_32bit
 enable_output_avg_walltime
 enable_ray_scatter
 enable_gencode
-enable_largesos
 enable_sci_malloc
 enable_memory_init
 enable_assertion_level
@@ -1679,7 +1677,6 @@ Optional Features:
 --enable-ray-scatter    Turn on ray scattering in Arches
 --enable-gencode        Specify compute capability for GPU code generation
                           (allowable values: 20, 21, 30, 35)
---enable-largesos       Build one .so per directory
 --enable-sci-malloc     Use SCI memory allocation/deallocation checks.
 --enable-memory-initialization=8_bit_number
                           Force all new'd and malloc'd memory to be initialied
@@ -5960,17 +5957,6 @@ fi
 
 
 
-  # Check whether --enable-largesos was given.
-if test "${enable_largesos+set}" = set; then :
-  enableval=$enable_largesos; largesos="$enableval"
-else
-  largesos=${largesos='no'}
-fi
-
-  sci_arg_enable_list="$sci_arg_enable_list --enable-largesos --disable-largesos"
-
-
-
   # Check whether --enable-sci-malloc was given.
 if test "${enable_sci_malloc+set}" = set; then :
   enableval=$enable_sci_malloc; enable_sci_malloc="$enableval"
@@ -8083,8 +8069,6 @@ if test "$USING_ICC" = yes; then
   extra_cflags="${extra_cflags} -diag-disable=remark"
 fi
 
-LARGESOS=$largesos
-
 if test "$enable_sci_malloc" = "yes"; then
   SCI_MALLOC_ON="yes"
   DEF_MALLOC=""
@@ -8104,7 +8088,6 @@ if test "$enable_scinew_line_numbers" = "yes"; then
 else
   DEF_MALLOC_LINENUMBERS=""
 fi
-
 
 
 

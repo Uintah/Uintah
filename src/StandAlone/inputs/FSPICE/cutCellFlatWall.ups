@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test cutCellFlatWall.ups
+ Grid-aligned rigid wall (rfspice), static, but the wall face is NOT on a cell face:
+ the row of cells it crosses is 14/16 solid (cut cells with gas room 0.125).
+ A weak isentropic pressure pulse runs into the wall and reflects; inviscid,
+ non-conducting ideal gas (gamma 1.4), so the flow is isentropic and any entropy
+ change is numerical.  Grid 4 x 200 (periodic in x), dy 0.1 mm.
+ Tests the small-cut-cell pressure step and the t = 0 cut-cell gas fill.
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: weak pulse on a static wall that cuts a row of cells   </title>
+  </Meta>
+
+  <SimulationComponent type = "rfspice"/>
+
+  <Time>
+    <maxTime>              6e-05    </maxTime>
+    <initTime>             0.0      </initTime>
+    <delt_min>             0.0      </delt_min>
+    <delt_max>             1.0e-5   </delt_max>
+    <delt_init>            1.0e-10  </delt_init>
+    <timestep_multiplier>  1.0      </timestep_multiplier>
+  </Time>
+
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+    <Level>
+      <Box label = "domain">
+        <lower>       [0, 0, 0]               </lower>
+        <upper>       [0.0004, 0.02, 0.0001]  </upper>
+        <extraCells>  [0, 1, 1]               </extraCells>
+        <patches>     [1, 1, 1]               </patches>
+        <resolution>  [4, 200, 1]             </resolution>
+      </Box>
+      <periodic>   [1, 0, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <DataArchiver>
+    <filebase>        cutCellFlatWall.uda  </filebase>
+    <outputInterval>  1e-05                </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "press_CC"/>
+    <save label = "rho_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "vol_frac_CC"/>
+    <save label = "sp_vol_CC"/>
+    <save label = "solidVolFracP_CC"/>
+    <save label = "cutRoomNext_CC"/>
+    <save label = "cutRedistClass_CC"/>
+    <save label = "mass_L_CC"/>
+    <save label = "int_eng_L_CC"/>
+    <save label = "eng_L_ME_CC"/>
+    <save label = "intE_source_CC"/>
+    <save label = "mass_adv"/>
+    <save label = "eng_adv"/>
+    <save label = "cutDeltaMass_CC"/>
+    <save label = "cutDeltaEng_CC"/>
+    <save label = "p.x"/>
+    <checkpoint cycle = "2" interval = "3e-05"/>
+  </DataArchiver>
+
+  <CFD>
+    <cfl>   0.4   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <MaterialProperties>
+    <MPM>
+      <material name = "wall">
+        <density>   8900.0   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true      </useModifiedEOS>
+          <bulk_modulus>    1.17e+11  </bulk_modulus>
+          <shear_modulus>   4.38e+10  </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  400.0  </thermal_conductivity>
+        <specific_heat>         386.0  </specific_heat>
+        <geom_object>
+          <box label = "wall">
+            <min>  [-1, -1, -1]       </min>
+            <max>  [1, 0.0005875, 1]  </max>
+          </box>
+          <res>          [2, 16, 1]  </res>
+          <velocity>     [0, 0, 0]   </velocity>
+          <temperature>  300.0       </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name = "air">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0.0    </dynamic_viscosity>
+        <thermal_conductivity>  0.0    </thermal_conductivity>
+        <specific_heat>         717.0  </specific_heat>
+        <gamma>                 1.4    </gamma>
+        <geom_object>
+          <difference>
+            <box label = "all">
+              <min>  [-1, -1, -1]  </min>
+              <max>  [1, 1, 1]     </max>
+            </box>
+            <union>
+              <box label = "wall"/>
+              <box label = "slab">
+                <min>  [-1, 0.008, -1]  </min>
+                <max>  [1, 0.012, 1]    </max>
+              </box>
+            </union>
+          </difference>
+          <res>          [2, 16, 1]  </res>
+          <velocity>     [0, 0, 0]   </velocity>
+          <temperature>  300         </temperature>
+          <density>      1.17764993  </density>
+          <pressure>     101325      </pressure>
+        </geom_object>
+        <geom_object>
+          <box label = "slab"/>
+          <res>          [2, 16, 1]            </res>
+          <velocity>     [0, -12.13760117, 0]  </velocity>
+          <temperature>  304.2112987           </temperature>
+          <density>      1.219414695           </density>
+          <pressure>     106391.25             </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [1e15]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>

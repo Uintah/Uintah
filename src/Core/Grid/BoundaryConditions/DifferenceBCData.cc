@@ -23,16 +23,10 @@
  */
 
 #include <Core/Grid/BoundaryConditions/DifferenceBCData.h>
-#include <Core/Geometry/Point.h>
-#include <Core/Grid/Box.h>
-#include <Core/Grid/BoundaryConditions/BoundCondFactory.h>
 #include <Core/Grid/Variables/DifferenceIterator.h>
-#include <Core/Grid/BoundaryConditions/BCDataArray.h>
 #include <Core/Malloc/Allocator.h>
 
-#include <algorithm>
 #include <iostream>
-#include <set>
 
 using namespace Uintah;
 

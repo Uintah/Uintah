@@ -26,6 +26,7 @@
 #define UINTAH_HOMEBREW_SoleVARIABLE_H
 
 #include <Core/Grid/Variables/SoleVariableBase.h>
+#include <memory>
 #include <Core/Disclosure/TypeDescription.h>
 #include <Core/Disclosure/TypeUtils.h>
 #include <Core/Exceptions/TypeMismatchException.h>

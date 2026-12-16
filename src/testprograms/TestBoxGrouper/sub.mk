@@ -37,7 +37,6 @@ SRCS := $(SRCDIR)/TestBoxGrouper.cc \
 
 PSELIBS := \
 	Core/Exceptions \
-	Core/Geometry \
 	Core/Containers \
 	testprograms/TestSuite \
 	\

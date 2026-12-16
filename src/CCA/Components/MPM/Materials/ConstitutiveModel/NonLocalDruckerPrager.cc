@@ -40,7 +40,6 @@
 #include <Core/Math/Weibull.h>
 #include <iostream>
 #include <string>
-#include <fstream>
 
 using namespace std;
 using namespace Uintah;

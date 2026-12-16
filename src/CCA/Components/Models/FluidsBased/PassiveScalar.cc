@@ -43,8 +43,6 @@
 
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Variables/VarTypes.h>
-#include <Core/IO/UintahZlibUtil.h>
-#include <Core/IO/UintahIFStreamUtil.h>
 #include <Core/Exceptions/ParameterNotFound.h>
 #include <Core/Util/DOUT.hpp>
 

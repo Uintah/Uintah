@@ -28,7 +28,6 @@
 #include <Core/Geometry/Point.h>
 #include <iostream>
 #include <fstream>
-#include <sstream>
 
 using namespace Uintah;
 using namespace std;

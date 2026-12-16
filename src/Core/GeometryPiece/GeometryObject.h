@@ -30,6 +30,7 @@
 #include <Core/Geometry/Vector.h>
 #include <Core/Geometry/Point.h>
 #include <Core/GeometryPiece/GeometryPiece.h>
+#include <Core/Util/Handle.h>  // complete Handle<> needed for GeometryPieceP members
 #include <Core/ProblemSpec/ProblemSpecP.h>
 
 #include   <list>

@@ -35,8 +35,6 @@
  */
 
 #include <Core/Exceptions/Exception.h>
-#include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Util/Assert.h>
 
 #include <cerrno>
 #include <cstdint>
@@ -44,7 +42,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
-#include <iomanip>
 #include <map>
 #include <sstream>
 #include <vector>

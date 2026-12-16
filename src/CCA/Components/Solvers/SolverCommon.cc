@@ -23,7 +23,6 @@
  */
 
 #include <CCA/Components/Solvers/SolverCommon.h>
-#include <Core/Parallel/ProcessorGroup.h>
 
 namespace Uintah {
 

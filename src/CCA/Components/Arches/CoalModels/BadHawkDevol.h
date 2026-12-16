@@ -7,6 +7,7 @@
 
 #include <CCA/Components/Arches/ArchesVariables.h>
 
+#include <map>
 #include <vector>
 #include <string>
 
@@ -32,8 +33,8 @@ class BadHawkDevolBuilder: public ModelBuilder
 {
 public: 
   BadHawkDevolBuilder( const std::string          & modelName,
-                           const vector<std::string>  & reqICLabelNames,
-                           const vector<std::string>  & reqScalarLabelNames,
+                           const std::vector<std::string>  & reqICLabelNames,
+                           const std::vector<std::string>  & reqScalarLabelNames,
                            ArchesLabel          * fieldLabels,
                            MaterialManagerP           & materialManager,
                            int qn );
@@ -54,8 +55,8 @@ public:
   BadHawkDevol( std::string modelName, 
                     MaterialManagerP& materialManager, 
                     ArchesLabel* fieldLabels,
-                    vector<std::string> reqICLabelNames, 
-                    vector<std::string> reqScalarLabelNames,
+                    std::vector<std::string> reqICLabelNames, 
+                    std::vector<std::string> reqScalarLabelNames,
                     int qn );
 
   ~BadHawkDevol();
@@ -87,7 +88,7 @@ public:
 
 private:
   
-  map<string, string> LabelToRoleMap;
+  std::map<std::string, std::string> LabelToRoleMap;
 
   const VarLabel* d_raw_coal_mass_label;
   const VarLabel* d_weight_label;

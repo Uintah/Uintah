@@ -24,12 +24,10 @@
 
 
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/ArenaSoilBanerjeeBrannon/Models/YieldCond_Arena.h>
-#include <CCA/Components/MPM/Materials/MPMMaterial.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Exceptions/InternalError.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <cmath>
-#include <chrono>
 
 #define USE_GEOMETRIC_BISECTION
 //#define USE_ALGEBRAIC_BISECTION

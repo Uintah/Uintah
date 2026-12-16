@@ -26,12 +26,10 @@
 #include <CCA/Components/OnTheFlyAnalysis/FileInfoVar.h>
 #include <CCA/Ports/Scheduler.h>
 
-#include <Core/Grid/Box.h>
 #include <Core/Grid/DbgOutput.h>
 #include <Core/Grid/Grid.h>
 #include <Core/Grid/Material.h>
 #include <Core/Grid/Variables/PerPatch.h>
-#include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Util/DOUT.hpp>
 
 #include <dirent.h>

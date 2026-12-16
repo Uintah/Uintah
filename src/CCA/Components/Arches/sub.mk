@@ -106,9 +106,7 @@ PSELIBS := \
         CCA/Ports                       \
         Core/Containers                 \
         Core/Datatypes                  \
-        Core/Disclosure                 \
         Core/Exceptions                 \
-        Core/Geometry                   \
         Core/GeometryPiece              \
         Core/Grid                       \
         Core/IO                         \

@@ -37,7 +37,6 @@
 #include <CCA/Ports/DataWarehouseP.h>
 #include <Core/Grid/LevelP.h>
 #include <Core/Grid/Task.h>
-#include <CCA/Components/Arches/linSolver.h>
 namespace Uintah {
 
 class ArchesLabel;

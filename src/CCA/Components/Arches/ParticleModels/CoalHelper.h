@@ -3,6 +3,7 @@
 
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
+#include <Core/Parallel/Parallel.h>  // proc0cout
 #include <vector>
 
 namespace Uintah{

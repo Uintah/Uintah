@@ -29,20 +29,15 @@
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Ports/LoadBalancer.h>
 #include <CCA/Ports/Output.h>
-#include <CCA/Ports/ProblemSpecInterface.h>
 #include <CCA/Ports/Regridder.h>
 #include <CCA/Ports/Scheduler.h>
 
 #include <Core/Grid/Box.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/Patch.h>
-#include <Core/Grid/MaterialManager.h>
-#include <Core/OS/ProcessInfo.h>
 #include <Core/Parallel/Parallel.h>
 #include <Core/Parallel/ProcessorGroup.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/ProblemSpec/ProblemSpecP.h>
-#include <Core/Util/DebugStream.h>
 #include <Core/Util/DOUT.hpp>
 
 #if defined(KOKKOS_USING_GPU)
@@ -52,10 +47,8 @@
 #include <sci_defs/gperftools_defs.h>
 #include <sci_defs/malloc_defs.h>
 
-#include <ctime>
 #include <iomanip>
 #include <iostream>
-#include <sstream>
 
 
 using namespace Uintah;

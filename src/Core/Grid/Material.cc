@@ -28,7 +28,6 @@
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <string>
 #include <iostream>
-#include <sstream>
 
 using namespace Uintah;
 

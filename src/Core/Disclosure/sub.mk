@@ -20,40 +20,8 @@
 #  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 #  IN THE SOFTWARE.
-# 
-# 
-# 
-# 
-# 
-# Makefile fragment for this subdirectory 
 
-
-#########################################################################
-#
-#  WARNING: This library has been combined with the Math library to
-#           avoid a circular dependency...  The (empty) lib is still
-#           created until we determine whether it should be officially
-#           merged into the Math directory, or if a better split
-#           can be arranged.
-#
-#
-
-include $(SCIRUN_SCRIPTS)/smallso_prologue.mk
-
-SRCDIR   := Core/Disclosure
-
-SRCS += \
-        $(SRCDIR)/dummy.cc
-
-#	$(SRCDIR)/TypeDescription.cc \
-#	$(SRCDIR)/TypeUtils.cc
-
-PSELIBS := 
-#	Core/Exceptions \
-#	Core/Util       \
-#	Core/Geometry
-
-LIBS := $(XML2_LIBRARY) $(MPI_LIBRARY)
-
-include $(SCIRUN_SCRIPTS)/smallso_epilogue.mk
-
+# Core/Disclosure has no library of its own: its sources are built into
+# Core/Math (circular dependency; see the comment in Core/Math/sub.mk).
+# This otherwise empty sub.mk keeps Core/Disclosure in SUBDIRS so the build
+# creates the object directory that Core/Math compiles into.

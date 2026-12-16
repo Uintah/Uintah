@@ -1,5 +1,4 @@
 #include <CCA/Components/Arches/PropertyModels/EmpSoot.h>
-#include <Core/Exceptions/ParameterNotFound.h>
 
 using namespace Uintah; 
 using namespace std;

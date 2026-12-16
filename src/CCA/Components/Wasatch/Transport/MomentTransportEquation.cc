@@ -40,7 +40,6 @@
 #include <CCA/Components/Wasatch/Expressions/PBE/Precipitation/Dissolution.h>
 
 #include <CCA/Components/Wasatch/Expressions/PBE/QMOM.h>
-#include <CCA/Components/Wasatch/Expressions/ConvectiveFlux.h>
 #include <CCA/Components/Wasatch/Expressions/PBE/QuadratureClosure.h>
 #include <CCA/Components/Wasatch/ConvectiveInterpolationMethods.h>
 

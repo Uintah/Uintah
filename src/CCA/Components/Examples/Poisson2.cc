@@ -24,14 +24,12 @@
 
 
 #include <CCA/Components/Examples/Poisson2.h>
-#include <CCA/Components/Examples/ExamplesLabel.h>
 #include <CCA/Ports/LoadBalancer.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Grid/Variables/NCVariable.h>
 #include <Core/Grid/Variables/NodeIterator.h>
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Task.h>
-#include <Core/Grid/Grid.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/SimpleMaterial.h>
 #include <Core/Grid/Variables/VarTypes.h>

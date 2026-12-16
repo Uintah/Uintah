@@ -22,14 +22,9 @@
  * IN THE SOFTWARE.
  */
 
-#include <Core/Malloc/Allocator.h>
-#include <Core/Util/RWS.h>
 #include <Core/Util/Assert.h>
-#include <Core/Util/FileUtils.h>
 #include <Core/Util/Environment.h> // includes <string>
 
-#include   <cstdlib>
-#include   <cstring>
 #include   <cstdio>
 #include   <iostream>
 #include   <map>

@@ -45,6 +45,7 @@
 #define TNT_FORTRAN_ARRAY1D_UTILS_H
 
 #include <iostream>
+#include "tnt_fortran_array1d.h"
 
 namespace TNT
 {

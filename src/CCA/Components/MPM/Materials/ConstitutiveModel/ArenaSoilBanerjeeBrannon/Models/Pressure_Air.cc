@@ -26,7 +26,6 @@
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/ArenaSoilBanerjeeBrannon/Models/Pressure_Air.h>
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/ArenaSoilBanerjeeBrannon/Models/ModelState_Arena.h>
 #include <Core/Exceptions/InternalError.h>
-#include <Core/Exceptions/InvalidValue.h>
 #include <cmath>
 
 using namespace Uintah;

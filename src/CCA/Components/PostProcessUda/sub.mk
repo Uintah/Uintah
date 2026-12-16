@@ -39,11 +39,9 @@ PSELIBS := \
         CCA/Components/Application \
        CCA/Components/OnTheFlyAnalysis \
        CCA/Components/ProblemSpecification \
-        CCA/Ports                  \
         \
         Core/Containers  \
         Core/DataArchive \
-        Core/Disclosure  \
         Core/Exceptions  \
         Core/Grid        \
         Core/OS          \

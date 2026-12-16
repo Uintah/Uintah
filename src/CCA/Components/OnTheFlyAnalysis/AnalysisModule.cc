@@ -29,7 +29,6 @@
 #include <CCA/Ports/Scheduler.h>
 #include <Core/Util/StringUtil.h>
 
-#include <sstream>
 
 using namespace Uintah;
 using std::cout;

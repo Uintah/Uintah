@@ -154,7 +154,7 @@
         <Y_init>          [0.0, 0.012772427775, 0.0, 0.0, 0.0, 0.101362138875, 0.0, 0.0]  </Y_init>
         <material>        gas                                                             </material>
         <closureSpecies>  AR                                                              </closureSpecies>
-        <mechanismFile>   inputs/SPICE/RX_MODELS/Burke2012Argon.xml                       </mechanismFile>
+        <mechanism> Burke2012Argon </mechanism>
         <doChemistry>     true                                                            </doChemistry>
         <doDiffusion>     false                                                           </doDiffusion>
         <rtol>            1e-9                                                            </rtol>

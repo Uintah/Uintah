@@ -1,7 +1,4 @@
 #include <CCA/Components/Arches/PropertyModelsV2/partRadProperties.h>
-#include <CCA/Components/Arches/Radiation/RadPropertyCalculator.h>
-#include <CCA/Components/Arches/BoundaryCond_new.h>
-#include <CCA/Components/Arches/ChemMix/ChemHelper.h>
 #include <CCA/Components/Arches/ParticleModels/ParticleTools.h>
 #include <CCA/Components/Arches/ChemMixV2/ClassicTableUtility.h>
 // includes for Arches

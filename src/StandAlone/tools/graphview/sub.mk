@@ -35,7 +35,13 @@ SRCS := $(SRCDIR)/graphview.cc    \
 ifeq ($(IS_STATIC_BUILD),yes)
   PSELIBS := $(ALL_STATIC_PSE_LIBS)
 else
-  PSELIBS := $(ALL_PSE_LIBS)
+  PSELIBS := \
+      CCA/Components/ProblemSpecification \
+      Core/DataArchive                    \
+      Core/Exceptions                     \
+      Core/Malloc                         \
+      Core/ProblemSpec                    \
+      Core/Util
 endif
 
 PSELIBS := $(GPU_EXTRA_LINK) $(PSELIBS)

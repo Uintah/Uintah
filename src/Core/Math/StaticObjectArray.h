@@ -33,6 +33,7 @@
 #define Uintah_Core_Math_StaticObjectArray_h
 
 #include <Core/Util/Assert.h>
+#include <Core/Malloc/Allocator.h>
 
 
 namespace Uintah {

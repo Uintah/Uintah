@@ -25,10 +25,11 @@
 #ifndef Uintah_Component_Models_FluidsBased_gasCombustionPhi_h
 #define Uintah_Component_Models_FluidsBased_gasCombustionPhi_h
 
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
-#include <vector>
 
 //---------------------------------------------------------------
 // phi-functions of a dense matrix for the exprb32 integrator:
@@ -41,7 +42,7 @@
 //   1. scale   Z_s = Z / 2^s  with ||Z_s||_1 <= 1
 //   2. Taylor  e, phi1, phi2, phi3 at Z_s from one shared set of powers;
 //              degree m chosen from ||Z_s||_1 so the truncation error is
-//              below double-precision roundoff (m <= 18, fewer when non-stiff)
+//              below double-precision roundoff (m <= 30, fewer when non-stiff)
 //   3. undo the scaling s times with the exact doubling identities
 //        phi_k(2Z) = 2^-k [ e^Z phi_k(Z) + sum_{j=1..k} phi_j(Z)/(k-j)! ]
 //      (4 matrix products per doubling)
@@ -50,30 +51,32 @@
 // The integrator only needs phi1(Z) f and phi3(Z) D_n, so it uses the
 // vector form phiPrepare + phiAction (bottom of this file): the same
 // scaling and squaring, but only e^Z is squared as a matrix, cost
-// (m - 1 + s - 1) products.  evaluatePhi13 is kept as the test reference.
+// (m - 1 + s - 1) products.
 //
+// The matrix size N is a compile-time constant (the mechanism's state size),
+// so all scratch lives in std::arrays and the loops have constant bounds.
 // Matrices are flat row-major N x N.
 //
-// Written by James Karr November 2026
+// Written by James Karr November 2026, templated on N December 2026
 //--------------------------------------------------------------
 
 namespace Uintah {
 
-// Scratch reused across calls (sized on first use)
-struct PhiWorkspace {
-  std::vector<double> Zb;     // balanced copy D^-1 Z D
-  std::vector<double> d;      // balancing diagonal (powers of 2)
-  std::vector<double> E;      // e^Z
-  std::vector<double> phi2;
-  std::vector<double> P;      // current power Z_s^j
-  std::vector<double> tmp;
+// Maximum number of squaring levels stored by phiPrepare.  s = ceil(log2(||hJ||_1))
+// so 64 levels covers any finite norm below 2^64; phiPrepare returns false beyond that.
+constexpr int kPhiMaxLevels = 64;
 
+// Scratch reused across calls (fixed size, no allocation)
+template<int N>
+struct PhiWorkspaceT {
   // phiPrepare / phiAction state
-  std::vector<double> B;      // balanced, scaled B_s = D^-1 Z D / 2^s
-  std::vector<double> Elev;   // e^(B_s 2^l), l = 0..s-1, each N x N
-  std::vector<double> X, Y;   // phi_c(.) v columns, c = 1..k (column-major N x k)
-  std::vector<double> w;      // D^-1 v
-  int  N{0};
+  std::array<double, N*N> B;      // balanced, scaled B_s = D^-1 Z D / 2^s
+  std::array<double, N>   d;      // balancing diagonal (powers of 2)
+  std::array<double, N*N> P;      // current power B_s^j
+  std::array<double, N*N> tmp;
+  std::array<double, kPhiMaxLevels*N*N> Elev;   // e^(B_s 2^l), l = 0..s-1, each N x N
+  std::array<double, 3*N> X, Y;   // phi_c(.) v columns, c = 1..k <= 3 (column-major N x k)
+  std::array<double, N>   w;      // D^-1 v
   int  s{0};
   int  m{0};
   bool valid{false};
@@ -85,9 +88,12 @@ struct PhiWorkspace {
 // in K/s per unit Y, species rows in 1/s), which inflates ||Z|| by orders of
 // magnitude; balancing removes that, cutting the squaring count and with it
 // the roundoff amplification.
-inline void phiBalance(std::vector<double>& B, std::vector<double>& d, int N)
+template<int N>
+inline void phiBalance(double* B, double* d)
 {
-  d.assign(N, 1.0);
+  for (int i = 0; i < N; i++) {
+    d[i] = 1.0;
+  }
   bool converged = false;
   int  sweeps    = 0;
   while (!converged && sweeps < 100) {
@@ -131,7 +137,8 @@ inline void phiBalance(std::vector<double>& B, std::vector<double>& d, int N)
 }
 
 // C = A * B, all N x N row-major; C must not alias A or B
-inline void phiMatMul(const double* A, const double* B, double* C, int N)
+template<int N>
+inline void phiMatMul(const double* A, const double* B, double* C)
 {
   for (int n = 0; n < N * N; n++) {
     C[n] = 0.0;
@@ -149,142 +156,8 @@ inline void phiMatMul(const double* A, const double* B, double* C, int N)
   }
 }
 
-// phi1(Z) and phi3(Z) for a dense N x N matrix Z (row-major)
-inline void evaluatePhi13(const std::vector<double>& Z, int N,
-                          std::vector<double>& phi1,
-                          std::vector<double>& phi3,
-                          PhiWorkspace& ws)
-{
-  const int NN = N * N;
-  phi1.resize(NN);
-  phi3.resize(NN);
-  ws.E.resize(NN);
-  ws.phi2.resize(NN);
-  ws.P.resize(NN);
-  ws.tmp.resize(NN);
-  std::vector<double>& E    = ws.E;
-  std::vector<double>& phi2 = ws.phi2;
-  std::vector<double>& P    = ws.P;
-  std::vector<double>& tmp  = ws.tmp;
-
-  // 0. Balance: work with B = D^-1 Z D, undo at the end
-  ws.Zb = Z;
-  std::vector<double>& B = ws.Zb;
-  bool finite = true;
-  for (int n = 0; n < NN; n++) {
-    if (!std::isfinite(B[n])) {
-      finite = false;
-    }
-  }
-  if (finite) {
-    phiBalance(B, ws.d, N);
-  }
-
-  // 1-norm (max column sum)
-  double norm = 0.0;
-  for (int j = 0; j < N; j++) {
-    double colSum = 0.0;
-    for (int i = 0; i < N; i++) {
-      colSum += std::abs(B[i * N + j]);
-    }
-    norm = std::max(norm, colSum);
-  }
-
-  // Non-finite Jacobian: return NaN so the caller's error test rejects the step
-  if (!std::isfinite(norm)) {
-    std::fill(phi1.begin(), phi1.end(), std::numeric_limits<double>::quiet_NaN());
-    std::fill(phi3.begin(), phi3.end(), std::numeric_limits<double>::quiet_NaN());
-    return;
-  }
-
-  // 1. Scaling: ||Z / 2^s||_1 <= 1
-  int s = 0;
-  if (norm > 1.0) {
-    s = static_cast<int>(std::ceil(std::log2(norm)));
-  }
-  const double scale = std::ldexp(1.0, -s);
-  const double a     = norm * scale;
-
-  // Taylor degree m: smallest with tail bound a^(m+1)/(m+1)! * e^a <= u
-  const double u    = 0.5 * std::numeric_limits<double>::epsilon();
-  const double ea   = std::exp(a);
-  int    m    = 0;
-  double tail = a;              // a^(m+1)/(m+1)! for m = 0
-  while (tail * ea > u && m < 30) {
-    m++;
-    tail *= a / (m + 1);
-  }
-
-  // 2. Taylor series at Z_s: start from the j = 0 (identity) terms
-  for (int n = 0; n < NN; n++) {
-    E[n] = phi1[n] = phi2[n] = phi3[n] = 0.0;
-  }
-  for (int i = 0; i < N; i++) {
-    E[i * N + i]    = 1.0;
-    phi1[i * N + i] = 1.0;
-    phi2[i * N + i] = 0.5;
-    phi3[i * N + i] = 1.0 / 6.0;
-  }
-
-  double invFact = 1.0;         // 1/j!
-  for (int j = 1; j <= m; j++) {
-    if (j == 1) {
-      for (int n = 0; n < NN; n++) {
-        P[n] = scale * B[n];
-      }
-    } else {
-      // P <- P * B_s
-      phiMatMul(P.data(), B.data(), tmp.data(), N);
-      for (int n = 0; n < NN; n++) {
-        P[n] = scale * tmp[n];
-      }
-    }
-    invFact /= j;
-    const double c0 = invFact;                  // 1/j!
-    const double c1 = c0 / (j + 1);             // 1/(j+1)!
-    const double c2 = c1 / (j + 2);             // 1/(j+2)!
-    const double c3 = c2 / (j + 3);             // 1/(j+3)!
-    for (int n = 0; n < NN; n++) {
-      E[n]    += c0 * P[n];
-      phi1[n] += c1 * P[n];
-      phi2[n] += c2 * P[n];
-      phi3[n] += c3 * P[n];
-    }
-  }
-
-  // 3. Modified squaring, s times.  Update phi3, phi2, phi1, E in that order
-  //    so each uses the previous level's lower-order functions.
-  for (int k = 0; k < s; k++) {
-    phiMatMul(E.data(), phi3.data(), tmp.data(), N);
-    for (int n = 0; n < NN; n++) {
-      phi3[n] = 0.125 * (tmp[n] + 0.5 * phi1[n] + phi2[n] + phi3[n]);
-    }
-    phiMatMul(E.data(), phi2.data(), tmp.data(), N);
-    for (int n = 0; n < NN; n++) {
-      phi2[n] = 0.25 * (tmp[n] + phi1[n] + phi2[n]);
-    }
-    phiMatMul(E.data(), phi1.data(), tmp.data(), N);
-    for (int n = 0; n < NN; n++) {
-      phi1[n] = 0.5 * (tmp[n] + phi1[n]);
-    }
-    phiMatMul(E.data(), E.data(), tmp.data(), N);
-    E.swap(tmp);
-  }
-
-  // 4. Undo balancing: phi_k(Z) = D phi_k(B) D^-1 (exact, powers of 2)
-  const std::vector<double>& d = ws.d;
-  for (int i = 0; i < N; i++) {
-    for (int j = 0; j < N; j++) {
-      const double f = d[i] / d[j];
-      phi1[i * N + j] *= f;
-      phi3[i * N + j] *= f;
-    }
-  }
-}
-
 //---------------------------------------------------------------
-// phi_k(Z) v without forming phi_k(Z)  (used by the integrator;
-// evaluatePhi13 above is kept as the test reference)
+// phi_k(Z) v without forming phi_k(Z)
 //
 // Exact block identity (Saad 1992; Al-Mohy & Higham 2011): for
 //   Zt = [[Z, v e1^T], [0, S]],   S = k x k shift (ones on the superdiagonal),
@@ -301,20 +174,22 @@ inline void evaluatePhi13(const std::vector<double>& Z, int N,
 // phiAction(k, v) calls for that Z cost O((m + s) k N^2) each: the integrator
 // uses one prepare per trial step for both phi1 f and phi3 D_n.
 //--------------------------------------------------------------
-inline bool phiPrepare(const std::vector<double>& Z, int N, PhiWorkspace& ws)
+template<int N>
+inline bool phiPrepare(const double* Z, PhiWorkspaceT<N>& ws)
 {
-  const int NN = N * N;
-  ws.N     = N;
+  constexpr int NN = N * N;
   ws.valid = false;
-  ws.B     = Z;
-  std::vector<double>& B = ws.B;
+  double* B = ws.B.data();
+  for (int n = 0; n < NN; n++) {
+    B[n] = Z[n];
+  }
 
   for (int n = 0; n < NN; n++) {
     if (!std::isfinite(B[n])) {
       return false;
     }
   }
-  phiBalance(B, ws.d, N);
+  phiBalance<N>(B, ws.d.data());
 
   // 1-norm (max column sum)
   double norm = 0.0;
@@ -329,10 +204,13 @@ inline bool phiPrepare(const std::vector<double>& Z, int N, PhiWorkspace& ws)
     return false;
   }
 
-  // Scaling ||B_s||_1 <= 1 and Taylor degree, as in evaluatePhi13
+  // Scaling ||B_s||_1 <= 1 and Taylor degree
   int s = 0;
   if (norm > 1.0) {
     s = static_cast<int>(std::ceil(std::log2(norm)));
+  }
+  if (s > kPhiMaxLevels) {
+    return false;
   }
   const double scale = std::ldexp(1.0, -s);
   const double a     = norm * scale;
@@ -353,12 +231,9 @@ inline bool phiPrepare(const std::vector<double>& Z, int N, PhiWorkspace& ws)
 
   // e^(B_s) and its squares, needed only when there is squaring to undo
   if (s > 0) {
-    ws.Elev.resize(static_cast<size_t>(s) * NN);
-    ws.P.resize(NN);
-    ws.tmp.resize(NN);
-    double* E = ws.Elev.data();
-    std::vector<double>& P   = ws.P;
-    std::vector<double>& tmp = ws.tmp;
+    double* E   = ws.Elev.data();
+    double* P   = ws.P.data();
+    double* tmp = ws.tmp.data();
 
     for (int n = 0; n < NN; n++) {
       E[n] = 0.0;
@@ -369,10 +244,14 @@ inline bool phiPrepare(const std::vector<double>& Z, int N, PhiWorkspace& ws)
     double invFact = 1.0;
     for (int j = 1; j <= m; j++) {
       if (j == 1) {
-        P = B;
+        for (int n = 0; n < NN; n++) {
+          P[n] = B[n];
+        }
       } else {
-        phiMatMul(P.data(), B.data(), tmp.data(), N);
-        P.swap(tmp);
+        phiMatMul<N>(P, B, tmp);
+        for (int n = 0; n < NN; n++) {
+          P[n] = tmp[n];
+        }
       }
       invFact /= j;
       for (int n = 0; n < NN; n++) {
@@ -380,7 +259,7 @@ inline bool phiPrepare(const std::vector<double>& Z, int N, PhiWorkspace& ws)
       }
     }
     for (int l = 1; l < s; l++) {
-      phiMatMul(E + (l - 1) * NN, E + (l - 1) * NN, E + l * NN, N);
+      phiMatMul<N>(E + (l - 1) * NN, E + (l - 1) * NN, E + l * NN);
     }
   }
 
@@ -388,29 +267,25 @@ inline bool phiPrepare(const std::vector<double>& Z, int N, PhiWorkspace& ws)
   return true;
 }
 
-// out = phi_k(Z) v for the Z of the last phiPrepare (1 <= k <= 3 in practice).
+// out = phi_k(Z) v for the Z of the last phiPrepare (1 <= k <= 3).
 // NaN if that Z was not finite, so the caller's error test rejects the step.
-inline void phiAction(PhiWorkspace& ws, int k,
-                      const std::vector<double>& v,
-                      std::vector<double>& out)
+template<int N>
+inline void phiAction(PhiWorkspaceT<N>& ws, int k, const double* v, double* out)
 {
-  const int N  = ws.N;
-  const int NN = N * N;
-  out.resize(N);
+  constexpr int NN = N * N;
   if (!ws.valid) {
-    std::fill(out.begin(), out.end(), std::numeric_limits<double>::quiet_NaN());
+    for (int i = 0; i < N; i++) {
+      out[i] = std::numeric_limits<double>::quiet_NaN();
+    }
     return;
   }
   const int s = ws.s;
   const int m = ws.m;
-  const std::vector<double>& B = ws.B;
-  const std::vector<double>& d = ws.d;
-  std::vector<double>& X = ws.X;
-  std::vector<double>& Y = ws.Y;
-  std::vector<double>& w = ws.w;
-  X.resize(static_cast<size_t>(k) * N);
-  Y.resize(static_cast<size_t>(k) * N);
-  w.resize(N);
+  const double* B = ws.B.data();
+  const double* d = ws.d.data();
+  double* X = ws.X.data();
+  double* Y = ws.Y.data();
+  double* w = ws.w.data();
 
   // Balanced vector: phi_k(Z) v = D phi_k(B) D^-1 v
   for (int i = 0; i < N; i++) {
@@ -477,7 +352,7 @@ inline void phiAction(PhiWorkspace& ws, int k,
         y[r] *= half;
       }
     }
-    X.swap(Y);
+    std::swap(X, Y);   // swap the column buffers (pointers)
   }
 
   // 3. Undo balancing

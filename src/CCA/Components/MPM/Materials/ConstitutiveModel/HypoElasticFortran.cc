@@ -27,14 +27,9 @@
 #include <CCA/Components/MPM/Materials/MPMMaterial.h>
 #include <CCA/Ports/DataWarehouse.h>
 
-#include <Core/Exceptions/ParameterNotFound.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/Patch.h>
-#include <Core/Grid/Task.h>
 #include <Core/Grid/Variables/ParticleVariable.h>
-#include <Core/Grid/Variables/NCVariable.h>
-#include <Core/Grid/Variables/NodeIterator.h> 
-#include <Core/Grid/Variables/VarLabel.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <CCA/Components/MPM/Core/MPMLabel.h>
 #include <Core/Math/Matrix3.h>
@@ -45,7 +40,6 @@
 
 #include <sci_defs/uintah_defs.h>
 
-#include <fstream>
 #include <iostream>
 
 ////////////////////////////////////////////////////////////////////////////////

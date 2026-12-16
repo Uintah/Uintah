@@ -25,7 +25,6 @@
 #include <CCA/Components/ICE/WallShearStressModel/smoothWall.h>
 
 #include <Core/Grid/MaterialManager.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Grid/DbgOutput.h>
 #include <Core/Grid/Variables/CellIterator.h>
@@ -33,7 +32,6 @@
 #include <CCA/Ports/Scheduler.h>
 #include <Core/Grid/Patch.h>
 #include <cmath>
-#include <iomanip>
 
 using namespace Uintah;
 using namespace std;

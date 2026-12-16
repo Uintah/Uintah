@@ -26,13 +26,11 @@
 #include <CCA/Components/MPM/Core/MPMFlags.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Exceptions/ParameterNotFound.h>
-#include <Core/GeometryPiece/BoxGeometryPiece.h>
 #include <Core/GeometryPiece/CylinderGeometryPiece.h>
 #include <Core/GeometryPiece/SphereGeometryPiece.h>
 #include <Core/GeometryPiece/DifferenceGeometryPiece.h>
 #include <Core/Malloc/Allocator.h>
 #include <Core/Grid/Box.h>
-#include <Core/Grid/Level.h>
 #include <Core/Geometry/BBox.h>
 #include <Core/Math/Matrix3.h>
 #include <iostream>

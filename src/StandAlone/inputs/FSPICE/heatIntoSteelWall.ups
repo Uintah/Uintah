@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test heatIntoSteelWall.ups
+ Non-rigid wall (fspice) heated by the gas: conduction across the interface into
+ the MPM.  The test is cut to 50 us (the full run is 0.5 ms).
+
+ Original description: Hot gas at rest against a cold steel wall.
+ 1D, dx 0.1 mm: gas x in [0, 15) mm at 1500.0 K, 101325.0 Pa; steel x in [15, 20] mm
+ at 300.0 K, back face on the x+ Symmetric face.  All faces closed and adiabatic.
+ Wall: rho 7850.0, cv 470.0, k 16.0, K 1.6e+11, G 7.9e+10 (c_L 5814 m/s, alpha 4.337e-06).
+ Gas: ideal, k 0.1, cv 717.5, gamma 1.4 (alpha 4.230e-04).
+ Exact (two semi-infinite bodies): e_g 4.862, e_s 7683.2, T_i 300.7589 K,
+ Q(t) = 2 e_g e_s/(e_g + e_s) (T_g - T_s) sqrt(t/pi).
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: hot gas at rest against a cold steel wall   </title>
+  </Meta>
+
+  <SimulationComponent type = "fspice"/>
+
+  <Time>
+    <maxTime>              5e-05    </maxTime>
+    <initTime>             0.0      </initTime>
+    <delt_min>             0.0      </delt_min>
+    <delt_max>             1.0      </delt_max>
+    <delt_init>            1.0e-10  </delt_init>
+    <max_delt_increase>    1.0      </max_delt_increase>
+    <timestep_multiplier>  0.5      </timestep_multiplier>
+  </Time>
+
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "x-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "x+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+    <Level>
+      <Box label = "domain">
+        <lower>       [0.0, 0.0, 0.0]         </lower>
+        <upper>       [0.02, 0.0001, 0.0001]  </upper>
+        <extraCells>  [1, 1, 1]               </extraCells>
+        <patches>     [1, 1, 1]               </patches>
+        <resolution>  [200, 1, 1]             </resolution>
+      </Box>
+    </Level>
+  </Grid>
+
+  <DataArchiver>
+    <filebase>        heatIntoSteelWall.uda  </filebase>
+    <outputInterval>  1e-05                  </outputInterval>
+    <save label = "press_CC"/>
+    <save label = "vol_frac_CC"/>
+    <save label = "rho_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "temp_CC"/>
+    <save label = "sp_vol_CC"/>
+    <save label = "heatCond_src_CC"/>
+    <save label = "p.x"/>
+    <save label = "p.mass"/>
+    <save label = "p.volume"/>
+    <save label = "p.velocity"/>
+    <save label = "p.temperature"/>
+    <save label = "p.particleID"/>
+    <checkpoint cycle = "2" interval = "2.5e-05"/>
+  </DataArchiver>
+
+  <CFD>
+    <cfl>   0.25   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+      <PITCH>
+        <nOuterCorrectors>   2   </nOuterCorrectors>
+      </PITCH>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>  explicit  </time_integrator>
+    <interpolator>     linear    </interpolator>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0.0, 0.0, 0.0]  </gravity>
+    <reference_pressure>  101325.0         </reference_pressure>
+  </PhysicalConstants>
+
+  <MaterialProperties>
+    <MPM>
+      <material name = "Wall">
+        <density>   7850.0   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <bulk_modulus>    1.6e+11  </bulk_modulus>
+          <shear_modulus>   7.9e+10  </shear_modulus>
+          <useModifiedEOS>  true     </useModifiedEOS>
+        </constitutive_model>
+        <thermal_conductivity>  16.0   </thermal_conductivity>
+        <specific_heat>         470.0  </specific_heat>
+        <geom_object>
+          <box label = "wall">
+            <min>  [0.015, -1.0, -1.0]  </min>
+            <max>  [1.00, 1.0, 1.0]     </max>
+          </box>
+          <res>          [2, 2, 2]        </res>
+          <velocity>     [0.0, 0.0, 0.0]  </velocity>
+          <temperature>  300.0            </temperature>
+        </geom_object>
+      </material>
+    </MPM>
+    <ICE>
+      <material name = "Gas">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0.0    </dynamic_viscosity>
+        <thermal_conductivity>  0.1    </thermal_conductivity>
+        <specific_heat>         717.5  </specific_heat>
+        <gamma>                 1.4    </gamma>
+        <geom_object>
+          <box label = "gasRegion">
+            <min>  [-1.0, -1.0, -1.0]  </min>
+            <max>  [0.015, 1.0, 1.0]   </max>
+          </box>
+          <res>          [2, 2, 2]        </res>
+          <velocity>     [0.0, 0.0, 0.0]  </velocity>
+          <temperature>  1500.0           </temperature>
+          <density>      0.2353658537     </density>
+          <pressure>     101325.0         </pressure>
+        </geom_object>
+        <geom_object>
+          <box label = "wall"/>
+          <res>             [2, 2, 2]        </res>
+          <velocity>        [0.0, 0.0, 0.0]  </velocity>
+          <temperature>     300.0            </temperature>
+          <density>         1.1768292683     </density>
+          <pressure>        101325.0         </pressure>
+          <volumeFraction>  0.0              </volumeFraction>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [0.0]   </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>

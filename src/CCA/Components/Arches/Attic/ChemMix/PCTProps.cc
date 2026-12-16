@@ -44,7 +44,6 @@
 #include <Core/Parallel/Parallel.h>
 #include <Core/ProblemSpec/ProblemSpecP.h>
 #include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Parallel/Parallel.h>
 #include <Core/IO/UintahZlibUtil.h>
 
 

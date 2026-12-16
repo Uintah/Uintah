@@ -26,6 +26,8 @@
 #define __GUV_PIECE_H__
 
 #include <Core/GeometryPiece/ShellGeometryPiece.h>
+#include <string>
+#include <vector>
 #include <Core/Geometry/Point.h>
 #include <Core/Grid/Patch.h>
 #include <Core/Grid/Variables/ParticleVariable.h>
@@ -78,7 +80,7 @@ namespace Uintah {
     // Destructor
     virtual ~GUVSphereShellPiece();
 
-    static const string TYPE_NAME;
+    static const std::string TYPE_NAME;
     std::string getType() const { return TYPE_NAME; }
 
     /// Make a clone
@@ -102,7 +104,7 @@ namespace Uintah {
     //////////////////////////////////////////////////////////////////////
     /*! Returns the vector containing the set of particle locations */
     //////////////////////////////////////////////////////////////////////
-    inline vector<Point>* get_position()
+    inline std::vector<Point>* get_position()
     {
       return &d_pos;
     }
@@ -110,7 +112,7 @@ namespace Uintah {
     //////////////////////////////////////////////////////////////////////
     /*! Returns the vector containing the set of particle volumes */
     //////////////////////////////////////////////////////////////////////
-    inline vector<double>* getVolume()
+    inline std::vector<double>* getVolume()
     {
       return &d_vol;
     }
@@ -118,7 +120,7 @@ namespace Uintah {
     //////////////////////////////////////////////////////////////////////
     /*! Returns the vector containing the set of particle types */
     //////////////////////////////////////////////////////////////////////
-    inline vector<int>* getType()
+    inline std::vector<int>* getType()
     {
       return &d_type;
     }
@@ -126,7 +128,7 @@ namespace Uintah {
     //////////////////////////////////////////////////////////////////////
     /*! Returns the vector containing the set of particle thickness */
     //////////////////////////////////////////////////////////////////////
-    inline vector<double>* getThickness()
+    inline std::vector<double>* getThickness()
     {
       return &d_thick;
     }
@@ -134,7 +136,7 @@ namespace Uintah {
     //////////////////////////////////////////////////////////////////////
     /*! Returns the vector containing the set of particle normals */
     //////////////////////////////////////////////////////////////////////
-    inline vector<Vector>* getNormal()
+    inline std::vector<Vector>* getNormal()
     {
       return &d_norm;
     }
@@ -164,11 +166,11 @@ namespace Uintah {
     //////////////////////////////////////////////////////////////////////
     bool insideZone(const Point &p) const;
          
-    vector<Point>  d_pos;
-    vector<double> d_vol;
-    vector<int>    d_type;
-    vector<double> d_thick;
-    vector<Vector> d_norm;
+    std::vector<Point>  d_pos;
+    std::vector<double> d_vol;
+    std::vector<int>    d_type;
+    std::vector<double> d_thick;
+    std::vector<Vector> d_norm;
     double         d_dx;
 
   private:
@@ -187,9 +189,9 @@ namespace Uintah {
     double d_radius;
     double d_h_lipid;
     double d_h_cholesterol;
-    vector<double> d_theta_zone;
-    vector<double> d_phi_zone;
-    vector<double> d_radius_zone;
+    std::vector<double> d_theta_zone;
+    std::vector<double> d_phi_zone;
+    std::vector<double> d_radius_zone;
   };
 } // End namespace Uintah
 

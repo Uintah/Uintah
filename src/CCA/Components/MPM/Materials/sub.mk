@@ -46,9 +46,7 @@ PSELIBS := \
 	CCA/Components/MPM/Core       \
 	CCA/Components/MPM/MMS        \
 	CCA/Components/MPM/PhysicalBC \
-	Core/Disclosure     \
 	Core/Exceptions     \
-	Core/Geometry       \
 	Core/GeometryPiece  \
 	Core/Grid           \
 	Core/Math           \

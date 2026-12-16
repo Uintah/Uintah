@@ -25,7 +25,6 @@
 #include <Core/GeometryPiece/GeometryObject.h>
 #include <Core/GeometryPiece/GeometryPiece.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
-#include <iostream>
 
 using namespace Uintah;
 using namespace std;

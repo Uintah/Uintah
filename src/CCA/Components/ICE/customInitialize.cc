@@ -30,7 +30,6 @@
 #include <Core/Geometry/Point.h>
 #include <Core/Grid/Variables/CellIterator.h>
 #include <Core/Math/MiscMath.h>
-#include <Core/Math/MersenneTwister.h>
 #include <Core/ProblemSpec/ProblemSpecP.h>
 #include <Core/Util/StringUtil.h>
 

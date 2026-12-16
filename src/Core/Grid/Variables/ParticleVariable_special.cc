@@ -26,7 +26,6 @@
 #define Uintah_Core_Grid_ParticleVariable_special_cc
 
 #include <Core/Grid/Variables/ParticleVariable.h>
-#include <Core/Grid/Box.h>
 #include <Core/Grid/Level.h>
 #include <Core/Geometry/Point.h>
 #include <Core/Geometry/Vector.h>

@@ -1,10 +1,7 @@
 #include <CCA/Components/Arches/ParticleModels/RateDeposition.h>
-#include <CCA/Components/Arches/BoundaryCond_new.h>
 #include <CCA/Components/Arches/ParticleModels/ParticleTools.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <CCA/Components/Arches/ParticleModels/CoalHelper.h>
-#include <iostream>
-#include <iomanip>
 
 using namespace Uintah;
 

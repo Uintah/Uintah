@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test coMovingTiltedPlate.ups
+ Moving, non-grid-aligned rigid plate (rfspice) carried by a uniform flow at
+ the flow's own velocity (Day et al. 2022, sec. 2.1; Bennett, Nikiforakis &
+ Klein 2018, sec. 2.3.1).  The exact solution is the initial state for all
+ time: every pressure, temperature or velocity fluctuation is the moving-wall
+ discretization's error (the swept volume of the cut cells against the change
+ of their sampled solid fraction: geometric conservation).
+
+ Known error (2026-12-15), at the plate's corners: pressure fluctuations up to
+ 27% and gas temperatures within -42/+49 K of the initial 300 K in this test,
+ bounded over the 60 us full run (|dT| <= 49 K).  A cut-cell change that booked
+ the sampled room's jumps as compression work heated the gas riding the plate's
+ front corner without bound (+57 K by 4 us, +229 K by 60 us), so a large
+ change in this test's temperatures needs a look before its gold standard is
+ replaced.
+ Full run: the small-cut-cell suite case G3_coMove (fsiTests/smallcell,
+ makeSmallCell.py), 60 us; G3_coMove_r2 at half the cell size.
+
+ 12 x 5 mm, periodic in x, dx = dy = 0.1 mm, 2 patches:
+   plate    steel, 2.4 x 0.6 mm, its long faces tilted atan(1/2) = 26.6 degrees
+            to the grid, moving at 50 m/s in x
+   gas      inviscid, non-conducting ideal gas (gamma 1.4), 300 K, 1 atm,
+            moving at 50 m/s in x
+ The plate crosses about 5 cells in the test (25 in the full run).
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: tilted plate carried by a uniform flow (exact: no change)   </title>
+  </Meta>
+
+  <SimulationComponent type = "rfspice"/>
+
+  <!--==================== TIME ====================-->
+  <Time>
+    <maxTime>              1e-05        </maxTime>
+    <initTime>             0.0          </initTime>
+    <delt_min>             0.0          </delt_min>
+    <delt_max>             8.21315e-09  </delt_max>
+    <delt_init>            1.0e-10      </delt_init>
+    <timestep_multiplier>  1.0          </timestep_multiplier>
+  </Time>
+
+  <!--==================== GRID ====================-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+
+    <Level>
+      <Box label = "domain">
+        <lower>       [0, 0, 0]                </lower>
+        <upper>       [0.012, 0.005, 0.0001]   </upper>
+        <extraCells>  [0, 1, 1]                </extraCells>
+        <patches>     [2, 1, 1]                </patches>
+        <resolution>  [120, 50, 1]             </resolution>
+      </Box>
+      <periodic>   [1, 0, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <!--==================== OUTPUT ====================-->
+  <DataArchiver>
+    <filebase>        coMovingTiltedPlate.uda  </filebase>
+    <outputInterval>  2.5e-06                  </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "press_CC"/>
+    <save label = "rho_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "vol_frac_CC"/>
+    <save label = "sp_vol_CC"/>
+    <save label = "solidVolFracP_CC"/>
+    <save label = "cutRoomNext_CC"/>
+    <save label = "cutRedistClass_CC"/>
+    <save label = "cutDeltaMass_CC"/>
+    <save label = "cutDeltaEng_CC"/>
+    <save label = "p.x"/>
+    <checkpoint cycle = "2" interval = "5e-06"/>
+  </DataArchiver>
+
+  <!--==================== ICE / MPM SETUP ====================-->
+  <CFD>
+    <cfl>   0.4   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <!--==================== MATERIALS ====================-->
+  <MaterialProperties>
+    <MPM>
+      <material name = "plate">
+        <density>   7600.0   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true      </useModifiedEOS>
+          <bulk_modulus>    1.67e+11  </bulk_modulus>
+          <shear_modulus>   8.6e+10   </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  26.0   </thermal_conductivity>
+        <specific_heat>         460.0  </specific_heat>
+        <geom_object>
+          <!-- p1-p2: 2.4 mm along (2, 1)/sqrt(5); p1-p3: 0.6 mm along (1, -2)/sqrt(5) -->
+          <parallelepiped label = "plate">
+            <p1>  [0.003, 0.002, -1]                    </p1>
+            <p2>  [0.005146625258, 0.003073312629, -1]  </p2>
+            <p3>  [0.003268328157, 0.001463343685, -1]  </p3>
+            <p4>  [0.003, 0.002, 1]                     </p4>
+          </parallelepiped>
+          <res>          [4, 4, 1]    </res>
+          <velocity>     [50, 0, 0]   </velocity>
+          <temperature>  300.0        </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name = "air">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0.0    </dynamic_viscosity>
+        <thermal_conductivity>  0.0    </thermal_conductivity>
+        <specific_heat>         717.0  </specific_heat>
+        <gamma>                 1.4    </gamma>
+        <geom_object>
+          <difference>
+            <box label = "all">
+              <min>  [-1, -1, -1]  </min>
+              <max>  [1, 1, 1]     </max>
+            </box>
+            <parallelepiped label = "plate"/>
+          </difference>
+          <res>          [4, 4, 1]    </res>
+          <velocity>     [50, 0, 0]   </velocity>
+          <temperature>  300          </temperature>
+          <density>      1.17764993   </density>
+          <pressure>     101325       </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [1e15]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>

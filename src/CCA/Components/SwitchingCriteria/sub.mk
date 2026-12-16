@@ -39,9 +39,7 @@ SRCS += \
 
 PSELIBS := \
         CCA/Ports        \
-        Core/Disclosure  \
         Core/Exceptions  \
-        Core/Geometry    \
         Core/Grid        \
         Core/Math        \
         Core/Parallel    \
@@ -49,13 +47,11 @@ PSELIBS := \
         Core/Util        
 
 ifeq ($(BUILD_ICE),yes)
-  PSELIBS += CCA/Components/ICE/Core \
-             CCA/Components/ICE/Materials
+  PSELIBS += CCA/Components/ICE/Core
 endif
 
 ifeq ($(BUILD_MPM),yes)
-  PSELIBS += CCA/Components/MPM/Core \
-             CCA/Components/MPM/Materials
+  PSELIBS += CCA/Components/MPM/Core
 endif
 
 ifeq ($(BUILD_MPM)$(BUILD_ICE),yesyes)

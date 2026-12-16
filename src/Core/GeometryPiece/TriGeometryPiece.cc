@@ -22,7 +22,6 @@
  * IN THE SOFTWARE.
  */
 
-#include <Core/Exceptions/InternalError.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/GeometryPiece/TriGeometryPiece.h>
 #include <Core/Geometry/Plane.h>
@@ -31,7 +30,6 @@
 #include <Core/Parallel/Parallel.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 
-#include   <iostream>
 #include   <fstream>
 
 using namespace Uintah;

@@ -26,6 +26,7 @@
 #define UINTAH_SMAGORINSKYMODEL_H
 
 #include <CCA/Components/ICE/TurbulenceModel/Turbulence.h>
+#include <Core/Grid/MaterialManagerP.h>
 #include <cmath>
 
 namespace Uintah {

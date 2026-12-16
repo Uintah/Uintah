@@ -171,64 +171,8 @@ ifeq ($(BUILD_WASATCH),yes)
 endif
 
 
-# All PSE libs
-ALL_PSE_CORE_LIBS =        \
-        Core/Containers    \
-        Core/DataArchive   \
-        Core/Disclosure    \
-        Core/Exceptions    \
-        Core/Geometry      \
-        Core/GeometryPiece \
-        Core/IO            \
-        Core/Grid          \
-        Core/Malloc        \
-        Core/Math          \
-        Core/OS            \
-        Core/Parallel      \
-        Core/ProblemSpec   \
-        Core/Util
-
-ALL_PSE_RUNTIME_LIBS =                      \
-        CCA/Ports                           \
-                                            \
-        CCA/Components/Application          \
-        CCA/Components/DataArchiver         \
-        CCA/Components/LoadBalancers        \
-        CCA/Components/Models               \
-        CCA/Components/OnTheFlyAnalysis     \
-        CCA/Components/Parent               \
-	CCA/Components/PostProcessUda       \
-        CCA/Components/ProblemSpecification \
-        CCA/Components/Regridder            \
-        CCA/Components/Schedulers           \
-        CCA/Components/SimulationController \
-        CCA/Components/Solvers              \
-        CCA/Components/SwitchingCriteria
-
-
-ALL_PSE_LIBS =                              \
-        $(ALL_PSE_CORE_LIBS)                \
-        $(ALL_PSE_RUNTIME_LIBS)             \
-                                            \
-        $(ARCHES_LIBS)                      \
-        $(ARCHES_SUB_LIBS)                  \
-        $(EXAMPLES_LIB)                     \
-        $(ICE_LIB)                          \
-        $(ICE_SUB_LIBS)                     \
-        $(MPM_LIB)                          \
-        $(MPM_SUB_LIBS)                     \
-        $(MPMICE_LIB)                       \
-        $(MPMICE_SUB_LIBS)                  \
-        $(SPICE_LIB)                        \
-        $(SPICE_SUB_LIBS)                   \
-        $(FSPICE_LIB)                       \
-        $(FSPICE_SUB_LIBS)                  \
-        $(PHASEFIELD_LIB)                   \
-	$(WASATCH_LIB)
-
-
-# WARNING: THESE LIBRARIES ARE LISTED IN A SPECIFIC ORDER TO SATISFY
-#          THE NEEDS OF STATIC LINKING.  DO NOT ALPHABETIZE THEM!
+# Every library a static executable may need.  Order does not matter:
+# program.mk links them inside --start-group/--end-group.
 ALL_STATIC_PSE_LIBS =                   \
     CCA/Components/Parent               \
     CCA/Components/Application          \
@@ -270,9 +214,7 @@ ALL_STATIC_PSE_LIBS =                   \
     CCA/Ports                           \
     Core/Parallel                       \
     Core/Math                           \
-    Core/Disclosure                     \
     Core/Util                           \
-    Core/Geometry                       \
     Core/IO                             \
     Core/Exceptions                     \
     Core/Containers                     \
@@ -404,11 +346,7 @@ sciCTAGS:  $(ETAGS_FILES)
 
 # The sophsticated looking $(...) mess below is just to convert a
 # subdirectory of the form a/b/c into ../../..
-ifeq ($(LARGESOS),yes)
-  HERE = $(LIBDIR)/lib$(firstword $(subst /," ",$(subst $(OBJTOP_ABS)/,,$@))).so
-else
-  HERE = $(LIBDIR)/lib$(subst /,_,$(patsubst $(OBJTOP_ABS)/%/,%,$(dir $@))).so
-endif
+HERE = $(LIBDIR)/lib$(subst /,_,$(patsubst $(OBJTOP_ABS)/%/,%,$(dir $@))).so
 $(SUBMAKEFILES): build_scripts/Makefile.tmpl
 	@echo creating $@
 	@sed -e s,@OBJTOP@,$(shell echo $(foreach t,$(subst /," ",$(dir $(subst $(OBJTOP_ABS)/,,$@))),../) | sed -e 's,../ ,../,g' -e 's,/../$$,,'), -e s,@SRCTOP@,$(strip $(SRCTOP)), -e 's,@HERE_TARGET@,$(strip $(HERE)),' $< > $@

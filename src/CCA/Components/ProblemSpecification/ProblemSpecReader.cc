@@ -23,7 +23,6 @@
  */
 #include <CCA/Components/ProblemSpecification/ProblemSpecReader.h>
 
-#include <Core/Exceptions/InternalError.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Malloc/Allocator.h>
 #include <Core/Parallel/ProcessorGroup.h> // process determination
@@ -37,7 +36,6 @@
 #include <algorithm>
 #include <iomanip>
 #include <iostream>
-#include <sstream>
 #include <vector>
 #include <list>
 

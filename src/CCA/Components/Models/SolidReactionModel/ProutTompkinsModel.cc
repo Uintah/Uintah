@@ -23,7 +23,6 @@
  */
 
 #include <CCA/Components/Models/SolidReactionModel/ProutTompkinsModel.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 
 #include <cmath>

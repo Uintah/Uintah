@@ -38,13 +38,10 @@ PSELIBS := \
         CCA/Components/ICE/EOS \
         CCA/Components/ICE/SpecificHeatModel \
         CCA/Components/ICE/ViscosityModel \
-        Core/Disclosure     \
         Core/Exceptions     \
-        Core/Geometry       \
         Core/GeometryPiece  \
         Core/Grid           \
         Core/Math           \
-        Core/Parallel       \
         Core/ProblemSpec    \
         Core/Util
 

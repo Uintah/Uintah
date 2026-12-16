@@ -35,7 +35,6 @@
 #include <Core/GeometryPiece/NaaBoxGeometryPiece.h>
 #include <Core/GeometryPiece/NullGeometryPiece.h>
 #include <Core/GeometryPiece/ShellGeometryFactory.h>
-#include <Core/GeometryPiece/ShellGeometryPiece.h>
 #include <Core/GeometryPiece/SmoothCylGeomPiece.h>
 #include <Core/GeometryPiece/SphereGeometryPiece.h>
 #include <Core/GeometryPiece/SphereMembraneGeometryPiece.h>

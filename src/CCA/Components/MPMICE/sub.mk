@@ -47,9 +47,7 @@ PSELIBS := \
 	CCA/Components/ICE/Materials    \
 	CCA/Components/OnTheFlyAnalysis \
 	CCA/Ports          \
-	Core/Disclosure    \
 	Core/Exceptions    \
-	Core/Geometry      \
 	Core/Grid          \
 	Core/Math          \
 	Core/Parallel      \

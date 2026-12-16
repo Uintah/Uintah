@@ -28,6 +28,7 @@
 #include <Core/Grid/Grid.h>
 #include <Core/Parallel/ProcessorGroup.h>
 namespace Uintah {
+  class DetailedTask;
    /**************************************
      
      CLASS

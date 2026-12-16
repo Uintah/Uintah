@@ -37,7 +37,6 @@ else
 	testprograms/TestSuite \
 	CCA/Ports              \
 	Core/Exceptions        \
-	Core/Geometry          \
 	Core/Grid              \
 	Core/Parallel          \
 	Core/Math         
@@ -69,7 +68,6 @@ else
 	testprograms/TestSuite \
 	CCA/Ports              \
 	Core/Exceptions        \
-	Core/Geometry          \
 	Core/Grid              \
 	Core/Parallel          \
 	Core/Math         

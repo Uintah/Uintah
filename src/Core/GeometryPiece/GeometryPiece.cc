@@ -24,6 +24,7 @@
 
 
 #include <Core/GeometryPiece/GeometryPiece.h>
+#include <Core/ProblemSpec/ProblemSpec.h>
 
 using namespace Uintah;
 

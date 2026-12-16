@@ -19,7 +19,7 @@
 \title{LODI Outflow Boundary Condition: \\
        Reflection-Coefficient Validation Tests}
 \author{Todd Harman}
-\date{October 2026}
+\date{October 2026; updated December 2026}
 
 \begin{document}
 \maketitle
@@ -265,6 +265,268 @@ coefficient there is the expected signature of that approximation's known
 limitation, not a defect in the implementation.
 
 %______________________________________________________________________
+\section{LODI on a subset of a boundary face}
+\label{sec:partialFace}
+
+%__________________________________
+\subsection{Motivation}
+
+Every other ICE boundary condition can be applied to part of a face: a
+\texttt{<Face>} block may be a \texttt{side} (the whole face) or a
+\texttt{circle}, \texttt{rectangle}, \texttt{annulus} or \texttt{ellipse} on
+that face, and each such block becomes a \emph{child} of the face with its own
+cell iterator. LODI was the exception. Its implementation assumed the
+condition covered the entire face, in four places:
+\begin{enumerate}
+\item \texttt{read\_LODI\_BC\_inputs} recognized a LODI face only through the
+      \texttt{side} attribute, so a LODI \texttt{circle} or \texttt{rectangle}
+      never registered the face; the run then failed looking up the face's
+      \texttt{maxMach\_<face>} reduction variable.
+\item $L_i$ (Eq.~\eqref{eq:relax} and Table~5 of~\cite{SutherlandKennedy2003})
+      was computed over the whole face.
+\item The face's maximum Mach number, which sets $K=\sigma c(1-M^2)$, was taken
+      over the whole face, so a fast inlet elsewhere on the same face changed
+      the relaxation of the LODI region.
+\item The boundary values were written over the whole face, then partially
+      overwritten by the non-LODI children; the bookkeeping check that every
+      boundary cell is set exactly once was disabled for LODI faces.
+\end{enumerate}
+
+A named inlet region with its own \texttt{press\_infinity} and \texttt{vel\_infinity}:
+{\footnotesize
+\begin{verbatim}
+<Face rectangle="x-" lower="-0.5 -0.05 -0.0025" upper="-0.5 0.05 0.0025" name="inletXminus">
+  ... var="LODI" ...
+</Face>
+<LODI>
+  <press_infinity>                     101325.0       </press_infinity>
+  <press_infinity name="inletXminus">  101300.0       </press_infinity>
+  <vel_infinity   face="x-">           [2.0,0.0,0.0]  </vel_infinity>
+  <vel_infinity   name="inletXminus">  [3.0,0.0,0.0]  </vel_infinity>
+  <rho_infinity   face="x-">           1.17929        </rho_infinity>
+  ...
+</LODI>
+\end{verbatim}
+}
+\noindent The input is rejected if a tag carries both \texttt{face} and
+\texttt{name}, a \texttt{name} matches no LODI \texttt{<Face>} block, two LODI
+\texttt{<Face>} blocks share a name, the same named tag is given twice, a
+LODI region cannot resolve a \texttt{press\_infinity}, or a
+\texttt{vel\_infinity} or \texttt{rho\_infinity} has neither \texttt{face} nor
+\texttt{name}: only \texttt{press\_infinity} has a default for every LODI face.
+
+%__________________________________
+\subsection{Blast-wave test}
+\label{sec:blast}
+
+A test of LODI on part of a face should exercise what LODI is designed for --
+letting an outgoing wave leave without reflection -- with a wave strong enough
+that the maximum Mach number and nonlinearity matter.
+
+The test is the 2D x-y family of Section~\ref{sec:methodology-2D} (same domain,
+grid, $\sigma=0.27$, LODI on x$-$, y$-$, y$+$, and the same probe at
+$(0.8,0.5)$) with the Gaussian temperature spike replaced by a cylinder of
+radius $0.05$~m at $(0.6,0.5)$ held at $5\times$ ambient pressure and ambient
+temperature. The resulting cylindrical shock reaches the probe with
+$p_+\approx56.5$~kPa (shock Mach number $\approx1.2$). Three inputs in
+\texttt{\footnotesize StandAlone/inputs/ICE/LODI\_reflection/} differ only in
+the x$+$ face:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\texttt{Lodi\_blastReflection\_partialFace.ups} & LODI for $0.25\le y\le0.75$, no-slip wall elsewhere \\
+\texttt{Lodi\_blastReflection\_wholeFace.ups}   & LODI over the whole face \\
+\texttt{Lodi\_blastReflection\_wall.ups}        & no-slip wall over the whole face \\
+\bottomrule
+\end{tabular}
+\end{center}
+The parametric study \texttt{Lodi\_blastReflection.tst}, in
+{\footnotesize\path{parametricStudies/test_config_files/ICE/LODI_reflection/}},
+runs all three from the partial-face input alone by switching the
+\texttt{var} attributes of one child; the switched inputs reproduce the
+standalone whole-face and wall runs bit-for-bit.
+
+The width of the LODI region sets the time window. The reflection that reaches
+the centerline probe comes from the face near $y=0.5$, a path of $0.60$~m from
+the source. The first signal from the wall portion is diffraction around the
+edges of the LODI region at $y=0.25$ and $0.75$, a path of $0.79$~m
+(source $\rightarrow$ edge $\rightarrow$ probe). The window
+$1.6$--$2.3$~ms therefore contains the reflection from the LODI region and
+nothing from the wall portion.
+
+%__________________________________
+\subsection{Blast-wave results}
+
+Table~\ref{tab:blast} gives the reflected peaks at the probe.
+
+\begin{table}[h]
+\centering
+\caption{Blast-wave reflection at the centerline probe ($\sigma=0.27$;
+         incident peak $p_+=56.5$~kPa at $0.48$~ms in all three cases).}
+\label{tab:blast}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{window $1.6$--$2.3$~ms} & \multicolumn{2}{c}{window $2.4$--$3.0$~ms} \\
+x$+$ face & peak $p_-$ [Pa] & $|R|$ & peak $p_-$ [Pa] & $|R|$ \\
+\midrule
+wall        & $26558$ & $0.4699$ & $-11395$ & $0.2016$ \\
+wholeFace   & $-1562$ & $0.0276$ & $-1497$  & $0.0265$ \\
+partialFace & $-1560$ & $0.0276$ & $5641$   & $0.0998$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The pressure in the boundary-adjacent column ($i=199$) shows the same thing
+across the face (Table~\ref{tab:blastFace}): inside the LODI region the
+partial-face pressure equals the whole-face pressure, and over the wall portion
+it equals the wall pressure. Cells within a few cells of the region's edges lie
+between the two.
+
+\begin{table}[h]
+\centering
+\caption{$p-p_\infty$ [Pa] in the x$+$ boundary-adjacent column.}
+\label{tab:blastFace}
+\begin{tabular}{@{}rlrrrrrr@{}}
+\toprule
+ & & \multicolumn{3}{c}{$t=1.25$~ms} & \multicolumn{3}{c}{$t=1.50$~ms} \\
+$y$ & region & wall & whole & partial & wall & whole & partial \\
+\midrule
+0.152 & wall & 0     & 0     & 0     & 45780 & 25910 & 45937 \\
+0.278 & LODI & 32972 & 20166 & 20167 & 32702 & 13779 & 25664 \\
+0.378 & LODI & 51795 & 23006 & 23006 & 17066 & 4639  & 4670  \\
+0.503 & LODI & 48965 & 18762 & 18762 & 10103 & 815   & 845   \\
+0.628 & LODI & 52149 & 23192 & 23192 & 17645 & 4957  & 4988  \\
+0.853 & wall & 0     & 0     & 0     & 32512 & 20065 & 32792 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%__________________________________
+\subsection{Discussion}
+
+\begin{itemize}
+\item \textbf{LODI region.} Inside the clean window the partial-face and
+      whole-face cases agree to $0.2\%$ in $|R|$ and in the timing of the
+      reflected peak ($2.25$ vs.\ $2.26$~ms). Restricting LODI to a region does
+      not change its behavior inside the region.
+\item \textbf{Wall portion.} The wall portion's reflection reaches the probe
+      only in the partial-face case, after $2.4$~ms, as the diffraction path
+      predicts; at the face it is indistinguishable from the all-wall case.
+\item \textbf{The wall value $|R|=0.47$.} Equation~\eqref{eq:riemann} is a
+      linear acoustic decomposition, and the reflected blast travels $0.4$~m
+      farther than the incident one before reaching the probe, decaying as it
+      spreads. $|R|$ is therefore an amplitude ratio at the probe, not the
+      reflection coefficient of the face; only the comparison between the three
+      cases is meaningful.
+\item \textbf{Comparison with the weak pulse.} At $\sigma=0.27$ the blast gives
+      $|R|=0.0276$ against $0.0263$ for the weak Gaussian pulse of
+      Table~\ref{tab:2D}. The pulse shapes differ, so this is not a clean
+      measure of amplitude dependence, but it shows the LODI outflow treatment
+      remains effective for a Mach~1.2 shock.
+\end{itemize}
+
+%__________________________________
+\subsection{Known BUG: the density inflow far field}
+\label{sec:rhoDefect}
+
+\paragraph{Concern.} A \texttt{rho\_infinity} that differs from the local
+density makes the simulation fail at the first timestep on an inlet that starts
+at rest. The defect predates the partial-face work: it entered with the inflow
+far field (commit \texttt{d1742550}, ``Mass flux targeting in LODI'') and is
+reached through the per-face \texttt{rho\_infinity} as well as the per-region
+one (the inflow far field no longer has a default for every LODI face). Existing inputs escape it only because their
+\texttt{rho\_infinity} equals the initial density. Table~\ref{tab:rhoDefect}
+gives the evidence, from \texttt{stagnationPoint\_LODI.ups} (fluid initially at
+rest, $\rho_0=1.17929$, x$-$ inlet far field $u_\infty=2$~m/s) with one value of
+the x$-$ inlet changed at a time.
+
+\begin{table}[h]
+\centering
+\caption{Changing one reference value of the x$-$ inlet of
+         \texttt{stagnationPoint\_LODI.ups}.}
+\label{tab:rhoDefect}
+\begin{tabular}{@{}ll@{}}
+\toprule
+change & outcome \\
+\midrule
+$u_\infty = 3$~m/s                          & runs \\
+$p_\infty = 101300$~Pa                      & runs \\
+$\rho_\infty = 1.15$ (per face or per region) & negative $\rho$ at timestep 1, cell $[-1,90,-1]$ \\
+$\rho_\infty = 1.20$                        & $\Delta t<10^{-20}$ at timestep 2, cell $[0,89,0]$ \\
+$\rho_\infty = 1.15$, fluid initially at $2$~m/s & runs \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Cause.} In \texttt{LODI2.cc} the entropy-wave amplitude is
+\begin{equation}
+  L_2 = u_n\left(\frac{\partial\rho}{\partial n}
+        - \frac{1}{c^2}\frac{\partial p}{\partial n}\right),
+\end{equation}
+and \texttt{FaceDensity\_LODI()} does not advance the boundary density in time:
+it extrapolates from the interior cell with the normal gradient recovered from
+the $L_i$,
+\begin{equation}
+  \frac{\partial\rho}{\partial n} = \frac{L_2}{u_n + 10^{-100}}
+     + \frac{1}{c^2}\left(\frac{L_5}{u_n+c} + \frac{L_1}{u_n-c}\right),
+  \qquad
+  \rho_b = \rho_{\text{in}} \pm \Delta x\,\frac{\partial\rho}{\partial n}.
+  \label{eq:rhoRecon}
+\end{equation}
+Dividing by $u_n$ is valid for the default $L_2$, which carries the factor
+$u_n$. On subsonic inflow with a far field set, \texttt{Li()} adds the density
+relaxation
+\begin{equation}
+  L_2 \mathrel{+}= \sigma\, c\,(1-M^2)\,\frac{\rho-\rho_\infty}{L},
+\end{equation}
+a rate with no factor of $u_n$. For the case above it is
+$0.27\times347\times0.029/1.0\approx2.7$~kg\,m$^{-3}$\,s$^{-1}$; at an inlet at
+rest Eq.~\eqref{eq:rhoRecon} divides it by $10^{-100}$, giving
+$\rho_b\approx\mp10^{98}$. Its sign follows $\rho-\rho_\infty$: negative
+density when $\rho>\rho_\infty$, an enormous density and a collapsing timestep
+when $\rho<\rho_\infty$. When the fluid already moves inward the term is finite
+(last row of Table~\ref{tab:rhoDefect}) but still scales as $1/u_n$, which is
+wrong for a relaxation. The velocity far field is unaffected: it enters $L_1$ or
+$L_5$, which are divided by $u_n\pm c$.
+
+\paragraph{Guard.} Until the defect is fixed, \texttt{read\_LODI\_BC\_inputs()}
+throws a \texttt{ProblemSetupException} when any \texttt{rho\_infinity} carries
+\texttt{name="..."}, naming the regions and the reason. The per-face
+\texttt{rho\_infinity} remains allowed because existing inputs use it with
+$\rho_\infty$ equal to the initial density, where the relaxation is zero:
+\texttt{stagnationPoint\_LODI.ups} and two SPICE hydrogen-flame inputs.
+
+\paragraph{Proposed correction (not implemented).} For cells with a density
+far field, advance the boundary density in time in the form of Sutherland and
+Kennedy, $\rho_b^{n+1} = \rho_b^n - \Delta t\,d_1$ with
+$d_1 = L_2 + \tfrac{1}{2c^2}(L_5+L_1)$ in this code's units for $L_2$, and keep
+Eq.~\eqref{eq:rhoRecon} elsewhere so that existing results are unchanged.
+\texttt{FaceDensity\_LODI()} has an \texttt{\#ifdef DELT\_METHOD} test block
+that does this, but it also divides $L_2$ by $c^2$, which does not match the
+definition of $L_2$ above; \texttt{Lodi\_localVars} would also need the old
+density and $\Delta t$. Multiplying the relaxation by $u_n$ would remove the
+singularity but leave $\rho_\infty$ almost without effect, and flooring the
+denominator only hides the problem. The same $1/u_n$ pattern appears in
+\texttt{FaceVel\_LODI()} for $L_3$ and $L_4$, which on inflow are the gravity
+source terms; it matters only with gravity along the face.
+
+%__________________________________
+\subsection{Limitations}
+
+\begin{itemize}\sloppy
+\item Per-region \texttt{rho\_infinity} is disabled (Section~\ref{sec:rhoDefect}).
+      Per-region \texttt{press\_infinity} and \texttt{vel\_infinity} work.
+\item The inflow far field is applied to every LODI cell of a region wherever $u_n$
+      points into the domain or is zero, and its outflow relaxation uses the
+      region's \texttt{press\_infinity} elsewhere; one region therefore cannot
+      be both an inlet with a far field and an outlet. Use separate named regions
+      (see {\footnotesize\path{StandAlone/inputs/ICE/stagnationPoint_LODI.ups}}
+      for inlets with a wall on the rest of the face).
+\item The maximum Mach number is one value per face, taken over all of that
+      face's LODI regions.
+\end{itemize}
+
+%______________________________________________________________________
 \section{Conclusions}
 
 \begin{itemize}
@@ -279,6 +541,15 @@ limitation, not a defect in the implementation.
       different boundary faces (x$+$ and y$+$), converge to the same
       $|R|(\sigma)$ curve, which is strong evidence against any
       axis-specific implementation bug.
+\item LODI can now be applied to part of a face, like the other ICE boundary
+      conditions. Whole-face LODI results are unchanged bit-for-bit.
+\item In the blast-wave test, partial-face LODI reflects exactly like
+      whole-face LODI inside its region ($|R|=0.0276$ for both) and the rest
+      of the face behaves like a wall.
+\item \texttt{press\_infinity} and \texttt{vel\_infinity} can be set per LODI
+      region. The density inflow far field has a pre-existing defect that divides
+      by the boundary-normal velocity; per-region \texttt{rho\_infinity} is
+      rejected at problem setup until it is fixed.
 \end{itemize}
 
 \begin{thebibliography}{9}

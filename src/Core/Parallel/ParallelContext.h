@@ -26,6 +26,8 @@
 #ifndef UINTAH_HOMEBREW_PARALLELCONTEXT_H
 #define UINTAH_HOMEBREW_PARALLELCONTEXT_H
 
+#include <Core/Parallel/UintahMPI.h>
+
 class ParallelContext {
 public:
     bool usingMPI();

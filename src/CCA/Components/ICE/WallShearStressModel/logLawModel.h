@@ -26,6 +26,7 @@
 #define _LOGLAWMODEL_H_
 
 #include <CCA/Components/ICE/WallShearStressModel/WallShearStress.h>
+#include <CCA/Ports/SchedulerP.h>
 
 namespace Uintah {
 

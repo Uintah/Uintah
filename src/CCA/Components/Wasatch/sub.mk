@@ -76,9 +76,7 @@ PSELIBS :=                        \
         CCA/Components/Models     \
         CCA/Components/Schedulers \
         CCA/Ports                 \
-        Core/Disclosure           \
         Core/Exceptions           \
-        Core/Geometry             \
         Core/GeometryPiece        \
         Core/Grid                 \
         Core/IO                   \

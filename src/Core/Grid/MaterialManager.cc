@@ -27,7 +27,6 @@
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/Material.h>
 #include <Core/Grid/SimpleMaterial.h>
-#include <Core/Grid/Variables/MaterialSetP.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 
 #include <sci_defs/uintah_defs.h>

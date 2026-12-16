@@ -26,7 +26,6 @@
 #include <Core/Exceptions/ProblemSetupException.h>
 
 #include <string>
-#include <iostream>
 
 using namespace Uintah;
 

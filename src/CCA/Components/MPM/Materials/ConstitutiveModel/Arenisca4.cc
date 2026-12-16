@@ -69,7 +69,6 @@
 #include <Core/Malloc/Allocator.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Math/Weibull.h> // For variability
-#include <fstream>
 #include <iostream>
 #include <Core/Geometry/Vector.h>
 

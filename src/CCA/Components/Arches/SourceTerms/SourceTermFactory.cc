@@ -29,15 +29,11 @@
 #include <CCA/Components/Arches/SourceTerms/ShunnMoinMMSMF.h>
 #include <CCA/Components/Arches/SourceTerms/ShunnMoinMMSCont.h>
 #include <CCA/Components/Arches/ArchesLabel.h>
-#include <CCA/Components/Arches/BoundaryCondition.h>
-#include <CCA/Components/Arches/ChemMix/TableLookup.h>
 #include <CCA/Components/Arches/TransportEqns/DQMOMEqnFactory.h>
 #include <CCA/Components/Arches/TransportEqns/DQMOMEqn.h>
 #include <CCA/Components/Arches/TransportEqns/EqnBase.h>
 #include <Core/Exceptions/InvalidValue.h>
-#include <sstream>
 #include <iostream>
-#include <stdexcept>
 
 //===========================================================================
 

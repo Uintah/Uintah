@@ -42,15 +42,12 @@
 #include <CCA/Components/Models/SolidReactionModel/SolidReactionModel.h>
 #include <CCA/Components/Models/MultiMatlExchange/ExchangeFactory.h>
 #include <CCA/Components/MPM/Materials/MPMMaterial.h>
-#include <CCA/Components/MPMICE/Core/MPMICELabel.h>
 #include <CCA/Components/OnTheFlyAnalysis/AnalysisModuleFactory.h>
 
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Ports/Scheduler.h>
 #include <CCA/Ports/Output.h>
-#include <CCA/Ports/Regridder.h>
 #include <CCA/Ports/SolverInterface.h>
-#include <CCA/Ports/Scheduler.h>
 
 #include <Core/Grid/DbgOutput.h>
 #include <Core/Grid/Patch.h>
@@ -63,19 +60,16 @@
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/BoundaryConditions/BCUtils.h>
 
-#include <Core/Exceptions/ParameterNotFound.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Exceptions/InvalidValue.h>
 #include <Core/Parallel/MasterLock.h>
 #include <Core/Parallel/Parallel.h>
 #include <Core/Parallel/ProcessorGroup.h>
 
-#include <Core/Math/FastMatrix.h>
 #include <Core/Math/Expon.h>
 #include <Core/Util/DebugStream.h>
 
 #include <vector>
-#include <sstream>
 #include <iostream>
 
 #include <cfloat>
@@ -1842,7 +1836,7 @@ void ICE::scheduleMaxMach_on_Lodi_BC_Faces(SchedulerP       & sched,
     for( f = d_BC_globalVars->lodi->LodiFaces.begin();
          f!= d_BC_globalVars->lodi->LodiFaces.end(); ++f) {
 
-      VarLabel* V_Label = getMaxMach_face_VarLabel(*f);
+      const VarLabel* V_Label = getMaxMach_face_VarLabel(*f, lb);
       t->computesVar( V_Label, ice_matls->getUnion() );
     }
     sched->addTask(t, level->eachPatch(), ice_matls);
@@ -2868,8 +2862,14 @@ void ICE::computeEquilibrationPressure(const ProcessorGroup *,
 
     sum_imp_delP.initialize(0.0); //-- initialize for implicit pressure
 
+    // look up the ICE materials once, not for every cell and iteration
+    vector<ICEMaterial*> iceMatls(numMatls);
     for (unsigned int m = 0; m < numMatls; m++) {
-      ICEMaterial* matl = (ICEMaterial*) m_materialManager->getMaterial( "ICE", m);
+      iceMatls[m] = (ICEMaterial*) m_materialManager->getMaterial( "ICE", m);
+    }
+
+    for (unsigned int m = 0; m < numMatls; m++) {
+      ICEMaterial* matl = iceMatls[m];
       int indx = matl->getDWIndex();
 
       old_dw->get( Temp[m],      lb->temp_CCLabel,      indx,patch, m_gn,0 );
@@ -2919,7 +2919,7 @@ void ICE::computeEquilibrationPressure(const ProcessorGroup *,
         //__________________________________
         // evaluate press_eos at cell i,j,k
         for (unsigned int m = 0; m < numMatls; m++)  {
-          ICEMaterial* ice_matl = (ICEMaterial*) m_materialManager->getMaterial( "ICE", m);
+          ICEMaterial* ice_matl = iceMatls[m];
           ice_matl->getEOS()->computePressEOS(rho_micro[m][c],gamma[m][c],
                                               cv[m][c], Temp[m][c],press_eos[m],
                                               dp_drho[m], dp_de[m]);
@@ -2945,7 +2945,7 @@ void ICE::computeEquilibrationPressure(const ProcessorGroup *,
         //__________________________________
         // backout rho_micro_CC at this new pressure
         for (unsigned int m = 0; m < numMatls; m++) {
-          ICEMaterial* ice_matl = (ICEMaterial*) m_materialManager->getMaterial( "ICE", m);
+          ICEMaterial* ice_matl = iceMatls[m];
           rho_micro[m][c] =
            ice_matl->getEOS()->computeRhoMicro(press_new[c],gamma[m][c],
                                           cv[m][c],Temp[m][c],rho_micro[m][c]);
@@ -2970,7 +2970,7 @@ void ICE::computeEquilibrationPressure(const ProcessorGroup *,
           //__________________________________
           // Find the speed of sound based on converged solution
           for (unsigned int m = 0; m < numMatls; m++) {
-            ICEMaterial* ice_matl = (ICEMaterial*) m_materialManager->getMaterial( "ICE", m);
+            ICEMaterial* ice_matl = iceMatls[m];
 
             ice_matl->getEOS()->computePressEOS(rho_micro[m][c],gamma[m][c],
                                             cv[m][c],Temp[m][c],
@@ -5173,22 +5173,24 @@ void ICE::maxMach_on_Lodi_BC_Faces(const ProcessorGroup *,
       // compute maxMach number on this lodi face
       // only ICE matls
       double maxMach = 0.0;
-      if (is_LODI_face(patch,face, m_materialManager) ) {
+      if (is_LODI_face(patch, face, d_BC_globalVars->lodi) ) {
+
+        // only the boundary cells in the LODI portion(s) of this face
+        std::vector<IntVector> lodiCells;
+        getLodiFaceCells( patch, face, d_BC_globalVars->lodi->iceMatl_indx, lodiCells );
 
         for(unsigned int m=0; m < numAllMatls;m++){
           Material* matl = m_materialManager->getMaterial( m );
           int indx = matl->getDWIndex();
           ICEMaterial* ice_matl = dynamic_cast<ICEMaterial*>(matl);
           if(ice_matl) {
-            Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;
 
-            for(CellIterator iter=patch->getFaceIterator(face, MEC);
-                                                          !iter.done();iter++) {
-              IntVector c = *iter;
+            for ( unsigned int i = 0; i < lodiCells.size(); i++ ) {
+              IntVector c = lodiCells[i];
               maxMach = Max(maxMach,vel_CC[m][c].length()/speedSound[m][c]);
             }
 
-            VarLabel* V_Label = getMaxMach_face_VarLabel(face);
+            const VarLabel* V_Label = getMaxMach_face_VarLabel(face, lb);
 
             new_dw->put(max_vartype(maxMach), V_Label, level, indx);
           }  // icematl

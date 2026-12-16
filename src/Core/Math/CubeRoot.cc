@@ -48,7 +48,6 @@
 
 #include    <Core/Math/CubeRoot.h>
 #include    <cmath>
-#include    <cstdio>
 
 
 /* epsilon surrounding for near zero values */

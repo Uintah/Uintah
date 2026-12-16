@@ -35,7 +35,6 @@
 #  include <CCA/Components/SwitchingCriteria/DDT1.h>
 #endif
 
-#include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 

@@ -24,8 +24,6 @@
 
 
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/ArenaSoilBanerjeeBrannon/Models/ModelState_Arena.h>
-#include <Core/Exceptions/InternalError.h>
-#include <iostream>
 
 using namespace Vaango;
 

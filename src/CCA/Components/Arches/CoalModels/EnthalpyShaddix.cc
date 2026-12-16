@@ -25,24 +25,19 @@
 #include <CCA/Components/Arches/CoalModels/EnthalpyShaddix.h>
 
 #include <CCA/Components/Arches/ArchesLabel.h>
-#include <CCA/Components/Arches/ChemMix/MixingRxnModel.h>
 #include <CCA/Components/Arches/CoalModels/CharOxidation.h>
 #include <CCA/Components/Arches/CoalModels/Devolatilization.h>
-#include <CCA/Components/Arches/CoalModels/PartVel.h>
 #include <CCA/Components/Arches/ParticleModels/ParticleTools.h>
 #include <CCA/Components/Arches/TransportEqns/DQMOMEqn.h>
 #include <CCA/Components/Arches/TransportEqns/EqnBase.h>
-#include <CCA/Components/Arches/TransportEqns/EqnFactory.h>
 #include <CCA/Ports/Scheduler.h>
 
 #include <Core/Exceptions/InvalidValue.h>
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Variables/CCVariable.h>
 #include <Core/Grid/Variables/VarTypes.h>
-#include <Core/Parallel/Parallel.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 
-#include <iomanip>
 #include <iostream>
 
 using namespace std;

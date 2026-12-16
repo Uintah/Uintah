@@ -28,6 +28,7 @@
 #define Uintah_Component_Arches_ColdFlow_h
 
 #include   <string>
+#include <CCA/Components/Arches/ChemMix/MixingRxnModel.h>  // base class
 
 /**
  * @class  PCProperties

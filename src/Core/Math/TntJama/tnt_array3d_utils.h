@@ -27,6 +27,9 @@
 #ifndef TNT_ARRAY3D_UTILS_H
 #define TNT_ARRAY3D_UTILS_H
 
+#include <iostream>
+#include "tnt_array3d.h"
+
 namespace TNT
 {
 

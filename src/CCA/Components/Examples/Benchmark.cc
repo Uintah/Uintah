@@ -24,7 +24,6 @@
 
 
 #include <CCA/Components/Examples/Benchmark.h>
-#include <CCA/Components/Examples/ExamplesLabel.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Grid/Variables/NCVariable.h>
 #include <Core/Grid/Variables/NodeIterator.h>

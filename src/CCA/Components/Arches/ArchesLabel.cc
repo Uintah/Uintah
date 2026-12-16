@@ -26,11 +26,9 @@
 
 #include <CCA/Components/Arches/ArchesLabel.h>
 #include <CCA/Components/Arches/CellInformationP.h>
-#include <CCA/Components/Arches/CellInformation.h>
 #include <Core/Grid/Variables/VarLabel.h>
 #include <Core/Grid/Variables/PerPatch.h>
 #include <Core/Grid/Variables/CCVariable.h>
-#include <Core/Grid/Variables/SoleVariable.h>
 #include <Core/Grid/Variables/SFCXVariable.h>
 #include <Core/Grid/Variables/SFCYVariable.h>
 #include <Core/Grid/Variables/SFCZVariable.h>

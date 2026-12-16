@@ -672,12 +672,6 @@ SCI_ARG_ENABLE(gencode,
   [cuda_gencode="$enableval"],
   [cuda_gencode=${gencode='30'}])
   
-SCI_ARG_ENABLE(largesos,
-  AC_HELP_STRING(--enable-largesos,
-                 Build one .so per directory),
-  [largesos="$enableval"],
-  [largesos=${largesos='no'}])
-  
 SCI_ARG_ENABLE(sci-malloc,
   AC_HELP_STRING(--enable-sci-malloc,
                  Use SCI memory allocation/deallocation checks.),
@@ -1234,8 +1228,6 @@ if test "$USING_ICC" = yes; then
   extra_cflags="${extra_cflags} -diag-disable=remark"
 fi
 
-LARGESOS=$largesos
-
 if test "$enable_sci_malloc" = "yes"; then
   SCI_MALLOC_ON="yes"
   DEF_MALLOC=""
@@ -1257,7 +1249,6 @@ else
 fi
 
 AC_SUBST(NOPRINTDIR)
-AC_SUBST(LARGESOS)
 
 AC_SUBST(SCI_MALLOC_ON)
 AC_SUBST(DEF_MALLOC)

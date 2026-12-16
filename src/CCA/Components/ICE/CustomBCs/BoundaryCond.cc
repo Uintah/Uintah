@@ -31,13 +31,9 @@
 #include <Core/Grid/Grid.h>
 #include <Core/Grid/Level.h>
 #include <Core/Grid/Patch.h>
-#include <Core/Grid/Variables/PerPatch.h>
 #include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/Task.h>
-#include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Grid/Variables/CellIterator.h>
 
-#include <typeinfo>
 #include <Core/Util/DebugStream.h>
 #include <Core/Exceptions/InternalError.h>
 
@@ -433,7 +429,7 @@ void get_rho_micro(std::vector<CCVariable<double> >& rho_micro,
   for( vector<Patch::FaceType>::const_iterator iter = bf.begin(); iter != bf.end(); ++iter ){
     Patch::FaceType face = *iter;
 
-    if(is_LODI_face(patch, face, materialManager) || gravity.length() > 0) {
+    if(is_LODI_face(patch, face, globalVars->lodi) || gravity.length() > 0) {
 
       //__________________________________
       // Create an iterator that iterates over the face
@@ -601,25 +597,42 @@ void setBC(CCVariable<double>& press_CC,
   //   was set in the corners and edges.
   //  -Ignore lodi bcs during intialization phase AND when
   //   lv->setLodiBcs = false
+  //  -LODI is applied per child, so it may cover a subset of a face
   //__________________________________
   vector<int> nCells_LODI(Patch::numFaces);
   for (int f = 0; f < Patch::numFaces; f++) {
     nCells_LODI[f] = 0;  // bulletproofing
   }
 
+  bool applyLodi = ( isNotInitialTimeStep && localVars->setLodiBcs );
+
   vector<Patch::FaceType> bf;
   patch->getBoundaryFaces(bf);
   // Iterate over the faces encompassing the domain
   for( vector<Patch::FaceType>::const_iterator iter = bf.begin(); iter != bf.end(); ++iter ) {
     Patch::FaceType face = *iter;
+    int numChildren = patch->getBCDataArray(face)->getNumberChildren(mat_id);
 
-    bool is_lodi_pressBC = patch->haveBC(face,mat_id,"LODI","Pressure");
+    for (int child = 0;  child < numChildren; child++) {
+      double bc_value = -9;
+      string bc_kind  = "NotSet";
+      Iterator bound_ptr;
 
-    if(kind == "Pressure"       && is_lodi_pressBC
-       && isNotInitialTimeStep  && localVars->setLodiBcs){
+      bool foundIterator =
+        getIteratorBCValueBCKind<double>( patch, face, child, kind, mat_id,
+                                          bc_value, bound_ptr, bc_kind);
 
-       nCells_LODI[face] +=
-       FacePress_LODI(patch, press_CC, rho_micro, materialManager,face, localVars->lodi);
+      if( !foundIterator || bc_kind != "LODI" ){
+        continue;
+      }
+
+      if( kind == "Pressure" && applyLodi ){
+        nCells_LODI[face] +=
+        FacePress_LODI(patch, face, bound_ptr, press_CC, localVars->lodi);
+      }
+      else if( !isNotInitialTimeStep ){
+        nCells_LODI[face] += bound_ptr.size();   // initialization: LODI is not set, cells left untouched
+      }
     }
   }
 
@@ -701,7 +714,7 @@ void setBC(CCVariable<double>& press_CC,
     Patch::FaceIteratorType type = Patch::ExtraPlusEdgeCells;
     int nFaceCells = numFaceCells(patch,  type, face);
 
-    if(nCells != nFaceCells && (nCells_LODI[face] != nFaceCells && isNotInitialTimeStep)){
+    if( (nCells + nCells_LODI[face]) != nFaceCells && isNotInitialTimeStep ){
       ostringstream warn;
       warn << "ERROR: ICE: SetBC(press_CC) Boundary conditions were not set correctly ("
            << patch->getFaceName(face) << ", " << bc_kind  << " numChildren: " << numChildren
@@ -740,26 +753,44 @@ void setBC(CCVariable<double>& var_CC,
   //   was set in the corners and edges.
   //  -Ignore lodi bcs during intialization phase and when
   //   lv->setLodiBcs = false
+  //  -LODI is applied per child, so it may cover a subset of a face
   //__________________________________
   vector<int> nCells_LODI(Patch::numFaces);
   for (int f = 0; f < Patch::numFaces; f++) {
     nCells_LODI[f] = 0;  // bulletproofing
   }
 
+  bool applyLodi = ( isNotInitialTimeStep && localVars->setLodiBcs );
+
   // Iterate over the faces encompassing the domain
   vector<Patch::FaceType> bf;
   patch->getBoundaryFaces(bf);
   for( vector<Patch::FaceType>::const_iterator iter = bf.begin(); iter != bf.end(); ++iter ){
     Patch::FaceType face = *iter;
+    int numChildren = patch->getBCDataArray(face)->getNumberChildren(mat_id);
 
-    bool is_tempBC_lodi=  patch->haveBC(face,mat_id,"LODI","Temperature");
-    bool is_rhoBC_lodi =  patch->haveBC(face,mat_id,"LODI","Density");
+    for (int child = 0;  child < numChildren; child++) {
+      double bc_value = -9;
+      string bc_kind  = "NotSet";
+      Iterator bound_ptr;
 
-    if( desc == "Temperature"  && is_tempBC_lodi  && isNotInitialTimeStep && localVars->setLodiBcs ){
-      nCells_LODI[face] += FaceTemp_LODI(patch, face, var_CC, localVars->lodi, cell_dx, materialManager);
-    }
-    else if (desc == "Density"  && is_rhoBC_lodi  && isNotInitialTimeStep && localVars->setLodiBcs){
-      nCells_LODI[face] += FaceDensity_LODI(patch, face, var_CC, localVars->lodi, cell_dx);
+      bool foundIterator =
+        getIteratorBCValueBCKind<double>( patch, face, child, desc, mat_id,
+                                          bc_value, bound_ptr, bc_kind);
+
+      if( !foundIterator || bc_kind != "LODI" ){
+        continue;
+      }
+
+      if( desc == "Temperature" && applyLodi ){
+        nCells_LODI[face] += FaceTemp_LODI(patch, face, bound_ptr, var_CC, localVars->lodi);
+      }
+      else if( desc == "Density" && applyLodi ){
+        nCells_LODI[face] += FaceDensity_LODI(patch, face, bound_ptr, var_CC, localVars->lodi);
+      }
+      else if( !isNotInitialTimeStep ){
+        nCells_LODI[face] += bound_ptr.size();   // initialization: LODI is not set, cells left untouched
+      }
     }
   }
   //__________________________________
@@ -853,7 +884,7 @@ void setBC(CCVariable<double>& var_CC,
     int nFaceCells = numFaceCells(patch,  type, face);
 
     bool throwEx = false;
-    if(nCells != nFaceCells && (nCells_LODI[face] != nFaceCells && isNotInitialTimeStep)){
+    if( (nCells + nCells_LODI[face]) != nFaceCells && isNotInitialTimeStep ){
       if( desc == "set_if_sym_BC" && bc_kind == "NotSet"){
         throwEx = false;
       }else{
@@ -898,23 +929,41 @@ void setBC(CCVariable<Vector>     & var_CC,
   //   was set in the corners and edges.
   //  -Ignore lodi bcs during intialization phase and when
   //   lv->setLodiBcs = false
+  //  -LODI is applied per child, so it may cover a subset of a face
   //__________________________________
   vector<int> nCells_LODI(Patch::numFaces);
   for (int f = 0; f < Patch::numFaces; f++) {
     nCells_LODI[f] = 0;  // bulletproofing
   }
 
+  bool applyLodi = ( isNotInitialTimeStep && localVars->setLodiBcs );
+
   // Iterate over the faces encompassing the domain
   vector<Patch::FaceType> bf;
   patch->getBoundaryFaces(bf);
   for( vector<Patch::FaceType>::const_iterator iter  = bf.begin(); iter != bf.end(); ++iter ){
     Patch::FaceType face = *iter;
-    bool is_velBC_lodi   = patch->haveBC(face,mat_id,"LODI","Velocity");
+    int numChildren = patch->getBCDataArray(face)->getNumberChildren(mat_id);
 
-    if( desc == "Velocity"      && is_velBC_lodi
-        && isNotInitialTimeStep && localVars->setLodiBcs) {
+    for (int child = 0;  child < numChildren; child++) {
+      Vector bc_value = Vector(-9,-9,-9);
+      string bc_kind  = "NotSet";
+      Iterator bound_ptr;
 
-      nCells_LODI[face] += FaceVel_LODI( patch, face, var_CC, localVars->lodi, cell_dx, materialManager);
+      bool foundIterator =
+        getIteratorBCValueBCKind<Vector>( patch, face, child, desc, mat_id,
+                                          bc_value, bound_ptr, bc_kind);
+
+      if( !foundIterator || bc_kind != "LODI" ){
+        continue;
+      }
+
+      if( desc == "Velocity" && applyLodi ){
+        nCells_LODI[face] += FaceVel_LODI(patch, face, bound_ptr, var_CC, localVars->lodi);
+      }
+      else if( !isNotInitialTimeStep ){
+        nCells_LODI[face] += bound_ptr.size();   // initialization: LODI is not set, cells left untouched
+      }
     }
   }
   //__________________________________
@@ -1004,7 +1053,7 @@ void setBC(CCVariable<Vector>     & var_CC,
     int nFaceCells = numFaceCells(patch,  type, face);
 
     bool throwEx = false;
-    if(nCells != nFaceCells && (nCells_LODI[face] != nFaceCells && isNotInitialTimeStep)){
+    if( (nCells + nCells_LODI[face]) != nFaceCells && isNotInitialTimeStep ){
       if( desc == "set_if_sym_BC" && bc_kind == "NotSet"){
         throwEx = false;
       }else{

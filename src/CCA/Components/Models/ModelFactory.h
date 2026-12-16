@@ -27,7 +27,7 @@
 #define Packages_Uintah_CCA_Components_Examples_ModelFactory_h
 
 #include <Core/Grid/MaterialManagerP.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
+#include <Core/ProblemSpec/ProblemSpecP.h>
 
 #include <vector>
 

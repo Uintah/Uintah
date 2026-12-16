@@ -30,7 +30,6 @@
 #include <CCA/Components/ICE/Core/Diffusion.h>
 #include <CCA/Components/ICE/CustomBCs/BoundaryCond.h>
 
-#include <CCA/Ports/Output.h>
 #include <CCA/Ports/Scheduler.h>
 
 #include <Core/Exceptions/ProblemSetupException.h>
@@ -44,7 +43,6 @@
 #include <Core/GeometryPiece/GeometryPieceFactory.h>
 #include <Core/GeometryPiece/UnionGeometryPiece.h>
 #include <Core/Exceptions/ParameterNotFound.h>
-#include <Core/Exceptions/InvalidValue.h>
 
 
 using namespace Uintah;

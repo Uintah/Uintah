@@ -24,8 +24,6 @@ is hereby granted, free of charge, to any person obtaining a copy
 
 #include <CCA/Components/Arches/Utility/ForcingTurbulence.h>
 #include <CCA/Components/Arches/UPSHelper.h>
-#include <CCA/Components/Arches/Utility/GridInfo.h>
-#include <Core/Grid/Variables/VarTypes.h>
 #include <CCA/Components/Arches/TransportEqns/EqnBase.h>
 #include <complex>
 

@@ -113,8 +113,10 @@ main()
 
   #__________________________________
   # DEFAULTS:  Edit these
-  declare -i startTimestep=3
-  declare -i endTimestep=100           # timestep to extract elapsed time from.
+  # The window runs from the "Timestep <start> " line to the "Timestep <end> " line.
+  # Override the defaults with the environment variables START_TIMESTEP and END_TIMESTEP.
+  declare -i startTimestep=${START_TIMESTEP:-3}
+  declare -i endTimestep=${END_TIMESTEP:-100}           # timestep to extract elapsed time from.
   #__________________________________
 
   /bin/rm -rf .componentStats-*
@@ -134,16 +136,21 @@ main()
 
   #__________________________________
   #  Which SCI_DEBUG flag was set
-  SCI_DEBUG=$(dialog --stdout --radiolist "Select what you want to extract" 10 35 40 "ComponentStats" "" off, "ComponentNodeStats" "" off )
+  #  Non-interactive: SCI_DEBUG_TAG=ComponentStats  (or ComponentNodeStats)
+  if [[ -n "$SCI_DEBUG_TAG" ]]; then
+    SCI_DEBUG="$SCI_DEBUG_TAG"
+  else
+    SCI_DEBUG=$(dialog --stdout --radiolist "Select what you want to extract" 10 35 40 "ComponentStats" "" off, "ComponentNodeStats" "" off )
+  fi
 
   #__________________________________
 
   for out in "${outputFiles[@]}"; do
-    if ( grep -q "Timestep $endTimestep" "$out" ); then
+    if ( grep -q "Timestep $endTimestep " "$out" ); then
       echo "   working on $out"
 
       echo "$out" > "$tmp"/file
-      awk -F: '/Parallel/&&/processes/ {printf "%i", $2}' "$out" > "$tmp"/nMPI
+      awk -F: '/Parallel/&&/process/ {printf "%i", $2}' "$out" > "$tmp"/nMPI
 
 
       # extract the output between the start and ending timesteps

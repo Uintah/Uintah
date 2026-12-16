@@ -33,6 +33,7 @@
 #include <string>
 
 namespace Uintah {
+  class DetailedTask;
 
 void printSchedule( const PatchSet    * patches
                   ,       DebugStream & dbg

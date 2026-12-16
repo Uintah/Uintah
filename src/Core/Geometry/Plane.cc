@@ -36,7 +36,6 @@
 #include <Core/Geometry/Plane.h>
 #include <Core/Geometry/Point.h>
 #include <Core/Geometry/Vector.h>
-#include <iostream>
 
 namespace Uintah {
 

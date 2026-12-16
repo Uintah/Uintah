@@ -32,7 +32,6 @@
 
 #include <iostream>
 #include <map>
-#include <sstream>
 
 using namespace Uintah;
 

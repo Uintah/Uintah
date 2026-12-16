@@ -30,7 +30,6 @@
 #include <Core/Disclosure/TypeDescription.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/DbgOutput.h>
-#include <Core/Grid/Variables/PerPatch.h>
 #include <Core/Grid/Variables/VarLabel.h>
 #include <Core/Util/DOUT.hpp>
 #include <CCA/Components/Arches/ParticleModels/ParticleTools.h>

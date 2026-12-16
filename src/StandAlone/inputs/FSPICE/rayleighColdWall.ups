@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test rayleighColdWall.ups
+ Grid-aligned rigid wall (rfspice), static, large wall heat flux.
+ Rayleigh problem: air at 2400 K sliding at M 0.5 (472.3 m/s) over a 300 K copper wall;
+ 1D (periodic in x), grid 4 x 46, dy 207 um.  The wall face lies on a cell face.
+ rayleighColdWall_45deg is the same flow with the wall turned 45 degrees to the grid.
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: hot gas over a cold grid-aligned rigid wall   </title>
+  </Meta>
+
+  <SimulationComponent type = "rfspice"/>
+
+  <Time>
+    <maxTime>              5e-05    </maxTime>
+    <initTime>             0.0      </initTime>
+    <delt_min>             0.0      </delt_min>
+    <delt_max>             1.0e-5   </delt_max>
+    <delt_init>            1.0e-10  </delt_init>
+    <timestep_multiplier>  1.0      </timestep_multiplier>
+  </Time>
+
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+    <Level>
+      <Box label = "domain">
+        <lower>       [0.0, 0.0, 0.0]                                         </lower>
+        <upper>       [0.000826654797826, 0.009506530175, 0.000206663699457]  </upper>
+        <extraCells>  [0, 0, 1]                                               </extraCells>
+        <patches>     [1, 1, 1]                                               </patches>
+        <resolution>  [4, 46, 1]                                              </resolution>
+      </Box>
+      <periodic>   [1, 1, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <DataArchiver>
+    <filebase>        rayleighColdWall.uda  </filebase>
+    <outputInterval>  5e-06                 </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "rho_CC"/>
+    <save label = "press_CC"/>
+    <save label = "vol_frac_CC"/>
+    <save label = "specific_heat"/>
+    <save label = "gamma"/>
+    <save label = "viscosity"/>
+    <save label = "thermalCond"/>
+    <save label = "scalar-YO2"/>
+    <save label = "solidVolFracP_CC"/>
+    <save label = "interfaceHeatRate_CC"/>
+    <save label = "interfaceShearForce_CC"/>
+    <save label = "mom_source_CC"/>
+    <save label = "intE_source_CC"/>
+    <save label = "p.x"/>
+    <save label = "p.temperature"/>
+    <save label = "p.particleID"/>
+    <checkpoint cycle = "2" interval = "2.5e-05"/>
+  </DataArchiver>
+
+  <CFD>
+    <cfl>   0.4   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <fluxScheme>          Kurganov         </fluxScheme>
+        <kappaFunction>       MachToAcCourant  </kappaFunction>
+        <faceVelocity>        true             </faceVelocity>
+        <facePressure>        true             </facePressure>
+        <ktPressureFlux>      true             </ktPressureFlux>
+        <interfaceTransport>  donorAcceptor    </interfaceTransport>
+      </CentralUpwind>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <MaterialProperties>
+    <MPM>
+      <material name = "wall">
+        <density>   8900.0   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true      </useModifiedEOS>
+          <bulk_modulus>    1.17e+11  </bulk_modulus>
+          <shear_modulus>   4.38e+10  </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  400.0  </thermal_conductivity>
+        <specific_heat>         386.0  </specific_heat>
+        <geom_object>
+          <union label = "plate">
+            <parallelepiped label = "band0">
+              <p1>  [-0.0380261207, 0, -1]                 </p1>
+              <p2>  [0.0380261207, 0, -1]                  </p2>
+              <p3>  [-0.0380261207, 0.00123998219674, -1]  </p3>
+              <p4>  [-0.0380261207, 0, 1]                  </p4>
+            </parallelepiped>
+          </union>
+          <res>          [2, 2, 1]     </res>
+          <velocity>     [0., 0., 0.]  </velocity>
+          <temperature>  300           </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+
+    <ICE>
+      <!-- transport/caloric properties are overwritten by gasCombustion (idealAir fits);
+           nonzero values switch gas viscosity and conduction on -->
+      <material name = "air">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     1.8e-5  </dynamic_viscosity>
+        <thermal_conductivity>  0.026   </thermal_conductivity>
+        <specific_heat>         717.0   </specific_heat>
+        <gamma>                 1.4     </gamma>
+        <geom_object>
+          <difference>
+            <box label = "gas0">
+              <min>  [-1, -1.0, -1.0]  </min>
+              <max>  [1, 1.0, 1.0]     </max>
+            </box>
+            <union label = "bandCut">
+              <parallelepiped label = "bandCut0">
+                <p1>  [-0.0380261207, 0, -1]                 </p1>
+                <p2>  [0.0380261207, 0, -1]                  </p2>
+                <p3>  [-0.0380261207, 0.00123998219674, -1]  </p3>
+                <p4>  [-0.0380261207, 0, 1]                  </p4>
+              </parallelepiped>
+            </union>
+          </difference>
+          <res>          [2, 2, 1]              </res>
+          <velocity>     [472.2735448, 0, 0.0]  </velocity>
+          <temperature>  2400                   </temperature>
+          <density>      0.1464979938           </density>
+          <pressure>     101325                 </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [1e15]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+
+  <Models>
+    <Model type = "gasCombustion">
+      <gasCombustion>
+        <Y_init>          [0.23299972, 0.0]  </Y_init>
+        <material>        air                </material>
+        <closureSpecies>  N2                 </closureSpecies>
+        <mechanism>       idealAir           </mechanism>
+        <doChemistry>     true               </doChemistry>
+        <doDiffusion>     true               </doDiffusion>
+      </gasCombustion>
+    </Model>
+  </Models>
+</Uintah_specification>

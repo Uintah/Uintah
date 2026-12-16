@@ -2,7 +2,6 @@
 #include <CCA/Components/Arches/ChemMix/ChemHelper.h>
 #include <Core/Util/DOUT.hpp>
 #include <ostream>
-#include <cmath>
 
 namespace Uintah{
 

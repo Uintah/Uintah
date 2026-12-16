@@ -35,15 +35,10 @@ SRCDIR   := Core/DataArchive
 SRCS += $(SRCDIR)/DataArchive.cc 
 
 PSELIBS := \
-	CCA/Ports    \
-	Core/Parallel    \
 	Core/ProblemSpec \
 	CCA/Components/ProblemSpecification \
 	Core/Grid        \
-	Core/Disclosure  \
 	Core/Exceptions  \
-	Core/Exceptions                  \
-	Core/Geometry                    \
 	Core/Containers                  \
 	Core/Util \
 	\

@@ -24,7 +24,6 @@
 #include <CCA/Components/MPM/Materials/ConstitutiveModel/PlasticityModels/ErosionModel.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Math/Matrix3.h>
-#include <string.h>
 
 using namespace Uintah;
 using std::cout;

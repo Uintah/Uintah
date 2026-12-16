@@ -21,10 +21,8 @@
  * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
  * IN THE SOFTWARE.
  */#include <CCA/Components/Arches/PetscCommon.h>
-#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Exceptions/UintahPetscError.h>
 #include <Core/Parallel/ProcessorGroup.h>
-#include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Util/Timers/Timers.hpp>
 
 using namespace std;

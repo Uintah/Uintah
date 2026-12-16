@@ -25,10 +25,7 @@
 # 
 # 
 # 
-# Prologue fragment for subdirectories.  This is only necessary if
-# we are building small sos
+# Prologue fragment for subdirectories.
 
-ifneq ($(LARGESOS),yes)
 include $(SCIRUN_SCRIPTS)/so_prologue.mk
-endif
 

@@ -26,6 +26,7 @@
 #define UINTAH_HOMEBREW_PARTICLEDATA_H
 
 #include <Core/Util/RefCounted.h>
+#include <Core/Malloc/Allocator.h>
 #include <Core/Grid/Variables/ParticleSubset.h> // For particleIndex
 
 namespace Uintah {

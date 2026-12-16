@@ -20,42 +20,8 @@
 #  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 #  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 #  IN THE SOFTWARE.
-# 
-# 
-# 
-# 
-# 
-# Makefile fragment for this subdirectory 
 
-
-include $(SCIRUN_SCRIPTS)/smallso_prologue.mk
-
-########################################################################
-#
-#  WARNING: This library has been combined with the Math library to
-#           avoid a circular dependency...  This (empty) lib  is still
-#           created until we determine whether it should be officially
-#           merged into the Math directory, or if a better split
-#           can be arranged.
-#
-#
-
-
-SRCDIR   := Core/Geometry
-
-SRCS += \
-        $(SRCDIR)/dummy.cc
-
-PSELIBS :=
-#           Core/Containers \
-#           Core/Exceptions Core/Util \
-#           Core/Exceptions Core/Util Core/Math
-
-LIBS := $(DEFAULT_LIBRARY) $(M_LIBRARY) $(Z_LIBRARY)
-
-# See commit message for while hacking in the MPI_LIBRARY is necessary.
-ifeq ($(IS_OSX),yes)
-  LIBS += $(MPI_LIBRARY)
-endif
-
-include $(SCIRUN_SCRIPTS)/smallso_epilogue.mk
+# Core/Geometry has no library of its own: its sources are built into
+# Core/Math (circular dependency; see the comment in Core/Math/sub.mk).
+# This otherwise empty sub.mk keeps Core/Geometry in SUBDIRS so the build
+# creates the object directory that Core/Math compiles into.

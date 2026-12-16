@@ -287,9 +287,6 @@ std::ostream& operator<<(std::ostream& out, const SymMatrix3 rhs){
 
 //#include "SymMatrix3.h"
 //#include "GranularFlowMultiStage.h"
-#include <cmath>
-#include <iostream>
-#include <iomanip>              // std::setw std:setprecision
 #include <assert.h>             // assert()
 
 using namespace SymMat3;

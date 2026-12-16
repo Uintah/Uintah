@@ -25,7 +25,6 @@
 
 #include <CCA/Components/Application/ApplicationCommon.h>
 
-#include <Core/DataArchive/DataArchive.h>
 #include <Core/Exceptions/InternalError.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/Task.h>

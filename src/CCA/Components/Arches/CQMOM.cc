@@ -1,31 +1,19 @@
 //NOTE: I just included all DQMOM.cc includes here.  Some can likely be removed later.
 #include <CCA/Components/Arches/CQMOM.h>
 #include <CCA/Components/Arches/ArchesLabel.h>
-#include <CCA/Components/Arches/CoalModels/CoalModelFactory.h>
-#include <CCA/Components/Arches/CoalModels/ModelBase.h>
-#include <CCA/Components/Arches/Directives.h>
-#include <CCA/Components/Arches/SourceTerms/SourceTermBase.h>
 #include <CCA/Components/Arches/TransportEqns/CQMOMEqn.h>
 #include <CCA/Ports/Scheduler.h>
-#include <Core/Exceptions/FileNotFound.h>
 #include <Core/Exceptions/InvalidValue.h>
-#include <Core/Exceptions/ProblemSetupException.h>
-#include <Core/Geometry/Vector.h>
 #include <Core/Geometry/IntVector.h>
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Variables/CCVariable.h>
 #include <Core/Grid/Variables/CellIterator.h>
-#include <Core/Grid/Variables/PerPatch.h>
 #include <Core/Grid/Variables/VarLabel.h>
-#include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Parallel/Parallel.h>
-#include <Core/Parallel/ProcessorGroup.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Util/Timers/Timers.hpp>
 
 #include <iostream>
-#include <sstream>
-#include <fstream>
 
 #include <CCA/Components/Arches/CQMOMInversion.h>
 

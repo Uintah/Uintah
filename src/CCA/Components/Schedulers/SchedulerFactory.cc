@@ -23,7 +23,6 @@
  */
 
 #include <CCA/Components/Schedulers/SchedulerFactory.h>
-#include <CCA/Components/Schedulers/SchedulerCommon.h>
 #include <CCA/Components/Schedulers/MPIScheduler.h>
 #include <CCA/Components/Schedulers/DynamicMPIScheduler.h>
 #include <CCA/Components/Schedulers/KokkosScheduler.h>
@@ -32,7 +31,6 @@
 
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Parallel/Parallel.h>
-#include <Core/Parallel/ProcessorGroup.h>
 #include <Core/ProblemSpec/ProblemSpec.h>
 
 #include <sci_defs/gpu_defs.h>

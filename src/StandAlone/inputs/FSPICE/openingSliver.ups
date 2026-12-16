@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test openingSliver.ups
+ Moving rigid L-shaped body (rfspice) whose grid-aligned face recedes slowly,
+ so a thin gas sliver opens in the cells at the inside corner of the L, with
+ the verticalPanel numerics (PITCH outer loop, GIMP, gasCombustion's idealAir).
+
+ This is the hot cut cell at the verticalPanel's upstream root corner: there
+ the free base drifted downstream at 4-10 cm/s and opened a sliver on the
+ plate's grid-aligned upstream face (the panel input now holds the base).  The
+ sliver's sampled gas room grows in jumps (1/64 of a cell), the gas fits each
+ jump at its old temperature, and the gas that refills it heats it.  Known,
+ bounded error (2026-12-15): the hottest cut cell reaches 421.7 K at 40 us
+ against the gas's 370 K (the code before the 2026-12-14/15 small-cut-cell
+ round: 451.7 K, 482 K at 20 us).  Booking the jumps as work fixes this case
+ but heats gas riding fast moving walls (see coMovingTiltedPlate.ups), so the
+ error is kept.
+ Full run: the root-slit case Q9_slitMoveFastP (fsiTests/smallcell,
+ makeRootSlit.py), 100 us.
+
+ 6 x 6 mm closed box, dx = dy = 0.2 mm, 4 patches:
+   body     steel, base x in [1, 5] mm, y in [0.4, 2] mm, plus a wall x in
+            [3, 4] mm, y in [2, 5] mm, moving at 2 m/s in x: the wall's upstream
+            face (x = 3 mm, on a cell face at t = 0) recedes 80 um in the test
+   gas      air at rest, 370 K, 230 kPa (the panel's post-shock state near
+            the root), viscous and conducting (gasCombustion, idealAir,
+            no chemistry)
+ The time step is capped at the panel's (delt_max, MPM-limited there).
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: a sliver of gas opening at the inside corner of a moving body   </title>
+  </Meta>
+
+  <SimulationComponent type = "rfspice"/>
+
+  <!--==================== TIME ====================-->
+  <Time>
+    <maxTime>              4e-05        </maxTime>
+    <initTime>             0.0          </initTime>
+    <delt_min>             0.0          </delt_min>
+    <delt_max>             1.64263e-08  </delt_max>
+    <delt_init>            1.0e-10      </delt_init>
+    <timestep_multiplier>  1.0          </timestep_multiplier>
+  </Time>
+
+  <!--==================== GRID ====================-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "x-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "x+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+
+    <Level>
+      <Box label = "domain">
+        <lower>       [0, 0, 0]                </lower>
+        <upper>       [0.006, 0.006, 0.0002]   </upper>
+        <extraCells>  [1, 1, 1]                </extraCells>
+        <patches>     [2, 2, 1]                </patches>
+        <resolution>  [30, 30, 1]              </resolution>
+      </Box>
+      <periodic>   [0, 0, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <!--==================== OUTPUT ====================-->
+  <DataArchiver>
+    <filebase>        openingSliver.uda  </filebase>
+    <outputInterval>  1e-05              </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "press_CC"/>
+    <save label = "rho_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "vol_frac_CC"/>
+    <save label = "sp_vol_CC"/>
+    <save label = "solidVolFracP_CC"/>
+    <save label = "cutRoomNext_CC"/>
+    <save label = "cutRedistClass_CC"/>
+    <save label = "cutDeltaMass_CC"/>
+    <save label = "cutDeltaEng_CC"/>
+    <save label = "p.x"/>
+    <checkpoint cycle = "2" interval = "2e-05"/>
+  </DataArchiver>
+
+  <!--==================== ICE / MPM SETUP ====================-->
+  <CFD>
+    <cfl>   0.4   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+      <PITCH>
+        <nOuterCorrectors>   2   </nOuterCorrectors>
+      </PITCH>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <interpolator>         gimp      </interpolator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <!--==================== MATERIALS ====================-->
+  <MaterialProperties>
+    <MPM>
+      <material name = "body">
+        <density>   7600.0   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true      </useModifiedEOS>
+          <bulk_modulus>    1.67e+11  </bulk_modulus>
+          <shear_modulus>   8.6e+10   </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  26.0   </thermal_conductivity>
+        <specific_heat>         460.0  </specific_heat>
+        <geom_object>
+          <union>
+            <box label = "base">
+              <min>  [0.001, 0.0004, -1]  </min>
+              <max>  [0.005, 0.002, 1]    </max>
+            </box>
+            <box label = "wall">
+              <min>  [0.003, 0.002, -1]   </min>
+              <max>  [0.004, 0.005, 1]    </max>
+            </box>
+          </union>
+          <res>          [2, 2, 1]   </res>
+          <velocity>     [2, 0, 0]   </velocity>
+          <temperature>  300.0       </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name = "air">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     1.8e-05  </dynamic_viscosity>
+        <thermal_conductivity>  0.026    </thermal_conductivity>
+        <specific_heat>         717.0    </specific_heat>
+        <gamma>                 1.4      </gamma>
+        <geom_object>
+          <difference>
+            <box label = "all">
+              <min>  [-1, -1, -1]  </min>
+              <max>  [1, 1, 1]     </max>
+            </box>
+            <union>
+              <box label = "base"/>
+              <box label = "wall"/>
+            </union>
+          </difference>
+          <res>          [2, 2, 1]     </res>
+          <velocity>     [0, 0, 0]     </velocity>
+          <temperature>  370           </temperature>
+          <density>      2.167439406   </density>
+          <pressure>     230000        </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [1e15]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+
+  <!--==================== MODELS ====================-->
+  <Models>
+    <Model type = "gasCombustion">
+      <gasCombustion>
+        <!-- air: [O2, AR], closure N2 -->
+        <Y_init>          [0.23299972, 0.0]  </Y_init>
+        <material>        air                </material>
+        <closureSpecies>  N2                 </closureSpecies>
+        <mechanism>       idealAir           </mechanism>
+        <doChemistry>     false              </doChemistry>
+        <doDiffusion>     true               </doDiffusion>
+      </gasCombustion>
+    </Model>
+  </Models>
+</Uintah_specification>

@@ -38,7 +38,6 @@
 #include <Core/Geometry/Vector.h>
 #include <Core/Util/Assert.h>
 #include <Core/Math/MinMax.h>
-#include <cstdlib>
 
 using namespace std;
 using namespace Uintah;
