@@ -132,13 +132,19 @@ POISSON3TESTS = [ #("poisson3_2L",         "poisson3_2L.ups",             2, "Al
                 ]
 DEBUGTESTS   =[]
 
+#__________________________________
+# One short case, run on the static build to check that it runs and shuts down.
+STATIC_SMOKETESTS = [
+   ("poisson1", "poisson1.ups", 1, "All", ["doesTestRun"])
+]
+
 ADDTL_PATH=[]           # preprocessing cmd path.  It can be an absolute or relative path from the StandAlone directory
                         # syntax:  (relativePath=<path> or absolutePath=<path>)
 
 #__________________________________
 # The following list is parsed by the local RT script
 # and allows the user to select the tests to run
-#LIST: LOCALTESTS FLOATTESTS GPUTESTS DEBUGTESTS NIGHTLYTESTS THREADEDTESTS DOMAINTESTS KOKKOSTESTS Poisson3_Tests BUILDBOTTESTS
+#LIST: LOCALTESTS FLOATTESTS GPUTESTS DEBUGTESTS NIGHTLYTESTS THREADEDTESTS DOMAINTESTS KOKKOSTESTS Poisson3_Tests BUILDBOTTESTS STATIC_SMOKETESTS
 #__________________________________
 
 
@@ -164,6 +170,8 @@ def getTestList(me) :
     TESTS = THREADEDTESTS
   elif me == "Poisson3_Tests":
     TESTS = POISSON3TESTS
+  elif me == "STATIC_SMOKETESTS":
+    TESTS = STATIC_SMOKETESTS
   elif me == "BUILDBOTTESTS":
     TESTS = ignorePerformanceTests( NIGHTLYTESTS )
   else:

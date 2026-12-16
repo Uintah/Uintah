@@ -258,6 +258,20 @@ def runComponentTests(factory):
     factory.addStep( runLocalRT )
 
 #______________________________________________________________________
+#   runLocalRT requires <wrkDir>/TestData to exist.  It can be empty for tests
+#   that do not compare against gold standards.
+def makeTestDataDir( factory ):
+
+    testDataDir = steps.ShellCommand(
+                     description    = ["Creating TestData"],
+                     command        = ["mkdir", "-p", "TestData"],
+                     workdir        = util.Property( 'wrkDir' ),
+                     name           = "make_TestData",
+                     haltOnFailure  = True )
+
+    factory.addStep( testDataDir )
+
+#______________________________________________________________________
 #  Utilities:
 #_______________________________________________________________________
 #  Logic for determining if the documentation should be rebuilt:

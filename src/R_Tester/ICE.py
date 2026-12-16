@@ -160,13 +160,19 @@ DEBUGGING =   [   ("chanFlow_powerLaw",   chanFlow_powerLaw_ups,    8, "All", ["
               ]
 #__________________________________
 
+#__________________________________
+# One short case, run on the static build to check that it runs and shuts down.
+STATIC_SMOKETESTS = [
+   ("riemann_sm", "riemann_sm.ups", 1, "All", ["doesTestRun"])
+]
+
 ADDTL_PATH=["absolutePath=/bin","relativePath tools/pfs"]           # preprocessing cmd path.  It can be an absolute or relative path from the StandAlone directory
                                                                    # syntax:  (relativePath=<path> or absolutePath=<path>)
 
 #__________________________________
 # The following line is parsed by the local RT script
 # and allows the user to select the different subsets
-#LIST:  AMRTESTS BUILDBOTTESTS DIFFUSION DEBUGGING INITIALIZATION LOCALTESTS BOUND_CONDS NIGHTLYTESTS TURBULENCE
+#LIST:  AMRTESTS BUILDBOTTESTS DIFFUSION DEBUGGING INITIALIZATION LOCALTESTS BOUND_CONDS NIGHTLYTESTS TURBULENCE STATIC_SMOKETESTS
 #__________________________________
 # returns the list
 
@@ -189,6 +195,8 @@ def getTestList(me) :
     TESTS = NIGHTLYTESTS
   elif me == "TURBULENCE":
     TESTS = TURBULENCE
+  elif me == "STATIC_SMOKETESTS":
+    TESTS = STATIC_SMOKETESTS
   elif me == "BUILDBOTTESTS":
     TESTS = ignorePerformanceTests( NIGHTLYTESTS )
   else:

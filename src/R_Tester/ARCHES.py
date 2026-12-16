@@ -3,11 +3,17 @@
 from os import symlink,environ, system
 from sys import argv,exit
 from helpers.runSusTests_git import runSusTests, ignorePerformanceTests, getInputsDir
-from helpers.modUPS import modUPS
+from helpers.modUPS import modUPS, modUPS2
 
 the_dir = "%s/%s" % ( getInputsDir(),"ARCHES" )
 
 BrownSoot_spectral_orthog_ups  = modUPS( the_dir, "Coal/BrownSoot_spectral.ups" , ["<addOrthogonalDirs> true </addOrthogonalDirs>"])
+
+# The restart needs a checkpoint inside the 0.1 s run; the input file's
+# interval is 1 s.
+arches_poisson1_smoke_ups = modUPS2( the_dir,
+                                     "ArchesExamples/arches_poisson1.ups",
+                                     [( "update", "/Uintah_specification/DataArchiver/checkpoint/@interval :0.02" )] )
 
 
 
@@ -221,13 +227,19 @@ NO_RMCRT = [
 DEBUG = [
 ]
 
+#__________________________________
+# One short case, run on the static build to check that it runs and shuts down.
+STATIC_SMOKETESTS = [
+   ("arches_poisson1", arches_poisson1_smoke_ups, 1, "All", ["doesTestRun"])
+]
+
 ADDTL_PATH=[]           # preprocessing cmd path.  It can be an absolute or relative path from the StandAlone directory
                         # syntax:  (relativePath=<path> or absolutePath=<path>)
 
 #__________________________________
 # The following list is parsed by the local RT script
 # and allows the user to select the tests to run
-#LIST: LOCALTESTS KOKKOS_TESTS RMCRT_TESTS PRODUCTION_TESTS_NO_COAL PRODUCTION_COAL_TESTS SWEEPS_TESTS NIGHTLYTESTS NO_RMCRT DEBUG BUILDBOTTESTS
+#LIST: LOCALTESTS KOKKOS_TESTS RMCRT_TESTS PRODUCTION_TESTS_NO_COAL PRODUCTION_COAL_TESTS SWEEPS_TESTS NIGHTLYTESTS NO_RMCRT DEBUG BUILDBOTTESTS STATIC_SMOKETESTS
 #__________________________________
 
 
@@ -251,6 +263,8 @@ def getTestList(me) :
     TESTS = NIGHTLYTESTS + PRODUCTION_COAL_TESTS + PRODUCTION_TESTS_NO_COAL + KOKKOS_TESTS
   elif me == "DEBUG":
     TESTS = DEBUG
+  elif me == "STATIC_SMOKETESTS":
+    TESTS = STATIC_SMOKETESTS
   elif me == "BUILDBOTTESTS":
     TESTS = ignorePerformanceTests( NIGHTLYTESTS + RMCRT_TESTS + PRODUCTION_COAL_TESTS + PRODUCTION_TESTS_NO_COAL + KOKKOS_TESTS )
   else:

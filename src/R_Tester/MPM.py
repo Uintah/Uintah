@@ -139,13 +139,19 @@ DEBUGTESTS =[("cpti_disks",            "cpti_disks.ups",              1,  "All",
             ]
 #__________________________________
 
+#__________________________________
+# One short case, run on the static build to check that it runs and shuts down.
+STATIC_SMOKETESTS = [
+   ("const_test_hypo", "const_test_hypo.ups", 1, "All", ["doesTestRun"])
+]
+
 ADDTL_PATH=[ ("relativePath=tools/pfs")]           # preprocessing cmd path.  It can be an absolute or relative path from the StandAlone directory
                                                    # syntax:  (relativePath=<path> or absolutePath=<path>)
 
 #__________________________________
 # The following list is parsed by the local RT script
 # and allows the user to select the tests to run
-#LIST: LOCALTESTS DAMAGETESTS DEBUGTESTS NIGHTLYTESTS LOADCURVETESTS AMRTESTS ARENATESTS BUILDBOTTESTS PERFORMANCETESTS
+#LIST: LOCALTESTS DAMAGETESTS DEBUGTESTS NIGHTLYTESTS LOADCURVETESTS AMRTESTS ARENATESTS BUILDBOTTESTS PERFORMANCETESTS STATIC_SMOKETESTS
 #__________________________________
 
 # returns the list
@@ -166,6 +172,8 @@ def getTestList(me) :
     TESTS = AMRTESTS
   elif me == "ARENATESTS":
     TESTS = ARENATESTS
+  elif me == "STATIC_SMOKETESTS":
+    TESTS = STATIC_SMOKETESTS
   elif me == "BUILDBOTTESTS":
     TESTS = ignorePerformanceTests( NIGHTLYTESTS )
   else:

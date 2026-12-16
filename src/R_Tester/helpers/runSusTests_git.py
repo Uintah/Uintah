@@ -554,7 +554,11 @@ def runSusTests(argv, TESTS, application, addtlpath = None, callback = nullCallb
       chdir(compare_root)
       chdir(testname)
     except Exception:
-      if environ['LOCAL_OR_NIGHTLY_TEST'] == "local" :
+      if do_uda_comparisons == 0 and environ['LOCAL_OR_NIGHTLY_TEST'] == "local" :   # nothing to compare: an empty directory will do
+        chdir(compare_root)
+        mkdir(testname)
+
+      elif environ['LOCAL_OR_NIGHTLY_TEST'] == "local" :
         print( "ERROR: The gold standard for the (%s) test does not exist." % testname )
         print( "To generate it run: \n   make gold_standards" )
         exit(1)
