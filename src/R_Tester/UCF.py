@@ -54,12 +54,18 @@ LOCALTESTS = [ ("switchExample_impm_mpm", "Switcher/switchExample_impm_mpm.ups",
 DEBUGTESTS =[("PostProcessUda",       "N/A",                               8,  "All", [ "postProcessUda", "exactComparison"] )]
 
 #__________________________________
+#__________________________________
+# One short case, run on the static build to check that it runs and shuts down.
+STATIC_SMOKETESTS = [
+   ("LBwoRegrid", "LBwoRegrid.ups", 2, "All", ["doesTestRun"])
+]
+
 ADDTL_PATH = []
 
 #__________________________________
 # The following list is parsed by the local RT script
 # and allows the user to select the tests to run
-#LIST: LOCALTESTS DEBUGTESTS NIGHTLYTESTS BUILDBOTTESTS
+#LIST: LOCALTESTS DEBUGTESTS NIGHTLYTESTS BUILDBOTTESTS STATIC_SMOKETESTS
 #___________________________________
 
 # returns the list
@@ -70,6 +76,8 @@ def getTestList(me) :
     TESTS = DEBUGTESTS
   elif me == "NIGHTLYTESTS":
     TESTS = LOCALTESTS + NIGHTLYTESTS
+  elif me == "STATIC_SMOKETESTS":
+    TESTS = STATIC_SMOKETESTS
   elif me == "BUILDBOTTESTS":
     TESTS = ignorePerformanceTests( LOCALTESTS + NIGHTLYTESTS )
   else:

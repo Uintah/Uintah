@@ -150,13 +150,19 @@ DEBUGTESTS   = []
 NIGHTLYTESTS = CHEMISTRY + DIFFUSION + KT + KT_PITCH + ICE_ONLY + MULTI_D + PERFORMANCE
 
 #__________________________________
+#__________________________________
+# One short case, run on the static build to check that it runs and shuts down.
+STATIC_SMOKETESTS = [
+   ("riemann_gc_x", "riemann_gc_x.ups", 4, "All", ["doesTestRun"])
+]
+
 ADDTL_PATH=[]           # preprocessing cmd path.  It can be an absolute or relative path from the StandAlone directory
                         # syntax:  (relativePath=<path> or absolutePath=<path>)
 
 #__________________________________
 # The following list is parsed by the local RT script
 # and allows the user to select the tests to run
-#LIST: BUILDBOTTESTS CHEMISTRY DEBUGTESTS DIFFUSION ICE_ONLY KT KT_PITCH LOCALTESTS MULTI_D NIGHTLYTESTS PERFORMANCE
+#LIST: BUILDBOTTESTS CHEMISTRY DEBUGTESTS DIFFUSION ICE_ONLY KT KT_PITCH LOCALTESTS MULTI_D NIGHTLYTESTS PERFORMANCE STATIC_SMOKETESTS
 #__________________________________
 
 
@@ -182,6 +188,8 @@ def getTestList(me) :
     TESTS = NIGHTLYTESTS
   elif me == "NIGHTLYTESTS":
     TESTS = NIGHTLYTESTS
+  elif me == "STATIC_SMOKETESTS":
+    TESTS = STATIC_SMOKETESTS
   elif me == "BUILDBOTTESTS":
     TESTS = ignorePerformanceTests( NIGHTLYTESTS )
   else:
