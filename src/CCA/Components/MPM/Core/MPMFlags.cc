@@ -34,7 +34,6 @@
 #include <Core/Grid/fastCpdiInterpolator.h>
 #include <Core/Grid/axiCpdiInterpolator.h>
 #include <Core/Grid/cptiInterpolator.h>
-#include <Core/Grid/axiCptiInterpolator.h>
 #include <Core/Grid/TOBSplineInterpolator.h>
 #include <Core/Grid/BSplineInterpolator.h>
 #include <Core/Parallel/ProcessorGroup.h>
@@ -367,7 +366,11 @@ MPMFlags::readMPMFlags(ProblemSpecP& ps, Output* dataArchive)
     }
   } else if(d_interpolator_type=="cpti"){
     if(d_axisymmetric){
-      d_interpolator = scinew axiCptiInterpolator();
+      //d_interpolator = scinew axiCptiInterpolator();
+      ostringstream warn;
+      warn << "ERROR:MPM: invalid interpolation type ("<<d_interpolator_type << ")"
+           << "Can't be used with axisymmetry at this time \n" << endl;
+      throw ProblemSetupException(warn.str(), __FILE__, __LINE__ );
     } else{
       d_interpolator = scinew cptiInterpolator();
       d_interpolator->setLcrit(d_cpdi_lcrit);
