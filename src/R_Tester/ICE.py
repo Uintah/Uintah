@@ -134,8 +134,8 @@ BOUND_CONDS = [    ("Lodi_pulse",        "Lodi_pulse.ups",           8, "All", [
                    ("stagnationPoint_LODI","stagnationPoint_LODI.ups",
                                                                      9, "All", ["exactComparison"]),      # inflow far field: default/face/name
                    ("Lodi_cube3D",       "Lodi_cube3D.ups",          8, "All", ["exactComparison"]),      # 3D: LODI edge and corner cells
-                   ("impAdvect_SineLodi", impAdvect_SineLodi_ups,    1, "All", ["exactComparison", "no_restart"]),  # Sine inflow + LODI outflow, implicit.  The Sine & MMS_1 BCs segfault on restart:
-                   ("mms_1_BCs",         "mms_1_BCs.ups",            4, "All", ["exactComparison", "no_restart"]),  # MMS_1 BCs, explicit.                       they look for <MaterialProperties> in input.xml
+                   ("impAdvect_SineLodi", impAdvect_SineLodi_ups,    1, "All", ["exactComparison"]),      # Sine inflow + LODI outflow, implicit
+                   ("mms_1_BCs",         "mms_1_BCs.ups",            4, "All", ["exactComparison"]),      # MMS_1 BCs, explicit
                    ("viscousSpongeLayers","viscousSpongeLayers_pulse.ups",
                                                                     16, "All", ["exactComparison"]),
                    ("constantPress_BC",   "constantPress_BC.ups",   8,  "All", ["exactComparison", "no_restart"]),  # dat file comparsion not working on restart

@@ -60,6 +60,7 @@ namespace Uintah {
   };
   //____________________________________________________________
   bool read_Sine_BC_inputs(const ProblemSpecP&,
+                           MaterialManagerP& materialManager,
                           sine_globalVars* sine_vb);
                   
   void addRequires_Sine(Task* t, 

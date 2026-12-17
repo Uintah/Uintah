@@ -7,15 +7,6 @@
    This is inputs/ICE/mms_1.ups with MMS_1 boundary conditions in place of the
    periodic ones.  It uses the explicit pressure solve: the MMS_1 pressure BC is
    not set in the implicit pressure tasks.
-
-   RESTARTS:  this input segfaults on a restart (sus -restart).
-   read_MMS_BC_inputs() in ICE/BoundaryConditions/MMS_BCs.cc gets gamma, the
-   specific heat and the dynamic viscosity with
-       prob_spec->findBlockWithOutAttribute("MaterialProperties")
-   On a restart prob_spec is the uda's input.xml, which has no <MaterialProperties>
-   block; that is in the checkpoint's timestep.xml.  The null ProblemSpecP is then
-   dereferenced.  ICE::problemSetup avoids this by falling back to restart_prob_spec.
-   The regression test (R_Tester/ICE.py) is therefore flagged no_restart.
 -->
 <!--Please use a consistent set of units, (mks, cgs,...)-->
    <Meta>
@@ -132,7 +123,7 @@
     <!--____________________________________________________________________-->
    <DataArchiver>
       <filebase>mms_1_BCs.uda</filebase>
-      <outputTimestepInterval>10</outputTimestepInterval>
+      <outputInterval>2.5e-4</outputInterval>
       <save label="press_equil_CC"/>
       <save label="delP_Dilatate"/>
       <save label="press_CC"/>      
@@ -145,7 +136,7 @@
       <save label="TotalMass"/>
       <save label="TotalMomentum"/>
        <outputInitTimestep/>
-       <checkpoint cycle="2" timestepInterval="20"/>
+       <checkpoint cycle="2" interval="5e-4"/>
    </DataArchiver>
 
     

@@ -23,6 +23,7 @@
  */
 
 #include <CCA/Components/ICE/BoundaryConditions/sine.h>
+#include <CCA/Components/ICE/Materials/ICEMaterial.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Util/DebugStream.h>
 
@@ -40,7 +41,8 @@ static Uintah::DebugStream cout_doing("ICE_BC_CC", false);
             -reads input parameters thar are need by the setBC routines
  ______________________________________________________________________  */
 bool read_Sine_BC_inputs(const ProblemSpecP& prob_spec,
-                        sine_globalVars* gv)
+                         MaterialManagerP& materialManager,
+                         sine_globalVars* gv)
 {
   //__________________________________
   // search the BoundaryConditions problem spec
@@ -78,13 +80,12 @@ bool read_Sine_BC_inputs(const ProblemSpecP& prob_spec,
     sine->require("A",     gv->A);
     sine->require("reference_pressure", gv->p_ref);
     sine->require("reference_velocity",gv->vel_ref);
-    
-    ProblemSpecP mat_ps= 
-      prob_spec->findBlockWithOutAttribute("MaterialProperties");
-    ProblemSpecP ice_ps= mat_ps->findBlock("ICE")->findBlock("material");
 
-    ice_ps->require("gamma",        gv->gamma);
-    ice_ps->require("specific_heat",gv->cv);
+    // Use the ICE material, not <MaterialProperties>: on a restart that
+    // block is in the checkpoint's timestep.xml, not in prob_spec.
+    ICEMaterial* ice_matl = (ICEMaterial*) materialManager->getMaterial( "ICE", 0 );
+    gv->gamma = ice_matl->getGamma();
+    gv->cv    = ice_matl->getSpecificHeat();
   }
   return usingSine;
 }

@@ -23,6 +23,7 @@
  */
 
 #include <CCA/Components/ICE/BoundaryConditions/MMS_BCs.h>
+#include <CCA/Components/ICE/Materials/ICEMaterial.h>
 #include <Core/Util/DebugStream.h>
 
 using namespace std;
@@ -41,6 +42,7 @@ static DebugStream cout_doing("MMS_DOING_COUT", false);
             -reads input parameters thar are need by the setBC routines
  ______________________________________________________________________  */
 bool read_MMS_BC_inputs(const ProblemSpecP& prob_spec,
+                        MaterialManagerP& materialManager,
                         mms_globalVars* lvb)
 {
   //__________________________________
@@ -73,13 +75,12 @@ bool read_MMS_BC_inputs(const ProblemSpecP& prob_spec,
   //  read in variables from ICE 
   if(usingMMS ){
     if(lvb->whichMMS == "MMS_1"){
-      ProblemSpecP mat_ps= 
-        prob_spec->findBlockWithOutAttribute("MaterialProperties");
-      ProblemSpecP ice_ps= mat_ps->findBlock("ICE")->findBlock("material");
-
-      ice_ps->require("gamma",lvb->gamma);
-      ice_ps->require("dynamic_viscosity",  lvb->viscosity);
-      ice_ps->require("specific_heat",lvb->cv);
+      // Use the ICE material, not <MaterialProperties>: on a restart that
+      // block is in the checkpoint's timestep.xml, not in prob_spec.
+      ICEMaterial* ice_matl = (ICEMaterial*) materialManager->getMaterial( "ICE", 0 );
+      lvb->gamma     = ice_matl->getGamma();
+      lvb->viscosity = ice_matl->getDynViscosity();
+      lvb->cv        = ice_matl->getSpecificHeat();
 
       // SPICE reads the ICE options from <CFD><SPICE>
       ProblemSpecP cfd_ps     = prob_spec->findBlock("CFD");

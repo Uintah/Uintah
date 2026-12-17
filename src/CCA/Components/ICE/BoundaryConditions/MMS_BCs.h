@@ -60,6 +60,7 @@ namespace Uintah {
   
   
   bool read_MMS_BC_inputs(const ProblemSpecP&,
+                          MaterialManagerP& materialManager,
                           mms_globalVars* mms_vb);
                   
   void addRequires_MMS(Task* t, 

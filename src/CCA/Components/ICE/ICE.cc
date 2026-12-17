@@ -437,8 +437,8 @@ void ICE::problemSetup( const ProblemSpecP     & prob_spec,
 
     d_BC_globalVars->usingLodi          =  read_LODI_BC_inputs(prob_spec,       m_materialManager, d_BC_globalVars->lodi);
     d_BC_globalVars->usingMicroSlipBCs  =  read_MicroSlip_BC_inputs(prob_spec,  d_BC_globalVars->slip);
-    d_BC_globalVars->using_MMS_BCs      =  read_MMS_BC_inputs(prob_spec,        d_BC_globalVars->mms);
-    d_BC_globalVars->using_Sine_BCs     =  read_Sine_BC_inputs(prob_spec,       d_BC_globalVars->sine);
+    d_BC_globalVars->using_MMS_BCs      =  read_MMS_BC_inputs(prob_spec,        m_materialManager, d_BC_globalVars->mms);
+    d_BC_globalVars->using_Sine_BCs     =  read_Sine_BC_inputs(prob_spec,       m_materialManager, d_BC_globalVars->sine);
     d_BC_globalVars->using_inletVel_BCs =  read_inletVel_BC_inputs(prob_spec,   m_materialManager, d_BC_globalVars->inletVel, grid);
 
     //__________________________________
