@@ -4048,6 +4048,13 @@ if test "$with_boost" != NOT_SET -o "$with_boost_library" != NOT_SET; then
      DEF_BOOST_FILESYSTEM_NAMESPACE_V3="#define UINTAH_BOOST_FILESYSTEM_NAMESPACE_V3 1"
   fi
 
+  # Static builds carry no rpath, and the linker prefers libboost_*.so over
+  # libboost_*.a when both exist; force the archives (grouped, since they
+  # depend on each other) so the executables do not need Boost at runtime.
+  if test "$IS_STATIC_BUILD" = "yes" -a "$IS_OSX" != "yes"; then
+     BOOST_LIB_FLAG="-Wl,-Bstatic -Wl,--start-group $BOOST_LIB_FLAG -Wl,--end-group -Wl,-Bdynamic"
+  fi
+
 fi
 AC_SUBST(HAVE_BOOST)
 AC_SUBST(DEF_BOOST)
