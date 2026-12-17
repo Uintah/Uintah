@@ -728,7 +728,7 @@
         <BCType       spec="MULTIPLE NO_DATA"
                         attribute1="id        OPTIONAL STRING '0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,all'"
                         attribute2="ids       OPTIONAL MULTIPLE_INTEGERS 'positive'"
-                        attribute3="var       REQUIRED STRING 'Neumann, Dirichlet, symmetry, FreeSlipWall, LODI, computeFromDensity, Sine, slip, Custom,
+                        attribute3="var       REQUIRED STRING 'Neumann, Dirichlet, symmetry, FreeSlipWall, LODI, computeFromDensity, Sine, MMS_1, slip, Custom,
                                                                VelocityInlet, StABL, PressureBC, WallBC, OutletBC, NOutletBC, VelocityFileInput, MassFlowInlet, PartMassFlowInlet,
                                                                Swirl, ScalarSwirl, FromFile, ForcedDirichlet, TurbulentInlet, Tabulated powerLawProfile logLawProfile'"
                         attribute4="label     REQUIRED STRING "
