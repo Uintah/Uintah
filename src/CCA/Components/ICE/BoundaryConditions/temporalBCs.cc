@@ -22,7 +22,7 @@
  * IN THE SOFTWARE.
  */
 
-#include <CCA/Components/ICE/CustomBCs/temporalBCs.h>
+#include <CCA/Components/ICE/BoundaryConditions/temporalBCs.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Util/DebugStream.h>
 

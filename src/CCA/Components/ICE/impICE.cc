@@ -24,8 +24,8 @@
 
 #include <CCA/Components/ICE/ICE.h>
 #include <CCA/Components/ICE/Materials/ICEMaterial.h>
-#include <CCA/Components/ICE/CustomBCs/BoundaryCond.h>
-#include <CCA/Components/ICE/CustomBCs/C_BC_driver.h>
+#include <CCA/Components/ICE/BoundaryConditions/BoundaryCond.h>
+#include <CCA/Components/ICE/BoundaryConditions/C_BC_driver.h>
 #include <CCA/Ports/LoadBalancer.h>
 #include <CCA/Ports/Scheduler.h>
 #include <Core/Grid/AMR.h>

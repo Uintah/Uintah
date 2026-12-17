@@ -24,7 +24,7 @@
 
 
 #include <CCA/Components/Models/HEChem/ZeroOrder.h>
-#include <CCA/Components/ICE/CustomBCs/BoundaryCond.h>
+#include <CCA/Components/ICE/BoundaryConditions/BoundaryCond.h>
 #include <CCA/Components/ICE/Materials/ICEMaterial.h>
 #include <CCA/Components/MPM/Materials/MPMMaterial.h>
 

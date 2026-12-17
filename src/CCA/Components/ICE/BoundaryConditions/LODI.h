@@ -22,8 +22,8 @@
  * IN THE SOFTWARE.
  */
 
-#ifndef ICE_CUSTOMBCS_LODI_H
-#define ICE_CUSTOMBCS_LODI_H
+#ifndef ICE_BOUNDARYCONDITIONS_LODI_H
+#define ICE_BOUNDARYCONDITIONS_LODI_H
 
 // NOTE: LODI.cc/LODI.h are not part of the build -- absent from this directory's
 // sub.mk and never #include'd by the live driver (C_BC_driver.h includes only

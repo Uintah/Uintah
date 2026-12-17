@@ -22,7 +22,7 @@
  * IN THE SOFTWARE.
  */
 
-#include <CCA/Components/ICE/CustomBCs/inletVelocity.h>
+#include <CCA/Components/ICE/BoundaryConditions/inletVelocity.h>
 #include <CCA/Components/ICE/Materials/ICEMaterial.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/Grid.h>

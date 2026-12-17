@@ -97,7 +97,7 @@ ifeq ($(BUILD_ICE),yes)
   ICE_DIR = $(COMPONENTS)/ICE
   ICE_SUB_LIBS = \
 	$(ICE_DIR)/Materials            \
-	$(ICE_DIR)/CustomBCs            \
+	$(ICE_DIR)/BoundaryConditions   \
 	$(ICE_DIR)/Advection            \
 	$(ICE_DIR)/TurbulenceModel      \
 	$(ICE_DIR)/WallShearStressModel \

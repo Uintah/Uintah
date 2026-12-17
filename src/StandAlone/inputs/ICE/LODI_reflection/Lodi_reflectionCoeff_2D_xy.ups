@@ -52,7 +52,7 @@
          viscous, reacting, compressible flows," Journal of Computational
          Physics, 191(2):502-524, 2003. (doi:10.1016/j.jcp.2003.06.001)
          - the LODI formulation this .ups exercises (CCA/Components/ICE/
-         CustomBCs/LODI2.cc cites this paper's Table 5 and Eq. 8-9
+         BoundaryConditions/LODI2.cc cites this paper's Table 5 and Eq. 8-9
          directly); their own validation includes a 2D premixed flame
          case reaching all four domain boundaries, the same spirit as
          this test.

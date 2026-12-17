@@ -42,7 +42,7 @@ PSELIBS := \
 	CCA/Components/MPM/Core         \
 	CCA/Components/MPM/Materials    \
 	CCA/Components/ICE              \
-	CCA/Components/ICE/CustomBCs    \
+	CCA/Components/ICE/BoundaryConditions \
 	CCA/Components/ICE/EOS          \
 	CCA/Components/ICE/Materials    \
 	CCA/Components/OnTheFlyAnalysis \

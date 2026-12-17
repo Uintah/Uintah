@@ -44,7 +44,7 @@ PSELIBS := \
 	CCA/Components/ICE              \
 	CCA/Components/ICE/Advection    \
 	CCA/Components/ICE/Core         \
-	CCA/Components/ICE/CustomBCs    \
+	CCA/Components/ICE/BoundaryConditions \
 	CCA/Components/ICE/EOS          \
 	CCA/Components/ICE/Materials    \
 	CCA/Components/ICE/TurbulenceModel \

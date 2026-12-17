@@ -22,8 +22,8 @@
  * IN THE SOFTWARE.
  */
 
-#ifndef ICE_CUSTOMBCS_MMS_BC_H
-#define ICE_CUSTOMBCS_MMS_BC_H
+#ifndef ICE_BOUNDARYCONDITIONS_MMS_BC_H
+#define ICE_BOUNDARYCONDITIONS_MMS_BC_H
 
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Components/ICE/Core/ICELabel.h>

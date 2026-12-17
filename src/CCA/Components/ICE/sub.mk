@@ -41,7 +41,7 @@ SRCS += \
 PSELIBS := \
        $(SRCDIR)/Advection             \
        $(SRCDIR)/Core                  \
-       $(SRCDIR)/CustomBCs             \
+       $(SRCDIR)/BoundaryConditions    \
        $(SRCDIR)/EOS                   \
        $(SRCDIR)/Materials             \
        $(SRCDIR)/SpecificHeatModel     \
@@ -81,7 +81,7 @@ include $(SCIRUN_SCRIPTS)/smallso_epilogue.mk
 SUBDIRS := \
         $(SRCDIR)/Advection         \
         $(SRCDIR)/Core              \
-        $(SRCDIR)/CustomBCs         \
+        $(SRCDIR)/BoundaryConditions \
         $(SRCDIR)/EOS               \
         $(SRCDIR)/Materials         \
         $(SRCDIR)/SpecificHeatModel \

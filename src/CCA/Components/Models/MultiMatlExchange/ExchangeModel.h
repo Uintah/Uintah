@@ -27,7 +27,7 @@
 
 
 
-#include <CCA/Components/ICE/CustomBCs/C_BC_driver.h>
+#include <CCA/Components/ICE/BoundaryConditions/C_BC_driver.h>
 #include <CCA/Components/MPM/Core/MPMLabel.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Ports/SchedulerP.h>

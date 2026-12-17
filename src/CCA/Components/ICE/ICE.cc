@@ -24,7 +24,7 @@
 
 #include <CCA/Components/ICE/ICE.h>
 #include <CCA/Components/ICE/impAMRICE.h>
-#include <CCA/Components/ICE/CustomBCs/C_BC_driver.h>
+#include <CCA/Components/ICE/BoundaryConditions/C_BC_driver.h>
 #include <CCA/Components/ICE/Core/ConservationTest.h>
 #include <CCA/Components/ICE/Core/Diffusion.h>
 #include <CCA/Components/ICE/Materials/ICEMaterial.h>

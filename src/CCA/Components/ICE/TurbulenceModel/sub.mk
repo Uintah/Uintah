@@ -37,7 +37,7 @@ SRCS += $(SRCDIR)/TurbulenceFactory.cc    \
 	$(SRCDIR)/SmagorinskyModel.cc    
 
 PSELIBS := \
-	CCA/Components/ICE/CustomBCs \
+	CCA/Components/ICE/BoundaryConditions \
 	Core/Exceptions              \
 	Core/Grid                    \
 	Core/Math                    \

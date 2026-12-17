@@ -27,7 +27,7 @@
 
 #include <CCA/Components/Models/FluidsBased/FluidsBasedModel.h>
 
-#include <CCA/Components/ICE/CustomBCs/BoundaryCond.h>
+#include <CCA/Components/ICE/BoundaryConditions/BoundaryCond.h>
 #include <CCA/Components/ICE/Materials/ICEMaterial.h>
 #include <CCA/Components/MPM/Materials/MPMMaterial.h>
 #include <CCA/Ports/Scheduler.h>

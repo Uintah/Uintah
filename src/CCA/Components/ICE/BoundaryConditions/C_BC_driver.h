@@ -22,15 +22,15 @@
  * IN THE SOFTWARE.
  */
 
-#ifndef ICE_CUSTOMBCS_C_BC_DRIVER_H
-#define ICE_CUSTOMBCS_C_BC_DRIVER_H
+#ifndef ICE_BOUNDARYCONDITIONS_C_BC_DRIVER_H
+#define ICE_BOUNDARYCONDITIONS_C_BC_DRIVER_H
 
-#include <CCA/Components/ICE/CustomBCs/inletVelocity.h>
-#include <CCA/Components/ICE/CustomBCs/LODI2.h>
-#include <CCA/Components/ICE/CustomBCs/microSlipBCs.h>
-#include <CCA/Components/ICE/CustomBCs/MMS_BCs.h>
-#include <CCA/Components/ICE/CustomBCs/sine.h>
-#include <CCA/Components/ICE/CustomBCs/temporalBCs.h>
+#include <CCA/Components/ICE/BoundaryConditions/inletVelocity.h>
+#include <CCA/Components/ICE/BoundaryConditions/LODI2.h>
+#include <CCA/Components/ICE/BoundaryConditions/microSlipBCs.h>
+#include <CCA/Components/ICE/BoundaryConditions/MMS_BCs.h>
+#include <CCA/Components/ICE/BoundaryConditions/sine.h>
+#include <CCA/Components/ICE/BoundaryConditions/temporalBCs.h>
 
 #include <Core/Grid/MaterialManagerP.h>
 

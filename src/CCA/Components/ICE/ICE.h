@@ -33,8 +33,8 @@
 #include <CCA/Components/Application/ApplicationCommon.h>
 
 #include <CCA/Components/ICE/customInitialize.h>
-#include <CCA/Components/ICE/CustomBCs/LODI2.h>
-#include <CCA/Components/ICE/CustomBCs/BoundaryCond.h>
+#include <CCA/Components/ICE/BoundaryConditions/LODI2.h>
+#include <CCA/Components/ICE/BoundaryConditions/BoundaryCond.h>
 #include <CCA/Components/ICE/TurbulenceModel/Turbulence.h>
 #include <CCA/Components/Models/MultiMatlExchange/ExchangeCoefficients.h>
 #include <CCA/Components/Models/MultiMatlExchange/ExchangeModel.h>

@@ -39,7 +39,7 @@ SRCS += $(SRCDIR)/InterfaceScalarExch.cc
 
 PSELIBS := \
 	CCA/Components/ICE/Core         \
-	CCA/Components/ICE/CustomBCs    \
+	CCA/Components/ICE/BoundaryConditions \
 	CCA/Components/ICE/Materials    \
 	CCA/Components/Models           \
 	CCA/Components/MPM/Core         \

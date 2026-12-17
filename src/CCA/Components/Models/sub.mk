@@ -61,7 +61,7 @@ ifeq ($(BUILD_ICE),yes)
              $(SRCDIR)/ParticleBased
 
   PSELIBS += CCA/Components/ICE/Core      \
-	     CCA/Components/ICE/CustomBCs \
+	     CCA/Components/ICE/BoundaryConditions \
 	     CCA/Components/ICE/Materials
 endif
 

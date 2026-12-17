@@ -26,7 +26,7 @@
 #include <CCA/Components/Models/HEChem/Common.h>
 
 #include <CCA/Components/ICE/Core/ICELabel.h>
-#include <CCA/Components/ICE/CustomBCs/BoundaryCond.h>
+#include <CCA/Components/ICE/BoundaryConditions/BoundaryCond.h>
 #include <Core/Grid/Variables/PerPatchVars.h>
 
 #include <CCA/Ports/Regridder.h>

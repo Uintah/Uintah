@@ -22,7 +22,7 @@
  * IN THE SOFTWARE.
  */
 
-#include <CCA/Components/ICE/CustomBCs/MMS_BCs.h>
+#include <CCA/Components/ICE/BoundaryConditions/MMS_BCs.h>
 #include <Core/Util/DebugStream.h>
 
 using namespace std;

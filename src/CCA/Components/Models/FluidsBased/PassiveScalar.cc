@@ -25,7 +25,7 @@
 
 #include <CCA/Components/ICE/Core/ConservationTest.h>
 #include <CCA/Components/ICE/Core/Diffusion.h>
-#include <CCA/Components/ICE/CustomBCs/BoundaryCond.h>
+#include <CCA/Components/ICE/BoundaryConditions/BoundaryCond.h>
 #include <CCA/Components/Models/FluidsBased/PassiveScalar.h>
 #include <CCA/Components/Models/FluidsBased/FluidsBasedModel.h>
 #include <Core/Grid/Variables/PerPatchVars.h>

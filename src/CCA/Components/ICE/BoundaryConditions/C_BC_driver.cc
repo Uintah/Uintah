@@ -23,7 +23,7 @@
  */
 
 
-#include <CCA/Components/ICE/CustomBCs/C_BC_driver.h>
+#include <CCA/Components/ICE/BoundaryConditions/C_BC_driver.h>
 
 #include <Core/Grid/Patch.h>
 

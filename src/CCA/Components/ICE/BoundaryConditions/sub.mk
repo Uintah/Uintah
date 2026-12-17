@@ -29,7 +29,7 @@
 
 include $(SCIRUN_SCRIPTS)/smallso_prologue.mk
 
-SRCDIR := CCA/Components/ICE/CustomBCs
+SRCDIR := CCA/Components/ICE/BoundaryConditions
 
 SRCS += \
 	$(SRCDIR)/BoundaryCond.cc  \

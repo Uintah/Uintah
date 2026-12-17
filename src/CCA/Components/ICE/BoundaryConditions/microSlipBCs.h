@@ -22,8 +22,8 @@
  * IN THE SOFTWARE.
  */
 
-#ifndef ICE_CUSTOMBCS_MICROSLIP_H
-#define ICE_CUSTOMBCS_MICROSLIP_H
+#ifndef ICE_BOUNDARYCONDITIONS_MICROSLIP_H
+#define ICE_BOUNDARYCONDITIONS_MICROSLIP_H
 
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Components/ICE/Core/ICELabel.h>

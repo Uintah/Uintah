@@ -22,13 +22,13 @@
  * IN THE SOFTWARE.
  */
 
-#ifndef Ice_customBCs_BoundaryCond_h
-#define Ice_customBCs_BoundaryCond_h
+#ifndef Ice_BoundaryConditions_BoundaryCond_h
+#define Ice_BoundaryConditions_BoundaryCond_h
 
-#include <CCA/Components/ICE/CustomBCs/C_BC_driver.h>
-#include <CCA/Components/ICE/CustomBCs/inletVelocity.h>
-#include <CCA/Components/ICE/CustomBCs/MMS_BCs.h>
-#include <CCA/Components/ICE/CustomBCs/sine.h>
+#include <CCA/Components/ICE/BoundaryConditions/C_BC_driver.h>
+#include <CCA/Components/ICE/BoundaryConditions/inletVelocity.h>
+#include <CCA/Components/ICE/BoundaryConditions/MMS_BCs.h>
+#include <CCA/Components/ICE/BoundaryConditions/sine.h>
 
 #include <Core/Grid/BoundaryConditions/BCUtils.h>
 #include <Core/Grid/MaterialManagerP.h>

@@ -22,8 +22,8 @@
  * IN THE SOFTWARE.
  */
 
-#ifndef ICE_CUSTOMBCS_LODI2_H
-#define ICE_CUSTOMBCS_LODI2_H
+#ifndef ICE_BOUNDARYCONDITIONS_LODI2_H
+#define ICE_BOUNDARYCONDITIONS_LODI2_H
 
 //______________________________________________________________________
 //  References (cited in the comments by author)
