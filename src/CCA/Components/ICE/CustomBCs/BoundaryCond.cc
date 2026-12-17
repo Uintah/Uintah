@@ -283,7 +283,7 @@ void set_imp_DelP_BC( CCVariable<double>& imp_delP,
         //  Neumann or Dirichlet Press_BC;
         double one_or_zero = -999;
         if(bc_kind == "zeroNeumann" || bc_kind == "Neumann" ||
-           bc_kind == "symmetric"   || bc_kind == "MMS_1"){
+           bc_kind == "symmetry"    || bc_kind == "MMS_1"){
           one_or_zero = 1.0;
         }
         else if(bc_kind == "Dirichlet" || bc_kind == "LODI" || bc_kind == "Sine"){
