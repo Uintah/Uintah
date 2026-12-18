@@ -64,9 +64,36 @@ namespace Uintah {
  both A.p and set A.w = 0.  If the pressure is Dirichlet BC you leave A.p
  alone and set A.w = 0;
 
+ pressBC_oneOrZero() decides Neumann (1.0) or Dirichlet (0.0) for both
+ ImplicitMatrixBC() and set_imp_DelP_BC(); -999 if bc_kind isn't a
+ pressure BC.
  ---------------------------------------------------------------------  */
+static double pressBC_oneOrZero( const string              & bc_kind,
+                                 const customBC_globalVars * globalVars )
+{
+  const CustomBC* customBC = findCustomBC( globalVars, bc_kind );
+
+  if( bc_kind == "zeroNeumann" || bc_kind == "Neumann" ||
+      bc_kind == "symmetry"    || bc_kind == "MMS_1" ){
+    return 1.0;
+  }
+  else if( bc_kind == "Dirichlet" || bc_kind == "LODI" || bc_kind == "Sine" ){
+    return 0.0;
+  }
+  else if( customBC && customBC->isPressureDirichlet() ){   // made by the CustomBCFactory
+    return 0.0;
+  }
+  else if( customBC ){
+    return 1.0;
+  }
+  return -999;                                              // not a pressure BC
+}
+
+//______________________________________________________________________
+//
 void ImplicitMatrixBC( CCVariable<Stencil7>& A,
-                       const Patch* patch)
+                       const Patch* patch,
+                       const customBC_globalVars* globalVars)
 {
   cout_BC_CC << "-------- ImplicitMatrixBC Patch: "<< patch->getID()<< endl;
 
@@ -92,16 +119,8 @@ void ImplicitMatrixBC( CCVariable<Stencil7>& A,
       // don't set BCs unless we've found the iterator
       if (foundIterator) {
         //__________________________________
-        //  Neumann or Dirichlet Press_BC;
-        double one_or_zero = -999;
-        if(bc_kind == "zeroNeumann" || bc_kind == "Neumann" ||
-           bc_kind == "symmetry"    ||bc_kind == "MMS_1"){
-          one_or_zero = 1.0;      // subtract from A.p
-        }
-
-        if(bc_kind == "Dirichlet" || bc_kind == "LODI" || bc_kind == "Sine" ){
-          one_or_zero = 0.0;      // leave A.p Alone
-        }
+        //  Neumann (1): subtract from A.p    Dirichlet (0): leave A.p alone
+        double one_or_zero = pressBC_oneOrZero( bc_kind, globalVars );
         //__________________________________
         //  Set the BC
 
@@ -255,7 +274,8 @@ void ImplicitMatrixBC( CCVariable<Stencil7>& A,
 void set_imp_DelP_BC( CCVariable<double>& imp_delP,
                       const Patch* patch,
                       const VarLabel* label,
-                      DataWarehouse* new_dw)
+                      DataWarehouse* new_dw,
+                      const customBC_globalVars* globalVars)
 {
   cout_BC_CC << "-------- set_imp_DelP_BC, Patch: "<< patch->getID()<< endl;
   vector<Patch::FaceType> bf;
@@ -280,15 +300,8 @@ void set_imp_DelP_BC( CCVariable<double>& imp_delP,
       // don't set BCs unless we've found the iterator
       if (foundIterator) {
         //__________________________________
-        //  Neumann or Dirichlet Press_BC;
-        double one_or_zero = -999;
-        if(bc_kind == "zeroNeumann" || bc_kind == "Neumann" ||
-           bc_kind == "symmetry"    || bc_kind == "MMS_1"){
-          one_or_zero = 1.0;
-        }
-        else if(bc_kind == "Dirichlet" || bc_kind == "LODI" || bc_kind == "Sine"){
-          one_or_zero = 0.0;
-        }
+        //  Neumann (1) or Dirichlet (0) pressure BC
+        double one_or_zero = pressBC_oneOrZero( bc_kind, globalVars );
         //__________________________________
         //  Set the BC
         for (bound_ptr.reset(); !bound_ptr.done(); bound_ptr++) {
@@ -657,6 +670,9 @@ void setBC(CCVariable<double>& press_CC,
                                                bc_value, bound_ptr, bc_kind);
 
       if(foundIterator && bc_kind != "LODI") {
+        CustomBC_TaskState* customState = nullptr;
+        const CustomBC*     customBC    = findCustomBC( globalVars, localVars, bc_kind, customState );
+
         //__________________________________
         // Dirichlet
         if(bc_kind == "Dirichlet"){
@@ -674,6 +690,12 @@ void setBC(CCVariable<double>& press_CC,
           nCells += setNeumannBC_CC<double >( patch, face, press_CC, bound_ptr, bc_value, cell_dx);
         }
 
+        //__________________________________
+        //  Custom Boundary Conditions: made by the CustomBCFactory
+        else if ( customBC ) {
+          nCells += customBC->setPressure_CC( patch, face, press_CC, bound_ptr,
+                                              bc_kind, bc_value, customState );
+        }
         //__________________________________
         //  Custom Boundary Conditions
         else if (bc_kind == "MMS_1" && localVars->set_MMS_BCs) {
@@ -813,6 +835,9 @@ void setBC(CCVariable<double>& var_CC,
                                                bc_value, bound_ptr,bc_kind);
 
       if (foundIterator && bc_kind != "LODI") {
+        CustomBC_TaskState* customState = nullptr;
+        const CustomBC*     customBC    = findCustomBC( globalVars, localVars, bc_kind, customState );
+
         //__________________________________
         // Dirichlet
         if(bc_kind == "Dirichlet"){
@@ -828,6 +853,12 @@ void setBC(CCVariable<double>& var_CC,
         else if ( bc_kind == "symmetry" || bc_kind == "zeroNeumann" ) {
           bc_value = 0.0;
           nCells += setNeumannBC_CC<double >( patch, face, var_CC, bound_ptr, bc_value, cell_dx);
+        }
+        //__________________________________
+        //  Custom Boundary Conditions: made by the CustomBCFactory
+        else if ( customBC ) {
+          nCells += customBC->setScalar_CC( patch, face, var_CC, desc, bound_ptr,
+                                            bc_kind, bc_value, customState );
         }
         //__________________________________
         //  Custom Boundary Conditions
@@ -989,6 +1020,8 @@ void setBC(CCVariable<Vector>     & var_CC,
                                             bc_value, bound_ptr ,bc_kind);
 
       if (foundIterator && bc_kind != "LODI") {
+        CustomBC_TaskState* customState = nullptr;
+        const CustomBC*     customBC    = findCustomBC( globalVars, localVars, bc_kind, customState );
 
         //__________________________________
         // Dirichlet
@@ -1009,6 +1042,12 @@ void setBC(CCVariable<Vector>     & var_CC,
         //  freeSlipWall
         else if ( bc_kind == "FreeSlipWall" ) {
           nCells += setFreeSlipWallBC_CC( patch, face, var_CC, bound_ptr);
+        }
+        //__________________________________
+        //  Custom Boundary Conditions: made by the CustomBCFactory
+        else if ( customBC ) {
+          nCells += customBC->setVelocity_CC( patch, face, var_CC, desc, bound_ptr,
+                                              bc_kind, bc_value, customState );
         }
         //__________________________________
         //  Custom Boundary Conditions

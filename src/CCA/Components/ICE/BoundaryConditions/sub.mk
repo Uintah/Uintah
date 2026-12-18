@@ -32,14 +32,16 @@ include $(SCIRUN_SCRIPTS)/smallso_prologue.mk
 SRCDIR := CCA/Components/ICE/BoundaryConditions
 
 SRCS += \
-	$(SRCDIR)/BoundaryCond.cc  \
-	$(SRCDIR)/C_BC_driver.cc   \
-        $(SRCDIR)/inletVelocity.cc \
-        $(SRCDIR)/LODI2.cc         \
-        $(SRCDIR)/microSlipBCs.cc  \
-        $(SRCDIR)/MMS_BCs.cc       \
-        $(SRCDIR)/sine.cc          \
-        $(SRCDIR)/temporalBCs.cc        
+        $(SRCDIR)/BoundaryCond.cc    \
+        $(SRCDIR)/C_BC_driver.cc     \
+        $(SRCDIR)/CustomBC.cc        \
+        $(SRCDIR)/CustomBCFactory.cc \
+        $(SRCDIR)/inletVelocity.cc   \
+        $(SRCDIR)/LODI2.cc           \
+        $(SRCDIR)/microSlipBCs.cc    \
+        $(SRCDIR)/MMS_BCs.cc         \
+        $(SRCDIR)/sine.cc            \
+        $(SRCDIR)/temporalBCs.cc
 
 PSELIBS := \
 	CCA/Components/ICE/Materials \

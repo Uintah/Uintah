@@ -537,7 +537,7 @@ ICE::setupMatrix( const ProcessorGroup *,
     }
     //__________________________________
     //  Boundary conditons on A.e, A.w, A.n, A.s, A.t, A.b
-    ImplicitMatrixBC( A, patch);
+    ImplicitMatrixBC( A, patch, d_BC_globalVars);
   }
 }
 
@@ -828,7 +828,7 @@ void ICE::updatePressure(const ProcessorGroup*,
       parent_new_dw->get(sp_vol_CC[m],lb->sp_vol_CCLabel, indx,patch,gn,0);
     }
     // set boundary conditions on imp_delP
-    set_imp_DelP_BC(imp_delP, patch, lb->imp_delPLabel, new_dw);
+    set_imp_DelP_BC(imp_delP, patch, lb->imp_delPLabel, new_dw, d_BC_globalVars);
     //__________________________________
     //  add delP to press_equil
     //  AMR:  hit the extra cells, you need to update the pressure in these cells

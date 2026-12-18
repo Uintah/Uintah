@@ -25,6 +25,7 @@
 #ifndef ICE_BOUNDARYCONDITIONS_C_BC_DRIVER_H
 #define ICE_BOUNDARYCONDITIONS_C_BC_DRIVER_H
 
+#include <CCA/Components/ICE/BoundaryConditions/CustomBC.h>
 #include <CCA/Components/ICE/BoundaryConditions/inletVelocity.h>
 #include <CCA/Components/ICE/BoundaryConditions/LODI2.h>
 #include <CCA/Components/ICE/BoundaryConditions/microSlipBCs.h>
@@ -33,6 +34,9 @@
 #include <CCA/Components/ICE/BoundaryConditions/temporalBCs.h>
 
 #include <Core/Grid/MaterialManagerP.h>
+
+#include <memory>
+#include <vector>
 
 namespace Uintah {
   class DataWarehouse;
@@ -92,6 +96,8 @@ namespace Uintah {
     Vector d_gravity;
     bool applyHydrostaticPress;
 
+    // custom BCs made by the CustomBCFactory
+    std::vector< std::unique_ptr<CustomBC> > customBCs;
   };
   
   //_____________________________________________________________
@@ -143,6 +149,11 @@ namespace Uintah {
     // powerLawProfile or logLawProfile inlet velocity profile
     bool set_inletVel_BCs;
     inletVel_localVars* inletVel;
+
+    // per-task data of the custom BCs made by the CustomBCFactory:
+    // customStates[i] belongs to customBC_globalVars::customBCs[i] and is
+    // nullptr if that BC is not set in this task
+    std::vector< std::unique_ptr<CustomBC_TaskState> > customStates;
   };  
 
   //______________________________________________________________________
@@ -166,6 +177,17 @@ namespace Uintah {
                             
    void delete_CustomBCs( customBC_globalVars * global,
                           customBC_localVars  * local );
+
+   // the custom BC that sets faces with this bc_kind; nullptr if there is none
+   const CustomBC * findCustomBC( const customBC_globalVars * global,
+                                  const std::string         & bcKind );
+
+   // the custom BC that sets faces with this bc_kind in this task, and its
+   // task state; nullptr if there is none
+   const CustomBC * findCustomBC( const customBC_globalVars * global,
+                                  const customBC_localVars  * local,
+                                  const std::string         & bcKind,
+                                  CustomBC_TaskState       *& state );
   
 } // End namespace Uintah  
 #endif

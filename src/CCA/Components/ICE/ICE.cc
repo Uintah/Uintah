@@ -25,6 +25,7 @@
 #include <CCA/Components/ICE/ICE.h>
 #include <CCA/Components/ICE/impAMRICE.h>
 #include <CCA/Components/ICE/BoundaryConditions/C_BC_driver.h>
+#include <CCA/Components/ICE/BoundaryConditions/CustomBCFactory.h>
 #include <CCA/Components/ICE/Core/ConservationTest.h>
 #include <CCA/Components/ICE/Core/Diffusion.h>
 #include <CCA/Components/ICE/Materials/ICEMaterial.h>
@@ -440,6 +441,8 @@ void ICE::problemSetup( const ProblemSpecP     & prob_spec,
     d_BC_globalVars->using_MMS_BCs      =  read_MMS_BC_inputs(prob_spec,        m_materialManager, d_BC_globalVars->mms);
     d_BC_globalVars->using_Sine_BCs     =  read_Sine_BC_inputs(prob_spec,       m_materialManager, d_BC_globalVars->sine);
     d_BC_globalVars->using_inletVel_BCs =  read_inletVel_BC_inputs(prob_spec,   m_materialManager, d_BC_globalVars->inletVel, grid);
+
+    d_BC_globalVars->customBCs = CustomBCFactory::create( prob_spec, m_materialManager, grid );
 
     //__________________________________
     //  boundary condition warnings

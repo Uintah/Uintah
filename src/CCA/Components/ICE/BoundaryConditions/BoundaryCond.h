@@ -150,7 +150,8 @@ namespace Uintah {
   void set_imp_DelP_BC( CCVariable<double>& imp_delP, 
                         const Patch* patch,
                         const VarLabel* label,
-                        DataWarehouse* new_dw);  
+                        DataWarehouse* new_dw,
+                        const customBC_globalVars* globalVars);  
   
   
   void set_CFI_BC( CCVariable<double>& q_CC, const Patch* patch);
@@ -173,7 +174,9 @@ namespace Uintah {
                         double& value,          
                         const std::string& whichVel);
   
-  void ImplicitMatrixBC(CCVariable<Stencil7>& var, const Patch* patch);
+  void ImplicitMatrixBC(CCVariable<Stencil7>& var,
+                        const Patch* patch,
+                        const customBC_globalVars* globalVars);
   
   
   int numFaceCells(const Patch* patch, 
@@ -260,6 +263,8 @@ void setBC(T& vel_FC,
                                                  bc_value, bound_ptr,bc_kind); 
 
         if (foundIterator && bc_kind != "LODI" ) {
+          CustomBC_TaskState* customState = nullptr;
+          const CustomBC*     customBC    = findCustomBC( globalVars, localVars, bc_kind, customState );
           //__________________________________
           // Extract which SFC variable you're
           //  working on, the value 
@@ -302,6 +307,12 @@ void setBC(T& vel_FC,
           else if (bc_kind == "FreeSlipWall") {  
             value = 0.0;
             nCells += setDirichletBC_FC<T>( patch, face, vel_FC, bound_ptr, value);
+          }
+          //__________________________________
+          // Custom BCs: made by the CustomBCFactory
+          else if ( customBC ) {
+            nCells += customBC->setVelocity_FC( patch, face, vel_FC, bound_ptr,
+                                                bc_kind, value, customState );
           }
           //__________________________________
           // Custom BCs

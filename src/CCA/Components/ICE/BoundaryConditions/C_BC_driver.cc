@@ -27,6 +27,8 @@
 
 #include <Core/Grid/Patch.h>
 
+#include <utility>
+
 using namespace std;
 
 namespace Uintah {
@@ -58,6 +60,12 @@ void computesRequires_CustomBCs(Task          * t,
   if( gv->using_inletVel_BCs ){               
     addRequires_inletVel( t, where,  lb, ice_matls, recursiveTask);
   }      
+
+  //__________________________________
+  //  custom BCs made by the CustomBCFactory
+  for( const auto & bc : gv->customBCs ){
+    bc->addRequires( t, where, lb, ice_matls, recursiveTask );
+  }
 }
 //______________________________________________________________________
 // Function:  preprocess_CustomBCs
@@ -144,6 +152,29 @@ void preprocess_CustomBCs(const string  & where,
                                    gv->inletVel,
                                    lv->inletVel );        
   }       
+
+  //__________________________________
+  //  custom BCs made by the CustomBCFactory
+  CustomBC_TaskInfo info;
+  info.where         = where;
+  info.old_dw        = old_dw;
+  info.new_dw        = new_dw;
+  info.lb            = lb;
+  info.patch         = patch;
+  info.indx          = indx;
+  info.simTime       = (double)simTime;
+  info.delT          = (double)delT;
+  info.recursiveTask = lv->recursiveTask;
+
+  lv->customStates.clear();
+  for( const auto & bc : gv->customBCs ){
+    std::unique_ptr<CustomBC_TaskState> state = bc->getVars( info );
+
+    if( state ){                        // the BC is set in this task
+      bc->preprocess( info, state.get() );
+    }
+    lv->customStates.push_back( std::move( state ) );
+  }
 }
 
 //______________________________________________________________________
@@ -179,7 +210,56 @@ void delete_CustomBCs(customBC_globalVars* gv,
     }
   }
   
-  delete lv;
+  delete lv;                // also deletes the custom BCs' task states
+}
+
+//______________________________________________________________________
+// Function:   findCustomBC
+//  the position in gv->customBCs of the BC that handles bcKind; -1 if none
+//______________________________________________________________________
+static int customBC_index( const customBC_globalVars * gv,
+                           const string              & bcKind )
+{
+  for( size_t i = 0; i < gv->customBCs.size(); i++ ){
+    if( gv->customBCs[i]->handles( bcKind ) ){
+      return (int) i;
+    }
+  }
+  return -1;
+}
+
+//______________________________________________________________________
+//
+const CustomBC * findCustomBC( const customBC_globalVars * gv,
+                               const string              & bcKind )
+{
+  const int i = customBC_index( gv, bcKind );
+
+  if( i < 0 ){
+    return nullptr;
+  }
+  return gv->customBCs[i].get();
+}
+
+//______________________________________________________________________
+//
+const CustomBC * findCustomBC( const customBC_globalVars * gv,
+                               const customBC_localVars  * lv,
+                               const string              & bcKind,
+                               CustomBC_TaskState       *& state )
+{
+  state = nullptr;
+
+  const int i = customBC_index( gv, bcKind );
+
+  if( i < 0 ){                                                  // no custom BC handles bcKind
+    return nullptr;
+  }
+  else if( i >= (int) lv->customStates.size() || !lv->customStates[i] ){  // the BC isn't set in this task
+    return nullptr;
+  }
+  state = lv->customStates[i].get();
+  return gv->customBCs[i].get();
 }
 
 
