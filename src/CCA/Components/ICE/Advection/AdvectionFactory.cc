@@ -68,12 +68,31 @@ Advector* AdvectionFactory::create(ProblemSpecP& ps,
   
   
   // bulletproofing
-  if (advect_options.size() > 1 && found == false){
+  int numFlags = advect_options.size() - 1 - advect_options.count("limiter");
+  if (numFlags > 0 && found == false){
         string warn="\n\n ERROR: Advection operator flags: "
                     " Did you misspell compatibleFluxes = 'true/false' in the input file?\n";
     throw ProblemSetupException(warn, __FILE__, __LINE__);
   }
   
+  //__________________________________
+  //  optional gradient limiter, SecondOrder only
+  GradientLimiter limiter = GradientLimiter::DukowiczKodis;
+
+  if (advect_options.count("limiter")){
+    string name = advect_options["limiter"];
+
+    if (advect_options["type"] != "SecondOrder"){
+      throw ProblemSetupException("<advection limiter> requires type SecondOrder",
+                                  __FILE__, __LINE__);
+    }
+    if (!gradientLimiterFromString( name, limiter )){
+      throw ProblemSetupException("Unknown advection limiter (" + name + "), use "
+                                  "DukowiczKodis, MC, MINBEE, SUPERBEE, VANLEER or VANALBADA",
+                                  __FILE__, __LINE__);
+    }
+  }
+
   //__________________________________
   // Find the advection operator type
   if (advect_options["type"] == "FirstOrder"){
@@ -82,7 +101,9 @@ Advector* AdvectionFactory::create(ProblemSpecP& ps,
   } 
   else if (advect_options["type"] == "SecondOrder"){
     d_OrderOfAdvection = 2;
-    return(scinew SecondOrderAdvector());
+    SecondOrderAdvector* advector = scinew SecondOrderAdvector();
+    advector->d_limiter = limiter;
+    return advector;
   }
   else {
     throw ProblemSetupException("Unknown advection Type R ("+advect_options["type"]+")",

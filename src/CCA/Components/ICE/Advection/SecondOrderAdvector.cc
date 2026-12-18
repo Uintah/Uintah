@@ -131,7 +131,9 @@ SecondOrderAdvector* SecondOrderAdvector::clone(DataWarehouse* new_dw,
                                                 const Patch* patch,
                                                 const bool isNewGrid)
 {
-  return scinew SecondOrderAdvector(new_dw,patch, isNewGrid);
+  SecondOrderAdvector* advector = scinew SecondOrderAdvector(new_dw,patch, isNewGrid);
+  advector->d_limiter = d_limiter;
+  return advector;
 }
 
 /* ---------------------------------------------------------------------
@@ -168,7 +170,6 @@ SecondOrderAdvector::inFluxOutFluxVolume( const SFCXVariable<double>& uvel_FC,
   Vector dx = patch->dCell();
 
   double vol = dx.x()*dx.y()*dx.z();
-  double delY_top, delY_bottom, delX_right, delX_left, delZ_front, delZ_back;
   double delX = dx.x(), delY = dx.y(), delZ = dx.z();
   
   new_dw->allocateTemporary(VB->OFS, patch, Ghost::AroundCells, 1);
@@ -179,23 +180,28 @@ SecondOrderAdvector::inFluxOutFluxVolume( const SFCXVariable<double>& uvel_FC,
   // the computational footprint by one cell in ghostCells
   bool error = false;  
   int NGC =1;  // number of ghostCells
-  for(CellIterator iter = patch->getExtraCellIterator(NGC); !iter.done(); iter++) {  
-    const IntVector& c = *iter;
- 
-    //!
-    delY_top    = std::max(0.0, (vvel_FC[c+IntVector(0,1,0)] * delT));
-    delY_bottom = std::max(0.0,-(vvel_FC[c                 ] * delT));
-    delX_right  = std::max(0.0, (uvel_FC[c+IntVector(1,0,0)] * delT));
-    delX_left   = std::max(0.0,-(uvel_FC[c                 ] * delT));
-    delZ_front  = std::max(0.0, (wvel_FC[c+IntVector(0,0,1)] * delT));
-    delZ_back   = std::max(0.0,-(wvel_FC[c                 ] * delT));
+
+  ArrayView<const double> uvel( uvel_FC );
+  ArrayView<const double> vvel( vvel_FC );
+  ArrayView<const double> wvel( wvel_FC );
+  ArrayView<fflux> outflux( VB->OFS );
+  ArrayView<fflux> thickness( d_slabThickness );
+
+  forEachCell( patch->getExtraCellIterator(NGC), [&](int i, int j, int k) {
+
+    double delY_top    = std::max(0.0, (vvel(i,j+1,k) * delT));
+    double delY_bottom = std::max(0.0,-(vvel(i,j,  k) * delT));
+    double delX_right  = std::max(0.0, (uvel(i+1,j,k) * delT));
+    double delX_left   = std::max(0.0,-(uvel(i,  j,k) * delT));
+    double delZ_front  = std::max(0.0, (wvel(i,j,k+1) * delT));
+    double delZ_back   = std::max(0.0,-(wvel(i,j,k  ) * delT));
     
     //__________________________________
     //   SLAB outfluxes
     double delX_Z = delX * delZ;
     double delX_Y = delX * delY;
     double delY_Z = delY * delZ;
-    fflux& ofs = VB->OFS[c];
+    fflux& ofs = outflux(i,j,k);
     ofs.fflux[TOP]   = delY_top   * delX_Z;
     ofs.fflux[BOTTOM]= delY_bottom* delX_Z;
     ofs.fflux[RIGHT] = delX_right * delY_Z;
@@ -216,14 +222,14 @@ SecondOrderAdvector::inFluxOutFluxVolume( const SFCXVariable<double>& uvel_FC,
     //__________________________________
     //  slab thicknesses.  The slab centroid offsets are computed
     //  from them in qAverageFlux, see slabCentroid().
-    fflux& thick = d_slabThickness[c];
+    fflux& thick = thickness(i,j,k);
     thick.fflux[TOP]    = delY_top;
     thick.fflux[BOTTOM] = delY_bottom;
     thick.fflux[RIGHT]  = delX_right;
     thick.fflux[LEFT]   = delX_left;
     thick.fflux[FRONT]  = delZ_front;
     thick.fflux[BACK]   = delZ_back;
-  }//cell iterator
+  });
   
   //__________________________________
   // if total_fluxout > vol then 
@@ -271,6 +277,29 @@ SecondOrderAdvector::inFluxOutFluxVolume( const SFCXVariable<double>& uvel_FC,
   }
 }
 /*_____________________________________________________________________
+ Function~ allocateWorkArrays
+ Purpose   Allocate the arrays advectQ works in, unless an earlier quantity
+           already did.  They hold values left by that quantity.
+_____________________________________________________________________*/
+template<class T>
+void SecondOrderAdvector::allocateWorkArrays( DataWarehouse* new_dw,
+                                              const Patch* patch,
+                                              WorkArrays<T>& work )
+{
+  if (work.isAllocated) {
+    return;
+  }
+
+  Ghost::GhostType  gac = Ghost::AroundCells;
+  new_dw->allocateTemporary(work.q_CC,   patch,gac,2);
+  new_dw->allocateTemporary(work.q_OAFS, patch,gac,1);
+  new_dw->allocateTemporary(work.grad_x, patch,gac,1);
+  new_dw->allocateTemporary(work.grad_y, patch,gac,1);
+  new_dw->allocateTemporary(work.grad_z, patch,gac,1);
+  work.isAllocated = true;
+}
+
+/*_____________________________________________________________________
  Function~ advectQ
 _____________________________________________________________________*/
 //       M A S S   ( non-compatible)
@@ -281,12 +310,11 @@ void SecondOrderAdvector::advectMass( const CCVariable<double>& mass,
   const Patch* patch = varBasket->patch;
   DataWarehouse* new_dw = varBasket->new_dw;
   
-  Ghost::GhostType  gac = Ghost::AroundCells;
-  CCVariable<double> mass_grad_x, mass_grad_y, mass_grad_z;
-  
-  new_dw->allocateTemporary(mass_grad_x, patch,gac,1);
-  new_dw->allocateTemporary(mass_grad_y, patch,gac,1);
-  new_dw->allocateTemporary(mass_grad_z, patch,gac,1);
+  allocateWorkArrays<double>(new_dw, patch, d_workD);
+  CCVariable<double>& mass_grad_x = d_workD.grad_x;
+  CCVariable<double>& mass_grad_y = d_workD.grad_y;
+  CCVariable<double>& mass_grad_z = d_workD.grad_z;
+
   bool compatible = false;
   d_smokeOnOff = false;
   
@@ -333,16 +361,13 @@ void SecondOrderAdvector::advectQ( const CCVariable<double>& A_CC,
   }
 #endif
 
-  Ghost::GhostType  gac = Ghost::AroundCells;
-  CCVariable<facedata<double> > q_OAFS;
-  CCVariable<double> q_grad_x, q_grad_y, q_grad_z, q_CC;
-    
-  new_dw->allocateTemporary(q_CC,     patch,gac,2);  
-  new_dw->allocateTemporary(q_OAFS,   patch,gac,1);
-  new_dw->allocateTemporary(q_grad_x, patch,gac,1);
-  new_dw->allocateTemporary(q_grad_y, patch,gac,1);
-  new_dw->allocateTemporary(q_grad_z, patch,gac,1);
-   
+  allocateWorkArrays<double>(new_dw, patch, d_workD);
+  CCVariable<double>& q_CC     = d_workD.q_CC;
+  CCVariable<double>& q_grad_x = d_workD.grad_x;
+  CCVariable<double>& q_grad_y = d_workD.grad_y;
+  CCVariable<double>& q_grad_z = d_workD.grad_z;
+  CCVariable<facedata<double> >& q_OAFS = d_workD.q_OAFS;
+
   // convert from flux to primitive var. if using compatible fluxes
   bool compatible = 
    flux_to_primitive<double>(useCompatibleFluxes,is_Q_massSpecific,
@@ -378,15 +403,14 @@ void SecondOrderAdvector::advectQ( const CCVariable<double>& q_CC,
                                    SFCZVariable<double>& q_ZFC,
                                    DataWarehouse* new_dw)
 {
-  Ghost::GhostType  gac = Ghost::AroundCells;
-  CCVariable<facedata<double> > q_OAFS;
-  CCVariable<double> q_grad_x, q_grad_y, q_grad_z;
   d_smokeOnOff = false;
 
-  new_dw->allocateTemporary(q_OAFS,   patch,gac,1);
-  new_dw->allocateTemporary(q_grad_x, patch,gac,1);
-  new_dw->allocateTemporary(q_grad_y, patch,gac,1);
-  new_dw->allocateTemporary(q_grad_z, patch,gac,1);
+  allocateWorkArrays<double>(new_dw, patch, d_workD);
+  CCVariable<double>& q_grad_x = d_workD.grad_x;
+  CCVariable<double>& q_grad_y = d_workD.grad_y;
+  CCVariable<double>& q_grad_z = d_workD.grad_z;
+  CCVariable<facedata<double> >& q_OAFS = d_workD.q_OAFS;
+
   bool compatible = false;
   
   // compute the limited gradients    
@@ -426,16 +450,13 @@ void SecondOrderAdvector::advectQ(const CCVariable<Vector>& A_CC,
   bool is_Q_massSpecific   = varBasket->is_Q_massSpecific;
   d_smokeOnOff = false;
 
-  Ghost::GhostType  gac = Ghost::AroundCells;
-  CCVariable<facedata<Vector> > q_OAFS;
-  CCVariable<Vector> q_grad_x, q_grad_y, q_grad_z, q_CC;
-  
-  new_dw->allocateTemporary(q_CC,     patch,gac,2);
-  new_dw->allocateTemporary(q_OAFS,   patch,gac,1);
-  new_dw->allocateTemporary(q_grad_x, patch,gac,1);
-  new_dw->allocateTemporary(q_grad_y, patch,gac,1);
-  new_dw->allocateTemporary(q_grad_z, patch,gac,1);
-  
+  allocateWorkArrays<Vector>(new_dw, patch, d_workV);
+  CCVariable<Vector>& q_CC     = d_workV.q_CC;
+  CCVariable<Vector>& q_grad_x = d_workV.grad_x;
+  CCVariable<Vector>& q_grad_y = d_workV.grad_y;
+  CCVariable<Vector>& q_grad_z = d_workV.grad_z;
+  CCVariable<facedata<Vector> >& q_OAFS = d_workV.q_OAFS;
+
   // convert from flux to primitive var. if using compatible fluxes
   bool compatible = 
    flux_to_primitive<Vector>(useCompatibleFluxes,is_Q_massSpecific,
@@ -477,10 +498,22 @@ void SecondOrderAdvector::advectSlabs( CCVariable<facedata<T> >& q_OAFS,
   Vector dx = patch->dCell();    // assumes equal cell spacing             
   double invVol = 1.0/(dx.x() * dx.y() * dx.z());     
 
-  CCVariable<fflux>& OFS = VB->OFS;  // for brevity
-  for(CellIterator iter = patch->getCellIterator(); !iter.done(); iter++) { 
-    const IntVector& c = *iter;
- 
+  ArrayView<const fflux> outflux( VB->OFS );
+  ArrayView<const facedata<T> > q_slab( q_OAFS );
+  ArrayView<T> q_adv( q_advected );
+
+  forEachCell( patch->getCellIterator(), [&](int i, int j, int k) {
+
+    // this cell and the adjacent cells: TOP, BOTTOM, RIGHT, LEFT, FRONT, BACK
+    const fflux& ofs       = outflux(i,j,k);
+    const fflux* ofsAdj[6] = { &outflux(i,j+1,k), &outflux(i,j-1,k),
+                               &outflux(i+1,j,k), &outflux(i-1,j,k),
+                               &outflux(i,j,k+1), &outflux(i,j,k-1) };
+
+    const facedata<T>& slab       = q_slab(i,j,k);
+    const facedata<T>* slabAdj[6] = { &q_slab(i,j+1,k), &q_slab(i,j-1,k),
+                                      &q_slab(i+1,j,k), &q_slab(i-1,j,k),
+                                      &q_slab(i,j,k+1), &q_slab(i,j,k-1) };
     T q_face_flux[6];
     double faceVol[6];
          
@@ -488,24 +521,23 @@ void SecondOrderAdvector::advectSlabs( CCVariable<facedata<T> >& q_OAFS,
     for(int f = TOP; f <= BACK; f++ )  { 
       //__________________________________
       //   S L A B S
-      IntVector ac = c + S_ac[f];     // slab adjacent cell
-      double outfluxVol = OFS[c ].fflux[OF_slab[f]];
-      double influxVol  = OFS[ac].fflux[IF_slab[f]];
+      double outfluxVol = ofs.fflux[OF_slab[f]];
+      double influxVol  = ofsAdj[f]->fflux[IF_slab[f]];
 
-      T q_faceFlux_tmp = q_OAFS[ac].fdata[IF_slab[f]] * influxVol
-                       - q_OAFS[c].fdata[OF_slab[f]] * outfluxVol;
+      T q_faceFlux_tmp = slabAdj[f]->fdata[IF_slab[f]] * influxVol
+                       - slab.fdata[OF_slab[f]] * outfluxVol;
                                 
       faceVol[f]       = outfluxVol +  influxVol;
       q_face_flux[f]   = q_faceFlux_tmp; 
       sum_q_face_flux += q_faceFlux_tmp;
     }  
-    q_advected[c] = sum_q_face_flux*invVol;
+    q_adv(i,j,k) = sum_q_face_flux*invVol;
     
 
     //__________________________________
     //  inline function to compute q_FC 
-    save_q_FC(c, q_XFC, q_YFC, q_ZFC, faceVol, q_face_flux, q_CC);
-  }
+    save_q_FC(IntVector(i,j,k), q_XFC, q_YFC, q_ZFC, faceVol, q_face_flux, q_CC);
+  });
 }
 //______________________________________________________________________
 template <class T>
@@ -527,40 +559,48 @@ SecondOrderAdvector::qAverageFlux( const bool useCompatibleFluxes,
   int NGC =1;  // number of ghostCells
   Vector dx = patch->dCell();
   
-  if (!useCompatibleFluxes) {  // non-compatible advection 
-    for(CellIterator iter = patch->getExtraCellIterator(NGC); !iter.done(); iter++) {  
-      const IntVector& c = *iter;
+  ArrayView<const T> q( q_CC );
+  ArrayView<const T> gradX( grad_x );
+  ArrayView<const T> gradY( grad_y );
+  ArrayView<const T> gradZ( grad_z );
+  ArrayView<const fflux> thickness( d_slabThickness );
+  ArrayView<facedata<T> > q_slabs( q_OAFS );
 
-      T Q_CC = q_CC[c];
-      T q_grad_X = grad_x[c];
-      T q_grad_Y = grad_y[c];
-      T q_grad_Z = grad_z[c];
-      facedata<T>& q_slab = q_OAFS[c];
+  if (!useCompatibleFluxes) {  // non-compatible advection 
+    forEachCell( patch->getExtraCellIterator(NGC), [&](int i, int j, int k) {
+
+      T Q_CC = q(i,j,k);
+      T q_grad_X = gradX(i,j,k);
+      T q_grad_Y = gradY(i,j,k);
+      T q_grad_Z = gradZ(i,j,k);
+      facedata<T>& q_slab = q_slabs(i,j,k);
       double rx[6], ry[6], rz[6];
-      slabCentroid( d_slabThickness[c], dx, rx, ry, rz );
+      slabCentroid( thickness(i,j,k), dx, rx, ry, rz );
 
       for (int face = TOP; face <= BACK; face ++){
         q_slab.fdata[face] = q_grad_X * rx[face] +         
                               q_grad_Y * ry[face] +               
                               q_grad_Z * rz[face] + Q_CC;   
       } 
-    }
+    });
   }
   
   if (useCompatibleFluxes) {   // compatible fluxes  
-    for(CellIterator iter = patch->getExtraCellIterator(NGC); !iter.done(); iter++) {  
-      const IntVector& c = *iter;
+    ArrayView<const double> m( mass_CC );
+    ArrayView<const facedata<double> > mass_slabs( d_mass_slabs );
 
-      T Q_CC = q_CC[c];
-      T q_grad_X = grad_x[c];
-      T q_grad_Y = grad_y[c];
-      T q_grad_Z = grad_z[c];
+    forEachCell( patch->getExtraCellIterator(NGC), [&](int i, int j, int k) {
+
+      T Q_CC = q(i,j,k);
+      T q_grad_X = gradX(i,j,k);
+      T q_grad_Y = gradY(i,j,k);
+      T q_grad_Z = gradZ(i,j,k);
       
-      facedata<T>& q_slab = q_OAFS[c];
+      facedata<T>& q_slab = q_slabs(i,j,k);
       double rx[6], ry[6], rz[6];
-      slabCentroid( d_slabThickness[c], dx, rx, ry, rz );
-      const facedata<double> mass_slab = d_mass_slabs[c];
-      const double mass = mass_CC[c];
+      slabCentroid( thickness(i,j,k), dx, rx, ry, rz );
+      const facedata<double> mass_slab = mass_slabs(i,j,k);
+      const double mass = m(i,j,k);
       
       for (int face = TOP; face <= BACK; face ++){
         q_slab.fdata[face] = mass_slab.fdata[face] * Q_CC 
@@ -568,7 +608,7 @@ SecondOrderAdvector::qAverageFlux( const bool useCompatibleFluxes,
                        q_grad_Y * ry[face] +               
                        q_grad_Z * rz[face]);
       } 
-    }
+    });
   }
 }
 /*_____________________________________________________________________

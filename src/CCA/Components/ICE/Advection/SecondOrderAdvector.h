@@ -95,7 +95,27 @@ namespace Uintah {
   private:
     CCVariable<facedata<double> > d_mass_slabs;  // outflux slabs
 
+    //  Work arrays used while advecting one quantity.  They are allocated by
+    //  the first quantity of type T and reused by the ones after it.
+    template<class T>
+    struct WorkArrays {
+      CCVariable<T> q_CC;
+      CCVariable<T> grad_x;
+      CCVariable<T> grad_y;
+      CCVariable<T> grad_z;
+      CCVariable<facedata<T> > q_OAFS;           // q at the outflux slabs
+      bool isAllocated{false};
+    };
+
+    WorkArrays<double> d_workD;
+    WorkArrays<Vector> d_workV;
+
   private:                                 
+    template<class T>
+      void allocateWorkArrays(DataWarehouse* new_dw,
+                              const Patch* patch,
+                              WorkArrays<T>& work);
+
     template<class T> 
       void qAverageFlux(const bool useCompatibleFluxes,
                         const CCVariable<T>& q_CC,

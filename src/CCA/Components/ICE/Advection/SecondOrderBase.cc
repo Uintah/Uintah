@@ -61,14 +61,19 @@ SecondOrderBase::mass_massVertex_ratio(const CCVariable<double>& mass_CC,
   double dz_2 = dx.z()/2.0;
   
   int NGC =1;  // number of ghostCells
-  for(CellIterator iter = patch->getCellIterator(NGC); !iter.done(); iter++) {
-    const IntVector& c = *iter;
-    double xterm = mass_grad_x[c] * dx_2;
-    double yterm = mass_grad_y[c] * dy_2;
-    double zterm = mass_grad_z[c] * dz_2;
-    double mass = mass_CC[c];
+  ArrayView<const double> m( mass_CC );
+  ArrayView<const double> gradX( mass_grad_x );
+  ArrayView<const double> gradY( mass_grad_y );
+  ArrayView<const double> gradZ( mass_grad_z );
+  ArrayView<vertex<double> > massRatio( d_mass_massVertex );
+
+  forEachCell( patch->getCellIterator(NGC), [&](int i, int j, int k) {
+    double xterm = gradX(i,j,k) * dx_2;
+    double yterm = gradY(i,j,k) * dy_2;
+    double zterm = gradZ(i,j,k) * dz_2;
+    double mass  = m(i,j,k);
     
-    vertex<double>& mass_ratio = d_mass_massVertex[c];
+    vertex<double>& mass_ratio = massRatio(i,j,k);
     mass_ratio.d_vrtx[0] = mass/(mass - xterm - yterm - zterm);
     mass_ratio.d_vrtx[1] = mass/(mass - xterm - yterm + zterm);
     mass_ratio.d_vrtx[2] = mass/(mass - xterm + yterm - zterm);     
@@ -77,5 +82,5 @@ SecondOrderBase::mass_massVertex_ratio(const CCVariable<double>& mass_CC,
     mass_ratio.d_vrtx[5] = mass/(mass + xterm - yterm + zterm);    
     mass_ratio.d_vrtx[6] = mass/(mass + xterm + yterm - zterm);
     mass_ratio.d_vrtx[7] = mass/(mass + xterm + yterm + zterm);
-  }
+  });
 }

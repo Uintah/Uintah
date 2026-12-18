@@ -26,6 +26,8 @@
 #define UINTAH_SECOND_ORDER_BASE_H
 
 #include <CCA/Components/ICE/Advection/Advector.h>
+#include <CCA/Components/ICE/Advection/ArrayView.h>
+#include <CCA/Components/ICE/Advection/GradientLimiters.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <Core/Disclosure/TypeDescription.h>
 #include <Core/Exceptions/InternalError.h>
@@ -79,6 +81,17 @@ public:
   CCVariable<vertex<double> > d_mass_massVertex;
   
   bool d_smokeOnOff; 
+
+  GradientLimiter d_limiter = GradientLimiter::DukowiczKodis;
+
+private:
+  template<class T>
+  void directionalGradient( const bool useCompatibleFluxes,
+                        const CCVariable<T>& q_CC,
+                        const Patch* patch,
+                        CCVariable<T>& q_grad_x,
+                        CCVariable<T>& q_grad_y,
+                        CCVariable<T>& q_grad_z);
 };
 
 /*_____________________________________________________________________
@@ -109,20 +122,20 @@ SecondOrderBase::gradQ( const CCVariable<T>& q_CC,
   // the computational footprint by one cell in ghostCells
 
   int NGC =1;  // numer of ghostCells
-  for(CellIterator iter = patch->getCellIterator(NGC); !iter.done(); iter++) {  
-    const IntVector& c = *iter;
-    
-    IntVector r = c + IntVector( 1, 0, 0);
-    IntVector l = c + IntVector(-1, 0, 0);
-    IntVector t = c + IntVector( 0, 1, 0);
-    IntVector b = c + IntVector( 0,-1, 0);
-    IntVector f = c + IntVector( 0, 0, 1);    
-    IntVector bk= c + IntVector( 0, 0,-1);
+  ArrayView<const T> q( q_CC );
+  ArrayView<T> gradX( q_grad_x );
+  ArrayView<T> gradY( q_grad_y );
+  ArrayView<T> gradZ( q_grad_z );
 
-    q_grad_x[c] = (q_CC[r] - q_CC[l]) * inv_2del.x();
-    q_grad_y[c] = (q_CC[t] - q_CC[b]) * inv_2del.y();
-    q_grad_z[c] = (q_CC[f] - q_CC[bk])* inv_2del.z();
-  }
+  const double inv_2delX = inv_2del.x();
+  const double inv_2delY = inv_2del.y();
+  const double inv_2delZ = inv_2del.z();
+
+  forEachCell( patch->getCellIterator(NGC), [&](int i, int j, int k) {
+    gradX(i,j,k) = (q(i+1,j,k) - q(i-1,j,k)) * inv_2delX;    // right - left
+    gradY(i,j,k) = (q(i,j+1,k) - q(i,j-1,k)) * inv_2delY;    // top   - bottom
+    gradZ(i,j,k) = (q(i,j,k+1) - q(i,j,k-1)) * inv_2delZ;    // front - back
+  });
 
   //__________________________________
   // Iterate over the coarsefine interface faces
@@ -217,11 +230,13 @@ SecondOrderBase::flux_to_primitive( const bool useCompatibleFluxes,
                 // compatible fluxes.
   if(useCompatibleFluxes && is_Q_mass_specific) { 
     int NGC =2;  // number of ghostCells
-    for(CellIterator iter = patch->getExtraCellIterator(NGC); !iter.done(); iter++) {  
-     
-      const IntVector& c = *iter;
-      q_CC[c] = A_CC[c]/mass[c];
-    }
+    ArrayView<const T> A( A_CC );
+    ArrayView<const double> m( mass );
+    ArrayView<T> q( q_CC );
+
+    forEachCell( patch->getExtraCellIterator(NGC), [&](int i, int j, int k) {
+      q(i,j,k) = A(i,j,k)/m(i,j,k);
+    });
     return true;
   } else {      // non-compatible fluxes
     q_CC.copyData(A_CC);
@@ -343,17 +358,19 @@ inline void vertexMaxMin( const vertex<T>& vertexVal,
  Purpose   Max and min of the 6 neighboring cell-centered values
 _____________________________________________________________________*/
 template <class T>
-inline void neighborMaxMin( const CCVariable<T>& q_CC,
-                            const IntVector& c,
+inline void neighborMaxMin( const ArrayView<const T>& q,
+                            const int i,
+                            const int j,
+                            const int k,
                             T& nbrMax,
                             T& nbrMin )
 {
-  T qRight  = q_CC[c + IntVector( 1, 0, 0)];
-  T qLeft   = q_CC[c + IntVector(-1, 0, 0)];
-  T qTop    = q_CC[c + IntVector( 0, 1, 0)];
-  T qBottom = q_CC[c + IntVector( 0,-1, 0)];
-  T qFront  = q_CC[c + IntVector( 0, 0, 1)];
-  T qBack   = q_CC[c + IntVector( 0, 0,-1)];
+  T qRight  = q(i+1, j,   k  );
+  T qLeft   = q(i-1, j,   k  );
+  T qTop    = q(i,   j+1, k  );
+  T qBottom = q(i,   j-1, k  );
+  T qFront  = q(i,   j,   k+1);
+  T qBack   = q(i,   j,   k-1);
 
   nbrMax = Max( qRight, qLeft );
   nbrMax = Max( nbrMax, qTop );
@@ -400,12 +417,12 @@ inline void coarseFineMaxMin( const CCVariable<T>& q_CC,
 }
 
 /*_____________________________________________________________________
- Function~ gradientLimiter
+ Function~ dukowiczKodisFactor
  Purpose   Fraction of the gradient that keeps the vertex values within the
            max and min of the neighboring cells
 _____________________________________________________________________*/
 template <class T>
-inline T gradientLimiter( const T& Q_CC,
+inline T dukowiczKodisFactor( const T& Q_CC,
                           const T& vertexMax,
                           const T& vertexMin,
                           const T& nbrMax,
@@ -428,6 +445,55 @@ inline T gradientLimiter( const T& Q_CC,
 }  // end namespace limiter
 
 /*_____________________________________________________________________
+ Function~ directionalGradient
+ Purpose   Replace the gradients of q_CC with limited gradients, computed
+           one direction at a time, see GradientLimiters.h
+           Cells on a coarse fine face use their own value in place of a
+           neighbor outside the patch, which makes them first order there.
+_____________________________________________________________________*/
+template <class T>
+void SecondOrderBase::directionalGradient( const bool usingCompatibleFluxes,
+                                       const CCVariable<T>& q_CC,
+                                       const Patch* patch,
+                                       CCVariable<T>& q_grad_x,
+                                       CCVariable<T>& q_grad_y,
+                                       CCVariable<T>& q_grad_z)
+{
+  Vector dx = patch->dCell();
+  CCVariable<T>* grad[3] = { &q_grad_x, &q_grad_y, &q_grad_z };
+
+  limiter::CoarseFineBoxes cfBoxes = limiter::coarseFineBoxes( patch );
+  IntVector cl = patch->getExtraCellLowIndex();
+  IntVector ch = patch->getExtraCellHighIndex() - IntVector(1,1,1);
+
+  int NGC =1;  // number of ghostCells
+  for(CellIterator iter = patch->getCellIterator(NGC); !iter.done(); iter++) {
+    const IntVector& c = *iter;
+
+    limiter::FaceWeights w;
+    if( usingCompatibleFluxes ) {
+      w = limiter::faceWeights( d_mass_massVertex[c] );
+    }
+    bool onCoarseFineFace = limiter::isOnCoarseFineFace( c, cfBoxes );
+
+    for (int dir = 0; dir < 3; dir++) {
+      IntVector low  = c;
+      IntVector high = c;
+      low[dir]  -= 1;
+      high[dir] += 1;
+      if( onCoarseFineFace ) {
+        low[dir]  = Max( cl[dir], low[dir] );
+        high[dir] = Min( ch[dir], high[dir] );
+      }
+
+      T slope = limiter::limitedSlope( d_limiter, q_CC[low], q_CC[c], q_CC[high],
+                                       w.low[dir], w.high[dir] );
+      (*grad[dir])[c] = slope * (1.0/dx[dir]);
+    }
+  }
+}
+
+/*_____________________________________________________________________
  Function~ limitedGradient
  Purpose   Limit the gradients of q_CC so that the values extrapolated to
            the 8 cell vertices stay within the max and min of the 6
@@ -447,6 +513,11 @@ void SecondOrderBase::limitedGradient( const bool usingCompatibleFluxes,
                                        CCVariable<T>& q_grad_y,
                                        CCVariable<T>& q_grad_z)
 {
+  if( d_limiter != GradientLimiter::DukowiczKodis ) {
+    directionalGradient( usingCompatibleFluxes, q_CC, patch, q_grad_x, q_grad_y, q_grad_z );
+    return;
+  }
+
   Vector dx = patch->dCell();
   double halfDx = dx.x()/2.0;  // distance from cell center to vertex
   double halfDy = dx.y()/2.0;
@@ -472,42 +543,48 @@ void SecondOrderBase::limitedGradient( const bool usingCompatibleFluxes,
   //  At patch boundaries you need to extend
   // the computational footprint by one cell in ghostCells
   int NGC =1;  // number of ghostCells
-  for(CellIterator iter = patch->getCellIterator(NGC); !iter.done(); iter++) {
-    const IntVector& c = *iter;
+  ArrayView<const T> q( q_CC );
+  ArrayView<const vertex<double> > massRatio( d_mass_massVertex );
+  ArrayView<T> gradX( q_grad_x );
+  ArrayView<T> gradY( q_grad_y );
+  ArrayView<T> gradZ( q_grad_z );
 
-    T Q_CC  = q_CC[c];
-    T xTerm = q_grad_x[c] * halfDx;
-    T yTerm = q_grad_y[c] * halfDy;
-    T zTerm = q_grad_z[c] * halfDz;
+  forEachCell( patch->getCellIterator(NGC), [&](int i, int j, int k) {
+
+    T Q_CC  = q(i,j,k);
+    T xTerm = gradX(i,j,k) * halfDx;
+    T yTerm = gradY(i,j,k) * halfDy;
+    T zTerm = gradZ(i,j,k) * halfDz;
 
     vertex<T> qVrtx;
     if(!usingCompatibleFluxes) {
       limiter::vertexValues( Q_CC, xTerm, yTerm, zTerm, qVrtx );
     } else {
-      limiter::vertexValuesCompatible( Q_CC, xTerm, yTerm, zTerm, d_mass_massVertex[c], qVrtx );
+      limiter::vertexValuesCompatible( Q_CC, xTerm, yTerm, zTerm, massRatio(i,j,k), qVrtx );
     }
 
     T qVrtxMax, qVrtxMin;
     limiter::vertexMaxMin( qVrtx, qVrtxMax, qVrtxMin );
 
     T nbrMax, nbrMin;
+    const IntVector c(i, j, k);
     if ( limiter::isOnCoarseFineFace( c, cfBoxes ) ) {
       limiter::coarseFineMaxMin( q_CC, c, cl, ch, nbrMax, nbrMin );
     } else {
-      limiter::neighborMaxMin( q_CC, c, nbrMax, nbrMin );
+      limiter::neighborMaxMin( q, i, j, k, nbrMax, nbrMin );
     }
 
-    T gradLim = limiter::gradientLimiter( Q_CC, qVrtxMax, qVrtxMin, nbrMax, nbrMin );
+    T gradLim = limiter::dukowiczKodisFactor( Q_CC, qVrtxMax, qVrtxMin, nbrMax, nbrMin );
 #ifdef DUMP_LIMITER
-    if(d_smokeOnOff && c.y() == 0 && c.z() == 0){
-      fprintf(fp, "%i %16.15E\n",  c.x(),gradLim);
+    if(d_smokeOnOff && j == 0 && k == 0){
+      fprintf(fp, "%i %16.15E\n",  i,gradLim);
     }
 #endif
 
-    q_grad_x[c] = q_grad_x[c] * gradLim;
-    q_grad_y[c] = q_grad_y[c] * gradLim;
-    q_grad_z[c] = q_grad_z[c] * gradLim;
-  }
+    gradX(i,j,k) = gradX(i,j,k) * gradLim;
+    gradY(i,j,k) = gradY(i,j,k) * gradLim;
+    gradZ(i,j,k) = gradZ(i,j,k) * gradLim;
+  });
 
 #ifdef DUMP_LIMITER
   if(d_smokeOnOff){
