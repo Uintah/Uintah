@@ -50,9 +50,8 @@ NIGHTLYTESTS = [
 
 AMRTESTS   = [
                   ("advect_2L_MI",            "advect_2L_MI.ups",            8,  "ALL", ["exactComparison"]),
-                  # these tests are non-deterministic
-                  ("advect_+_amr",            "advect_+_amr.ups",            8,  "ALL", []),
-                  ("advect_HollowSphere_amr", "advect_HollowSphere_amr.ups", 8,  "ALL", ["no_dbg"])
+                  ("advect_+_amr",            "advect_+_amr.ups",            8,  "ALL", ["exactComparison"]),
+                  ("advect_HollowSphere_amr", "advect_HollowSphere_amr.ups", 8,  "ALL", ["exactComparison", "no_dbg"])
              ]
 
 LOCALTESTS = [   ("advect",                   "advect.ups",                8,  "ALL", ["exactComparison"]),

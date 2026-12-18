@@ -873,7 +873,7 @@ Relocate::findNeighboringPatches(const Patch* patch,
 
   // put patch neighbors into a std::set this will automatically
   // delete any duplicate patch entries
-  std::set<const Patch*> neighborSet;
+  std::set<const Patch*, Patch::Compare> neighborSet;
 
   //__________________________________
   // current level
@@ -933,7 +933,7 @@ Relocate::findNeighboringPatches(const Patch* patch,
 
   //__________________________________
   // put the neighborSet into a selectType variable.
-  for (std::set<const Patch*>::iterator iter = neighborSet.begin();iter != neighborSet.end();++iter) {
+  for (std::set<const Patch*, Patch::Compare>::iterator iter = neighborSet.begin();iter != neighborSet.end();++iter) {
     const Patch* neighbor = *iter;
     AllNeighborPatches.push_back(neighbor);
   }

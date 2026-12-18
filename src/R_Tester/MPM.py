@@ -85,8 +85,8 @@ PERFORMANCETESTS = [ ("mpm_perf_test",                       "inclined_plane_sph
 
 AMRTESTS = [
                   ("advect_3L_1D",                        "advect_3L_1D.ups",           1,  "ALL", ["exactComparison"] ),
-                  ("advect_3L_3D",                        "advect_3L_3D.ups",           4,  "ALL", ["no_restart"] ),
-                  ("advect_2L_3D_slabs",                  "advect_2L_3D_slabs.ups",     3,  "ALL", [ "no_restart","no_dbg"] ),
+                  ("advect_3L_3D",                        "advect_3L_3D.ups",           4,  "ALL", ["exactComparison", "no_restart"] ),
+                  ("advect_2L_3D_slabs",                  "advect_2L_3D_slabs.ups",     3,  "ALL", ["exactComparison", "no_restart", "no_dbg"] ),
                   ("advect_2L_3D_edges",                  "advect_2L_3D_edges.ups",     1,  "ALL", ["exactComparison", "no_restart"] ),
                   ("riemannMPM_ML",                       "riemannMPM_ML.ups",          1,  "ALL", ["exactComparison"] ),
 #                  ("Collide_AMR_3L",                      "Collide_AMR_3L.ups",         1,  "All", ["exactComparison"] ),
