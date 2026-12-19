@@ -23,6 +23,7 @@
  */
 
 #include <CCA/Components/ICE/BoundaryConditions/CustomBCFactory.h>
+#include <CCA/Components/ICE/BoundaryConditions/sine.h>
 
 #include <Core/ProblemSpec/ProblemSpec.h>
 
@@ -62,17 +63,17 @@ set<string> CustomBCFactory::getBCKinds( const ProblemSpecP & prob_spec )
 //______________________________________________________________________
 //
 vector< unique_ptr<CustomBC> > CustomBCFactory::create( const ProblemSpecP & prob_spec,
-                                                        MaterialManagerP   & /* materialManager */,
+                                                        MaterialManagerP   & materialManager,
                                                         const GridP        & /* grid */ )
 {
   vector< unique_ptr<CustomBC> > customBCs;
 
   const set<string> bcKinds = getBCKinds( prob_spec );
 
-  // Add each custom BC here, e.g.
-  //   if( bcKinds.count( "Sine" ) ){
-  //     customBCs.push_back( make_unique<SineBC>( prob_spec, materialManager ) );
-  //   }
+  // Add each custom BC here
+  if( bcKinds.count( "Sine" ) ){
+    customBCs.push_back( make_unique<SineBC>( prob_spec, materialManager ) );
+  }
 
   return customBCs;
 }

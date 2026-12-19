@@ -69,30 +69,13 @@ double Gruneisen::getAlpha(double T, double, double P, double)
 }
 
 //__________________________________
-void Gruneisen::computeTempCC(const Patch* patch,
-                              const string& comp_domain,
-                              const CCVariable<double>& P, 
-                              const CCVariable<double>&,
-                              const CCVariable<double>&,
-                              const CCVariable<double>& rhoM, 
-                              CCVariable<double>& Temp,
-                              Patch::FaceType face)
+double Gruneisen::computeTemp( const double press,
+                               const double /* gamma */,
+                               const double /* cv */,
+                               const double rho_micro )
 {
-  if(comp_domain == "WholeDomain") {
-    for (CellIterator iter = patch->getExtraCellIterator();!iter.done();iter++){
-      IntVector c = *iter;
-      Temp[c]= T0 + (1./B)*((P[c]-P0) - A*(rhoM[c]/rho0-1.));
-    }
-  } 
-  // Although this isn't currently being used
-  // keep it around it could be useful
-  if(comp_domain == "FaceCells") {     
-    Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;
-    for (CellIterator iter=patch->getFaceIterator(face,MEC);!iter.done();iter++){
-      IntVector c = *iter;
-      Temp[c]= T0 + (1./B)*((P[c]-P0) - A*(rhoM[c]/rho0-1.));
-    }
-  }
+  double Temp = T0 + (1./B)*((press-P0) - A*(rho_micro/rho0-1.));
+  return Temp;
 }
 
 //__________________________________

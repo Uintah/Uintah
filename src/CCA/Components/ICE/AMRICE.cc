@@ -44,6 +44,8 @@
 #include <Core/Util/DebugStream.h>
 #include <cstdio>
 
+using Uintah::ICE_Tasks::TaskName;
+
 
 using namespace Uintah;
 using namespace std;
@@ -636,7 +638,7 @@ void AMRICE::setBC_FineLevel(const ProcessorGroup*,
 #if 0
         // Worry about this later
         // the problem is that you don't know have delT for the finer level at this point in the cycle
-        preprocess_CustomBCs("setBC_FineLevel",fine_old_dw, fine_new_dw, lb,  patch, 999,
+        preprocess_CustomBCs(TaskName::setBC_FineLevel,fine_old_dw, fine_new_dw, lb,  patch, 999,
                              d_BC_globalVars, BC_localVars, isNotInitialTimeStep);
 #endif
 

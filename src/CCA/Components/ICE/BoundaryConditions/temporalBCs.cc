@@ -26,6 +26,8 @@
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Util/DebugStream.h>
 
+using Uintah::ICE_Tasks::TaskName;
+
 using namespace std;
 
 namespace Uintah {
@@ -80,7 +82,7 @@ bool readInputs_temporal_BCs(const ProblemSpecP    & prob_spec,
  Purpose~   requires
  ______________________________________________________________________  */
 void addRequires_Temporal( Task          * t,
-                           const string  & where,
+                           const TaskName  where,
                            ICELabel      * lb,
                            const MaterialSubset * /*ice_matls*/)
 {
@@ -95,10 +97,10 @@ void addRequires_Temporal( Task          * t,
   press_matl->add(0);
   press_matl->addReference();
 
-  if(where == "CC_Exchange"){
+  if(where == TaskName::CC_Exchange){
 
   }
-  if(where == "Advection"){
+  if(where == TaskName::Advection){
   }
 #endif
 }
@@ -112,7 +114,7 @@ void  preprocess_temporal_BCs(DataWarehouse * new_dw,
                               ICELabel      * lb,
                               const int /*indx*/,
                               const Patch   * patch,
-                              const string  & where,
+                              const TaskName  where,
                               bool          & setTemporal_BCS,
                               temporal_localVars* lv)
 {
@@ -121,30 +123,30 @@ void  preprocess_temporal_BCs(DataWarehouse * new_dw,
   lv->where = where;
   //__________________________________
   //    Equilibrium pressure
-  if(where == "EqPress"){
+  if(where == TaskName::EqPress){
     setTemporal_BCS = true;
     lv->delT = 0.0;  // Don't include delt at this point in the timestep
   }
   //__________________________________
   //    Explicit and semi-implicit update pressure
-  if(where == "update_press_CC"){
+  if(where == TaskName::update_press_CC){
     setTemporal_BCS = true;
   }
-  if(where == "implicitPressureSolve"){
+  if(where == TaskName::implicitPressureSolve){
     setTemporal_BCS = true;
   }
 
-  if(where == "imp_update_press_CC"){
+  if(where == TaskName::imp_update_press_CC){
     setTemporal_BCS = true;
   }
   //__________________________________
   //    cc_ Exchange
-  if(where == "CC_Exchange"){
+  if(where == TaskName::CC_Exchange){
     setTemporal_BCS = true;
   }
   //__________________________________
   //    Advection
-  if(where == "Advection"){
+  if(where == TaskName::Advection){
     setTemporal_BCS = true;
   }
 }

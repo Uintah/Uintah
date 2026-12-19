@@ -29,6 +29,8 @@
 
 #include <utility>
 
+using Uintah::ICE_Tasks::TaskName;
+
 using namespace std;
 
 namespace Uintah {
@@ -36,7 +38,7 @@ namespace Uintah {
 // Function~  add the computes and requires for each of the custom BC
 //______________________________________________________________________
 void computesRequires_CustomBCs(Task          * t, 
-                                const string  & where,
+                                const TaskName  where,
                                 ICELabel      * lb,
                                 const MaterialSubset  * ice_matls,
                                 customBC_globalVars   * gv,
@@ -50,9 +52,6 @@ void computesRequires_CustomBCs(Task          * t,
   }
   if( gv->using_MMS_BCs ){         // method of manufactured solutions         
     addRequires_MMS( t, where,  lb, ice_matls);
-  }
-  if( gv->using_Sine_BCs ){         // Sine        
-    addRequires_Sine( t, where,  lb, ice_matls);
   }
   if( gv->using_Temporal_BCs ){     // Temporal
     addRequires_Temporal( t, where,  lb, ice_matls);
@@ -71,7 +70,7 @@ void computesRequires_CustomBCs(Task          * t,
 // Function:  preprocess_CustomBCs
 // Purpose:   Get variables and precompute any data before setting the Bcs.
 //______________________________________________________________________
-void preprocess_CustomBCs(const string  & where,
+void preprocess_CustomBCs(const TaskName  where,
                           DataWarehouse * old_dw, 
                           DataWarehouse * new_dw,
                           ICELabel      * lb,
@@ -120,16 +119,6 @@ void preprocess_CustomBCs(const string  & where,
                         lv->set_MMS_BCs, 
                         lv->mms);        
   }
-  //__________________________________
-  //  Sine boundary conditions
-  if( gv->using_Sine_BCs ){  
-    lv->sine = scinew sine_localVars();
-    lv->sine->simTime = (double)simTime;
-    gv->sine->delT = (double)delT;
-    preprocess_Sine_BCs( new_dw,old_dw, lb,indx,patch, where,
-                        lv->set_Sine_BCs, 
-                        lv->sine);        
-  }  
 
   //__________________________________
   //  temporal boundary conditions
@@ -196,11 +185,6 @@ void delete_CustomBCs(customBC_globalVars* gv,
   if( gv->using_MMS_BCs ){
     if(lv->mms) {
       delete lv->mms;
-    } 
-  }
-  if( gv->using_Sine_BCs ){
-    if( lv->sine ) {
-      delete lv->sine;
     } 
   }
   

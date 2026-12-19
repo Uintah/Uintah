@@ -37,6 +37,8 @@
 #include <Core/Parallel/ProcessorGroup.h>
 #include <Core/Util/DebugStream.h>
 
+using Uintah::ICE_Tasks::TaskName;
+
 using namespace std;
 using namespace Uintah;
 
@@ -303,7 +305,7 @@ void impAMRICE::scheduleMultiLevelPressureSolve(  SchedulerP& sched,
     t->requiresVar( Task::NewDW, lb->sum_imp_delPLabel,   press_matl, oims, gac,1);  
     
 #if 0 // fix me
-    computesRequires_CustomBCs(t, "implicitPressureSolve", lb, ice_matls,
+    computesRequires_CustomBCs(t, TaskName::implicitPressureSolve, lb, ice_matls,
                                d_customBC_var_basket);
 #endif
     

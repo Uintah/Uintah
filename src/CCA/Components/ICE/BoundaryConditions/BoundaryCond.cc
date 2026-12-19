@@ -77,7 +77,7 @@ static double pressBC_oneOrZero( const string              & bc_kind,
       bc_kind == "symmetry"    || bc_kind == "MMS_1" ){
     return 1.0;
   }
-  else if( bc_kind == "Dirichlet" || bc_kind == "LODI" || bc_kind == "Sine" ){
+  else if( bc_kind == "Dirichlet" || bc_kind == "LODI" ){
     return 0.0;
   }
   else if( customBC && customBC->isPressureDirichlet() ){   // made by the CustomBCFactory
@@ -704,14 +704,6 @@ void setBC(CCVariable<double>& press_CC,
                                       globalVars->mms,
                                       localVars->mms);
         }
-        //__________________________________
-        //  Sine
-        else if (bc_kind == "Sine" && localVars->set_Sine_BCs) {
-          nCells += set_Sine_press_BC(patch, face, press_CC, bound_ptr,  bc_kind,
-                                       materialManager,
-                                       globalVars->sine,
-                                       localVars->sine);
-        }
 
         if( globalVars->applyHydrostaticPress ){
           HydrostaticPressureAdjustment(press_CC, rho_micro, gravity, surroundingMatl_indx,
@@ -856,13 +848,17 @@ void setBC(CCVariable<double>& var_CC,
         }
         //__________________________________
         //  Custom Boundary Conditions: made by the CustomBCFactory
+        else if ( customBC && desc == "Temperature" ) {
+          nCells += customBC->setTemperature_CC( patch, face, var_CC, bound_ptr,
+                                                 bc_kind, bc_value, customState );
+        }
         else if ( customBC ) {
           nCells += customBC->setScalar_CC( patch, face, var_CC, desc, bound_ptr,
                                             bc_kind, bc_value, customState );
         }
         //__________________________________
         //  Custom Boundary Conditions
-        if ( desc == "Temperature" && localVars->setMicroSlipBcs) {
+        else if ( desc == "Temperature" && localVars->setMicroSlipBcs) {
           nCells += set_MicroSlipTemperature_BC( patch,face,var_CC,
                                                  bound_ptr, bc_kind, bc_value,
                                                  localVars->slip );
@@ -872,12 +868,6 @@ void setBC(CCVariable<double>& var_CC,
                                              bound_ptr, bc_kind,
                                              globalVars->mms,
                                              localVars->mms);
-        }
-        else if ( desc == "Temperature" && localVars->set_Sine_BCs) {
-          nCells += set_Sine_Temperature_BC( patch, face, var_CC,
-                                             bound_ptr, bc_kind,
-                                             globalVars->sine,
-                                             localVars->sine);
         }
         //__________________________________
         // Temperature and Gravity and ICE Matls
@@ -1061,12 +1051,6 @@ void setBC(CCVariable<Vector>     & var_CC,
                                          bound_ptr, bc_kind, materialManager,
                                          globalVars->mms,
                                          localVars->mms);
-        }
-        else if ( localVars->set_Sine_BCs ) {
-          nCells += set_Sine_Velocity_BC( patch, face, var_CC, desc,
-                                          bound_ptr, bc_kind, materialManager,
-                                          globalVars->sine,
-                                          localVars->sine );
         }
         else if ( localVars->set_inletVel_BCs ) {
           nCells += set_inletVelocity_BC( patch, face, var_CC, desc,

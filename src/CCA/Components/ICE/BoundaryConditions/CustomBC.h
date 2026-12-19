@@ -25,6 +25,7 @@
 #ifndef ICE_BOUNDARYCONDITIONS_CUSTOMBC_H
 #define ICE_BOUNDARYCONDITIONS_CUSTOMBC_H
 
+#include <CCA/Components/ICE/Core/ICE_Tasks.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Components/ICE/Core/ICELabel.h>
 #include <Core/Geometry/Vector.h>
@@ -37,55 +38,51 @@
 #include <Core/Grid/Variables/SFCXVariable.h>
 #include <Core/Grid/Variables/SFCYVariable.h>
 #include <Core/Grid/Variables/SFCZVariable.h>
+#include <Core/ProblemSpec/ProblemSpecP.h>
 
 #include <memory>
 #include <string>
 
 namespace Uintah {
 
+  class ICEMaterial;
+
   //______________________________________________________________________
-  //  Data a custom BC fetches or computes for one task, patch and material.
-  //  A custom BC derives its own class from this.  CustomBC::getVars()
-  //  creates it and fills it with DataWarehouse variables,
-  //  CustomBC::preprocess() adds what is computed from them, and it is
-  //  deleted with the task's customBC_localVars.
+  //  Per-task data of a custom BC: a BC derives its own class from this.
+  //  getVars() creates and fills it; preprocess() adds to it.
   class CustomBC_TaskState {
   public:
     virtual ~CustomBC_TaskState() {}
   };
 
   //______________________________________________________________________
-  //  What preprocess_CustomBCs() passes to every custom BC
+  //  Task information passed to every custom BC
   struct CustomBC_TaskInfo {
-    std::string     where;              // which task: "EqPress", "CC_Exchange", "Advection", ...
-    DataWarehouse * old_dw;
-    DataWarehouse * new_dw;
-    ICELabel      * lb;
-    const Patch   * patch;
-    int             indx;               // material index
-    double          simTime;            // simulation time at the start of the timestep
-    double          delT;
-    bool            recursiveTask;      // task runs in the implicit pressure subscheduler
+    ICE_Tasks::TaskName   where;                  // which task
+    DataWarehouse       * old_dw;
+    DataWarehouse       * new_dw;
+    ICELabel            * lb;
+    const Patch         * patch;
+    int                   indx;                   // material index
+    double                simTime;                // simulation time at the start of the timestep
+    double                delT;
+    bool                  recursiveTask;          // task runs in the implicit pressure subscheduler
   };
 
   //______________________________________________________________________
-  //  Base class of the custom boundary conditions made by CustomBCFactory.
-  //  One object is shared by every task and thread: keep per-task data in
-  //  a CustomBC_TaskState, not in the CustomBC.
+  //  Base class of the custom BCs made by CustomBCFactory.  One object is
+  //  shared by all tasks and threads: keep per-task data in the state.
   //
-  //  In each task that sets boundary conditions:
-  //    addRequires()   when the task is scheduled: what the BC needs
-  //    getVars()       when the task runs: fetch those variables
-  //    preprocess()    then compute from them and the time (optional)
-  //    set functions   then, from setBC(), set the boundary cells
-  //  addRequires() and getVars() must agree on the variables and on the
-  //  tasks (where) that the BC is set in.
-  //
-  //  The set functions return the number of boundary cells they set, so that
-  //  setBC() can check that every cell on a face was set.  The defaults set
-  //  nothing and return 0.
+  //  Call order in each task:
+  //    addRequires()   when scheduled
+  //    getVars()       fetch the variables addRequires() asked for
+  //    preprocess()    optional
+  //    set functions   from setBC(); return the number of cells set
+  //                    (the defaults set nothing and return 0)
   class CustomBC {
   public:
+    using TaskName = ICE_Tasks::TaskName;     // the derived BCs inherit it
+
     CustomBC( const std::string & name,
               MaterialManagerP  & materialManager );
 
@@ -98,19 +95,17 @@ namespace Uintah {
 
     // add the computes and requires this BC needs in a task
     virtual void addRequires( Task                 * task,
-                              const std::string    & where,
+                              const TaskName         where,
                               ICELabel             * lb,
                               const MaterialSubset * ice_matls,
                               const bool             recursiveTask ) const = 0;
 
-    // create this task's state and fetch the variables that addRequires()
-    // asked for.  Return nullptr if the BC is not set in this task; a BC
-    // that needs no variables returns an empty state.
+    // create the task's state; nullptr if the BC isn't set in this task.
+    // The task may still modify a fetched variable (e.g. rho_CC in
+    // Advection): compute from those in the set functions.
     virtual std::unique_ptr<CustomBC_TaskState> getVars( const CustomBC_TaskInfo & info ) const = 0;
 
-    // compute what the set functions need from the fetched variables and
-    // the time, e.g. a time-varying value at info.simTime.  Called only
-    // when getVars() returned a state.  The default does nothing.
+    // compute from the variables and the time, e.g. a value at simTime
     virtual void preprocess( const CustomBC_TaskInfo & info,
                              CustomBC_TaskState      * state ) const;
 
@@ -125,8 +120,15 @@ namespace Uintah {
                                 const Vector         & bcValue,
                                 CustomBC_TaskState   * state ) const;
 
-    // any CCVariable<double> except the pressure: desc is the BCType label,
-    // e.g. "Temperature" or "Density"
+    virtual int setTemperature_CC( const Patch          * patch,
+                                   const Patch::FaceType  face,
+                                   CCVariable<double>   & temp_CC,
+                                   Iterator             & bound_ptr,
+                                   const std::string    & bcKind,
+                                   const double           bcValue,
+                                   CustomBC_TaskState   * state ) const;
+
+    // other CC scalars; desc is the BCType label, e.g. "Density"
     virtual int setScalar_CC( const Patch          * patch,
                               const Patch::FaceType  face,
                               CCVariable<double>   & var_CC,
@@ -171,12 +173,16 @@ namespace Uintah {
                                 CustomBC_TaskState   * state ) const;
 
     //__________________________________
-    //  implicit pressure solve: true if this BC's pressure is a Dirichlet
-    //  condition (the change in pressure is 0 on the face), false if it is
-    //  a Neumann condition.
-    virtual bool isPressureDirichlet() const;
+    //  implicit pressure solve: true for Dirichlet, false for Neumann.
+    //  No default: a wrong answer silently corrupts the solve.
+    virtual bool isPressureDirichlet() const = 0;
 
   protected:
+    // check this BC's BCType ids: Pressure on material 0, the rest on
+    // ice_matl ("all" if one material).  Call from the constructor.
+    void bulletproofing( const ProblemSpecP  & bc_ps,
+                         const ICEMaterial   * ice_matl ) const;
+
     std::string      d_name;
     MaterialManagerP d_materialManager;
   };

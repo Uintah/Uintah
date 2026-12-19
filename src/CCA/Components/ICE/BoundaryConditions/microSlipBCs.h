@@ -25,6 +25,7 @@
 #ifndef ICE_BOUNDARYCONDITIONS_MICROSLIP_H
 #define ICE_BOUNDARYCONDITIONS_MICROSLIP_H
 
+#include <CCA/Components/ICE/Core/ICE_Tasks.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Components/ICE/Core/ICELabel.h>
 #include <Core/Grid/Patch.h>
@@ -70,7 +71,7 @@ namespace Uintah {
                                 slip_globalVars* gv);
 
   void addRequires_MicroSlip(Task                 * t,
-                             const std::string    & where,
+                             const ICE_Tasks::TaskName where,
                              ICELabel             * lb,
                              const MaterialSubset * ice_matls,
                              slip_globalVars      * sv);
@@ -80,7 +81,7 @@ namespace Uintah {
                                 DataWarehouse     * new_dw,
                                 ICELabel          * lb,
                                 const Patch       * patch,
-                                const std::string & where,
+                                const ICE_Tasks::TaskName where,
                                 const int           indx,
                                 MaterialManagerP  & materialManager,
                                 bool              & setSlipBcs,

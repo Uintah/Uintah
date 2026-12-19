@@ -27,6 +27,8 @@
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/Grid.h>
 
+using Uintah::ICE_Tasks::TaskName;
+
 using namespace std;
 
 static Uintah::DebugStream cout_BC_CC("ICE_BC_CC", false);
@@ -138,7 +140,7 @@ bool read_inletVel_BC_inputs(const ProblemSpecP& prob_spec,
  Function~  addRequires--   
  ______________________________________________________________________  */
 void addRequires_inletVel(Task* t, 
-                          const string& where,
+                          const TaskName where,
                           ICELabel* lb,
                           const MaterialSubset* ice_matls,
                           const bool recursive)
@@ -150,10 +152,10 @@ void addRequires_inletVel(Task* t,
 
   //std::cout << " addRequires_inletVel: " << recursive <<  " where: " << where << endl;
   
-  if(where == "implicitPressureSolve"){
+  if(where == TaskName::implicitPressureSolve){
     t->requiresVar(Task::OldDW, lb->vel_CCLabel, ice_matls, gn);
   }
-  else if(where == "velFC_Exchange"){
+  else if(where == TaskName::velFC_Exchange){
     
     //__________________________________
     // define parent data warehouse
@@ -171,7 +173,7 @@ void  preprocess_inletVelocity_BCs(DataWarehouse* old_dw,
                                    ICELabel* lb,
                                    const int indx,
                                    const Patch* patch,
-                                   const string& where,
+                                   const TaskName where,
                                    bool& set_BCs,
                                    const bool recursive,
                                    inletVel_globalVars* global,
@@ -185,7 +187,7 @@ void  preprocess_inletVelocity_BCs(DataWarehouse* old_dw,
   
   //std::cout << " preprocess_inletVelocity_BCs: " << where << " recursive: " << recursive << endl;
   
-  if(where == "velFC_Exchange"){
+  if(where == TaskName::velFC_Exchange){
     set_BCs = true;
     
     // change the definition of parent(old)DW
@@ -198,10 +200,10 @@ void  preprocess_inletVelocity_BCs(DataWarehouse* old_dw,
     pOldDW->get(local->vel_CC, lb->vel_CCLabel, indx, patch,Ghost::None,0);
   }
   
-  if( where == "CC_Exchange" ) {
+  if( where == TaskName::CC_Exchange ) {
     set_BCs = true;
   }
-  if( where == "Advection" ){
+  if( where == TaskName::Advection ){
     set_BCs = true;
   }
 }

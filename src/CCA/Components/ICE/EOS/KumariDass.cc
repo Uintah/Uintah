@@ -79,31 +79,12 @@ double KumariDass::getAlpha(double, double sp_v, double P, double cv){
 
 
 //__________________________________
-void KumariDass::computeTempCC(const Patch* patch,
-                               const string& comp_domain,
-                               const CCVariable<double>& press, 
-                               const CCVariable<double>&,
-                               const CCVariable<double>& cv,
-                               const CCVariable<double>& rhoM, 
-                               CCVariable<double>& Temp,
-                               Patch::FaceType face){
-  if(comp_domain == "WholeDomain") {
-    for (CellIterator iter = patch->getExtraCellIterator();!iter.done();iter++){
-      IntVector c = *iter;
-        
-      Temp[c]= 300.0;
-    }
-  } 
-  // Although this isn't currently being used
-  // keep it around it could be useful
-  if(comp_domain == "FaceCells") {   
-    Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;  
-     
-    for (CellIterator iter=patch->getFaceIterator(face,MEC);!iter.done();iter++){
-      IntVector c = *iter;
-      Temp[c]= 300.0;
-    }
-  }
+double KumariDass::computeTemp( const double /* press */,
+                                const double /* gamma */,
+                                const double /* cv */,
+                                const double /* rho_micro */ )
+{
+  return 300.0;
 }
 
 

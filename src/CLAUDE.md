@@ -36,6 +36,21 @@ General rules:
   underscore-separated names (`low_x`, `grad_x`). Exception: physical-quantity locals keep the
   grid-location suffix below (`temp_CC`, `rho_CC`).
 - **Always** use `{}` braces on loops and conditionals, even for a single-line body.
+- **Extra-long `for` headers:** move the initializer to the line above the loop and leave the
+  header as `for( ; test; step )`, so it fits on one line. For nested loops, declare the inner
+  loop's variable inside the outer loop's body, so it restarts on every outer iteration:
+  ```cpp
+  ProblemSpecP face_ps = bc_ps->findBlock( "Face" );
+  for( ; face_ps != nullptr; face_ps = face_ps->findNextBlock( "Face" ) ) {
+
+    ProblemSpecP bc_iter = face_ps->findBlock( "BCType" );
+    for( ; bc_iter != nullptr; bc_iter = bc_iter->findNextBlock( "BCType" ) ) {
+      ...
+    }
+  }
+  ```
+  Keep the step in the header; don't convert to a `while` loop with the step at the bottom of the
+  body — a `continue` would skip the step and loop forever.
 - Match the surrounding file's conventions (comment density, naming, idiom) when they are stricter.
 
 Naming conventions the components actually use (verified in ICE and MPM source):

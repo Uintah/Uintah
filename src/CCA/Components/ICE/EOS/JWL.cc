@@ -186,32 +186,14 @@ double JWL::getAlpha(double, double sp_v, double P, double cv){
 
 
 //__________________________________
-void JWL::computeTempCC(const Patch* patch,
-                        const string& comp_domain,
-                        const CCVariable<double>& press, 
-                        const CCVariable<double>&,
-                        const CCVariable<double>& cv,
-                        const CCVariable<double>& rhoM, 
-                        CCVariable<double>& Temp,
-                        Patch::FaceType face){
-  if(comp_domain == "WholeDomain") {
-    for (CellIterator iter = patch->getExtraCellIterator();!iter.done();iter++){
-      IntVector c = *iter;
-      double V  = rho0/rhoM[c];
-      Temp[c]= (press[c]- A*exp(-R1*V) - B*exp(-R2*V)) / (om*rhoM[c]*cv[c]);
-    }
-  } 
-  // Although this isn't currently being used
-  // keep it around it could be useful
-  if(comp_domain == "FaceCells") {   
-    Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;  
-     
-    for (CellIterator iter=patch->getFaceIterator(face,MEC);!iter.done();iter++){
-      IntVector c = *iter;
-      double V  = rho0/rhoM[c];
-      Temp[c]= (press[c] - A*exp(-R1*V) - B*exp(-R2*V)) / (om*rhoM[c]*cv[c]);
-    }
-  }
+double JWL::computeTemp( const double press,
+                         const double /* gamma */,
+                         const double cv,
+                         const double rho_micro )
+{
+  double V  = rho0/rho_micro;
+  double Temp = (press - A*exp(-R1*V) - B*exp(-R2*V)) / (om*rho_micro*cv);
+  return Temp;
 }
 
 

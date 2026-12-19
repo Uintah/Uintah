@@ -90,6 +90,8 @@
 #include <sstream>
 #include <vector>
 
+using Uintah::ICE_Tasks::TaskName;
+
 using namespace std;
 using namespace Uintah;
 using namespace ExchangeModels;
@@ -1078,7 +1080,7 @@ void SPICE::scheduleComputeDelPressAndUpdatePressCC(SchedulerP            & sche
     task->requiresVar( Task::NewDW, lb->modelMass_srcLabel, m_gn );
   }
 
-  computesRequires_CustomBCs(task, "update_press_CC", lb, ice_matls,
+  computesRequires_CustomBCs(task, TaskName::update_press_CC, lb, ice_matls,
                              d_ice->d_BC_globalVars);
 
   task->computesVar( lb->press_CCLabel,        press_matl, oims );
@@ -3228,7 +3230,7 @@ void SPICE::computeDelPressAndUpdatePressCC(const ProcessorGroup  *,
     //  set boundary conditions
     customBC_localVars* BC_localVars   = scinew customBC_localVars();
 
-    preprocess_CustomBCs("update_press_CC",old_dw, new_dw, lb,  patch, 999,
+    preprocess_CustomBCs(TaskName::update_press_CC,old_dw, new_dw, lb,  patch, 999,
                           d_ice->d_BC_globalVars, BC_localVars);
 
     setBC(press_CC, placeHolder, sp_vol_CC, d_ice->d_surroundingMatl_indx,

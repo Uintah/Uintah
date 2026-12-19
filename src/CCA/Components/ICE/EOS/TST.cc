@@ -125,43 +125,17 @@ double TST::getAlpha(double Temp, double sp_v, double P, double cv){
 
 
 //__________________________________
-void TST::computeTempCC(const Patch* patch,
-                        const string& comp_domain,
-                        const CCVariable<double>& press, 
-                        const CCVariable<double>& gamma,
-                        const CCVariable<double>& cv,
-                        const CCVariable<double>& rhoM, 
-                        CCVariable<double>& Temp,
-                        Patch::FaceType face){
-  double sp_v, n1, n2, d1;  
-  double P; 
-  if(comp_domain == "WholeDomain") {
-    for (CellIterator iter = patch->getExtraCellIterator();!iter.done();iter++){
-      IntVector c = *iter;
-      sp_v = 1.0/rhoM[c];
-      P = press[c];
-      n1 = sp_v - b;
-      n2 = P*sp_v*sp_v + P*sp_v*(bu+bw) + P*bbuw + a;
-      d1 = (sp_v+bu) * (sp_v+bw) * (Gamma-1) * cv[c];
-      Temp[c]= n1*n2/d1;
-    }
-  } 
-  // Although this isn't currently being used
-  // keep it around it could be useful
-  if(comp_domain == "FaceCells") { 
-    Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;
-    
-    for (CellIterator iter=patch->getFaceIterator(face,MEC);!iter.done();iter++){
-      IntVector c = *iter;
-      sp_v = 1.0/rhoM[c];
-      P = press[c];
-      n1 = sp_v - b;
-      n2 = P*sp_v*sp_v + P*sp_v*(bu+bw) + P*bbuw + a;
-      d1 = (sp_v+bu) * (sp_v+bw) * (Gamma-1) * cv[c];
-      Temp[c]= n1*n2/d1;
-    }
-  }
-  return;
+double TST::computeTemp( const double press,
+                         const double /* gamma */,
+                         const double cv,
+                         const double rho_micro )
+{
+  double sp_v = 1.0/rho_micro;
+  double P    = press;
+  double n1   = sp_v - b;
+  double n2   = P*sp_v*sp_v + P*sp_v*(bu+bw) + P*bbuw + a;
+  double d1   = (sp_v+bu) * (sp_v+bw) * (Gamma-1) * cv;
+  return n1*n2/d1;
 }
 
 

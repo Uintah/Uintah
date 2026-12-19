@@ -48,6 +48,7 @@
 #include <CCA/Components/Solvers/HypreSolver.h>
 #endif
 
+using Uintah::ICE_Tasks::TaskName;
 
 using namespace Uintah;
 using namespace std;
@@ -220,7 +221,7 @@ void ICE::scheduleUpdatePressure(  SchedulerP& sched,
 
   t->computesVar(lb->sum_imp_delPLabel, press_matl, oims);
 
-  computesRequires_CustomBCs(t, "imp_update_press_CC", lb, ice_matls,
+  computesRequires_CustomBCs(t, TaskName::imp_update_press_CC, lb, ice_matls,
                               d_BC_globalVars);
 
   t->computesVar(lb->press_CCLabel,      press_matl,oims);
@@ -382,7 +383,7 @@ void ICE::scheduleImplicitPressureSolve(  SchedulerP& sched,
   t->requiresVar( Task::NewDW, lb->press_equil_CCLabel, press_matl, oims, gac,1);
   t->requiresVar( Task::NewDW, lb->sum_imp_delPLabel,   press_matl, oims, gac,1);
 
-  computesRequires_CustomBCs(t, "implicitPressureSolve", lb, ice_matls,
+  computesRequires_CustomBCs(t, TaskName::implicitPressureSolve, lb, ice_matls,
                              d_BC_globalVars, true);
 
   //__________________________________
@@ -842,7 +843,7 @@ void ICE::updatePressure(const ProcessorGroup*,
     //  set boundary conditions
     customBC_localVars* BC_localVars = scinew customBC_localVars();
 
-    preprocess_CustomBCs("imp_update_press_CC",parent_old_dw,parent_new_dw,
+    preprocess_CustomBCs(TaskName::imp_update_press_CC,parent_old_dw,parent_new_dw,
                             lb,  patch, 999, d_BC_globalVars, BC_localVars );
 
     setBC(press_CC, placeHolder, sp_vol_CC, d_surroundingMatl_indx,

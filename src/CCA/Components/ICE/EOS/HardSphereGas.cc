@@ -58,32 +58,13 @@ double HardSphereGas::computeRhoMicro(double press, double gamma,
 }
 
 //__________________________________
-void HardSphereGas::computeTempCC(const Patch* patch,
-                             const string& comp_domain,
-                             const CCVariable<double>& press, 
-                             const CCVariable<double>& gamma,
-                             const CCVariable<double>& cv,
-                             const CCVariable<double>& rho_micro, 
-                             CCVariable<double>& Temp,
-                             Patch::FaceType face)
+double HardSphereGas::computeTemp( const double press,
+                                   const double gamma,
+                                   const double cv,
+                                   const double rho_micro )
 {
-  if(comp_domain == "WholeDomain") {
-    for (CellIterator iter = patch->getExtraCellIterator();!iter.done();iter++){
-      IntVector c = *iter;
-      Temp[c]= press[c]/ ( (gamma[c] - 1.0) * cv[c] * rho_micro[c]/(1-b*rho_micro[c]) );
-    }
-  } 
-  // Although this isn't currently being used
-  // keep it around it could be useful
-  if(comp_domain == "FaceCells") {     
-    Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;
-    
-    for (CellIterator iter = patch->getFaceIterator(face,MEC);
-         !iter.done();iter++) {
-      IntVector c = *iter;                    
-      Temp[c]= press[c]/ ( (gamma[c] - 1.0) * cv[c] * rho_micro[c]/(1-b*rho_micro[c]) );
-    }
-  }
+  double Temp = press/ ( (gamma - 1.0) * cv * rho_micro/(1-b*rho_micro) );
+  return Temp;
 }
 
 //__________________________________

@@ -73,34 +73,14 @@ double KnaussSeaWater::computeRhoMicro(double press, double gamma,
 
 //______________________________________________________________________
 //
-void KnaussSeaWater::computeTempCC(const Patch* patch,
-                             const string& comp_domain,
-                             const CCVariable<double>& press,
-                             const CCVariable<double>& gamma,
-                             const CCVariable<double>& cv,
-                             const CCVariable<double>& rho_micro,
-                             CCVariable<double>& Temp,
-                             Patch::FaceType face)
+double KnaussSeaWater::computeTemp( const double press,
+                                    const double /* gamma */,
+                                    const double /* cv */,
+                                    const double rho_micro )
 {
-  if(comp_domain == "WholeDomain") {
-    for (CellIterator iter = patch->getExtraCellIterator();!iter.done();iter++){
-      IntVector c = *iter;
-      Temp[c]= d_T0 + (1./d_a)*
-                 ((rho_micro[c]-d_rho0) - d_b*(d_S-d_S0) - d_k*(press[c]-d_P0));
-    }
-  }
-  // Although this isn't currently being used
-  // keep it around it could be useful
-  if(comp_domain == "FaceCells") {
-    Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;
-
-    for (CellIterator iter = patch->getFaceIterator(face,MEC);
-         !iter.done();iter++) {
-      IntVector c = *iter;
-      Temp[c]= d_T0 + (1./d_a)*
-                 ((rho_micro[c]-d_rho0) - d_b*(d_S-d_S0) - d_k*(press[c]-d_P0));
-    }
-  }
+  double Temp = d_T0 + (1./d_a)*
+                ((rho_micro-d_rho0) - d_b*(d_S-d_S0) - d_k*(press-d_P0));
+  return Temp;
 }
 
 //______________________________________________________________________

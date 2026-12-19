@@ -35,6 +35,8 @@
 #include <Core/Parallel/Parallel.h>
 #include <Core/Util/DebugStream.h>
 
+using Uintah::ICE_Tasks::TaskName;
+
 //______________________________________________________________________
 //  References (cited in the comments by author)
 //  Sutherland & Kennedy:  J. C. Sutherland and C. A. Kennedy, "Improved boundary
@@ -859,7 +861,7 @@ static bool patchHasLodiFace( const Patch*           patch,
             which task t is
  ______________________________________________________________________  */
 void addRequires_Lodi( Task*                 t,
-                       const std::string&    where,
+                       const TaskName        where,
                        ICELabel*             lb,
                        const MaterialSubset* ice_matls,
                        Lodi_globalVars*      global )
@@ -873,7 +875,7 @@ void addRequires_Lodi( Task*                 t,
   Task::WhichDW whichDW = Task::NewDW;
   bool setLODI_bcs = false;
 
-  if(where == "EqPress"){
+  if(where == TaskName::EqPress){
     setLODI_bcs = true;
     t->requiresVar(Task::OldDW, lb->vel_CCLabel,       ice_matls, gn);
     // press_equil_CC, rho_CC, speedSound: computed by this task
@@ -881,10 +883,10 @@ void addRequires_Lodi( Task*                 t,
     t->requiresVar(Task::OldDW, lb->press_CCLabel, press_matl, oims, gn,0);
 #endif
   }
-  else if(where == "velFC_Exchange"){
+  else if(where == TaskName::velFC_Exchange){
     setLODI_bcs = false;
   }
-  else if(where == "update_press_CC"){
+  else if(where == TaskName::update_press_CC){
     setLODI_bcs = true;
     // press_CC: computed by this task
     t->requiresVar(Task::OldDW, lb->vel_CCLabel,       ice_matls, gn);
@@ -894,7 +896,7 @@ void addRequires_Lodi( Task*                 t,
     t->requiresVar(Task::OldDW, lb->press_CCLabel, press_matl, oims, gn,0);
 #endif
   }
-  else if(where == "implicitPressureSolve"){
+  else if(where == TaskName::implicitPressureSolve){
     setLODI_bcs = true;
     t->requiresVar(Task::OldDW, lb->vel_CCLabel,        ice_matls, gn);
     t->requiresVar(Task::NewDW, lb->speedSound_CCLabel, ice_matls, gn);
@@ -903,7 +905,7 @@ void addRequires_Lodi( Task*                 t,
     t->requiresVar(Task::OldDW, lb->press_CCLabel, press_matl, oims, gn,0);
 #endif
   }
-  else if(where == "imp_update_press_CC"){
+  else if(where == TaskName::imp_update_press_CC){
     setLODI_bcs = true;
     whichDW  = Task::ParentNewDW;
     // press_CC: computed by this task, in the sub-scheduler NewDW
@@ -914,7 +916,7 @@ void addRequires_Lodi( Task*                 t,
     t->requiresVar(Task::ParentOldDW, lb->press_CCLabel, press_matl, oims, gn,0);
 #endif
   }
-  else if(where == "CC_Exchange"){
+  else if(where == TaskName::CC_Exchange){
     setLODI_bcs = true;
     t->requiresVar(Task::NewDW, lb->press_CCLabel,     press_matl,oims,gn, 0);
     t->requiresVar(Task::NewDW, lb->rho_CCLabel,       ice_matls, gn);
@@ -929,7 +931,7 @@ void addRequires_Lodi( Task*                 t,
     t->computesVar(lb->vel_CC_XchangeLabel);
     t->computesVar(lb->temp_CC_XchangeLabel);
   }
-  else if(where == "Advection"){
+  else if(where == TaskName::Advection){
     setLODI_bcs = true;
     // vel_CC, rho_CC, speedSound: required by this task
     t->requiresVar(Task::NewDW, lb->press_CCLabel,     press_matl,oims,gn, 0);
@@ -940,7 +942,7 @@ void addRequires_Lodi( Task*                 t,
     t->requiresVar(Task::OldDW, lb->vel_CCLabel, ice_matls, gn);
 #endif
   }else{
-    throw InternalError("ERROR:ICE: addRequires_Lodi: no preprocessing for this task ("+where+")", __FILE__, __LINE__);
+    throw InternalError("ERROR:ICE: addRequires_Lodi: no preprocessing for this task ("+to_string( where )+")", __FILE__, __LINE__);
   }
 
   //__________________________________
@@ -952,8 +954,8 @@ void addRequires_Lodi( Task*                 t,
     // previous time step's vol_frac: available in every LODI task, including
     // EqPress where the new one is computed by the task itself.
     // implicitPressureSolve never calls preprocess_Lodi_BCs, so it doesn't need it.
-    if (where != "implicitPressureSolve") {
-      Task::WhichDW oldDW = (where == "imp_update_press_CC") ? Task::ParentOldDW : Task::OldDW;
+    if (where != TaskName::implicitPressureSolve) {
+      Task::WhichDW oldDW = (where == TaskName::imp_update_press_CC) ? Task::ParentOldDW : Task::OldDW;
       t->requiresVar(oldDW, lb->vol_frac_CCLabel, ice_matls, gn);
     }
 
@@ -965,7 +967,7 @@ void addRequires_Lodi( Task*                 t,
       t->requiresVar(whichDW,V_Label, ice_matls);
     }
 
-    if(global->saveLiTerms && where == "Advection"){
+    if(global->saveLiTerms && where == TaskName::Advection){
       t->computesVar(lb->LODI_BC_Li1Label, ice_matls);
       t->computesVar(lb->LODI_BC_Li2Label, ice_matls);
       t->computesVar(lb->LODI_BC_Li3Label, ice_matls);
@@ -988,7 +990,7 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
                           DataWarehouse*     new_dw,
                           ICELabel*          lb,
                           const Patch*       patch,
-                          const std::string& where,
+                          const TaskName     where,
                           const int          matl_indx,
                           MaterialManagerP&  materialManager,
                           Lodi_localVars*    lv,
@@ -1009,7 +1011,7 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
 
   //__________________________________
   //    Equilibration pressure  ICE & MPMICE
-  if(where == "EqPress"){
+  if(where == TaskName::EqPress){
     old_dw->get(lv->vel_CC,    lb->vel_CCLabel,        indx,patch,gn,0);
     new_dw->get(lv->press_CC,  lb->press_equil_CCLabel, 0,  patch,gn,0);
     new_dw->get(lv->rho_CC,    lb->rho_CCLabel,        indx,patch,gn,0);
@@ -1021,13 +1023,13 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
 
   //__________________________________
   //    FC exchange
-  else if(where == "velFC_Exchange"){
+  else if(where == TaskName::velFC_Exchange){
     return false;
   }
 
   //__________________________________
   //    update pressure (explicit and implicit)
-  else if(where == "update_press_CC"){
+  else if(where == TaskName::update_press_CC){
     old_dw->get(lv->vel_CC,     lb->vel_CCLabel,        indx,patch,gn,0);
     new_dw->get(lv->press_CC,   lb->press_CCLabel,      0,   patch,gn,0);
     new_dw->get(lv->rho_CC,     lb->rho_CCLabel,        indx,patch,gn,0);
@@ -1036,7 +1038,7 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
     old_dw->get(lv->press_old,   lb->press_CCLabel,       0,patch,gn,0);
 #endif
   }
-  else if(where == "imp_update_press_CC"){      // old_dw/new_dw are the parent DWs
+  else if(where == TaskName::imp_update_press_CC){      // old_dw/new_dw are the parent DWs
     DataWarehouse* sub_new_dw = new_dw->getOtherDataWarehouse(Task::NewDW);
     old_dw->get(lv->vel_CC,     lb->vel_CCLabel,        indx,patch,gn,0);
     new_dw->get(lv->rho_CC,     lb->rho_CCLabel,        indx,patch,gn,0);
@@ -1049,7 +1051,7 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
 
   //__________________________________
   //    cc_ Exchange
-  else if(where == "CC_Exchange"){
+  else if(where == TaskName::CC_Exchange){
     if (matl_indx != indx) {  // LODI matl only
       return false;
     }
@@ -1067,7 +1069,7 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
 
   //__________________________________
   //    Advection
-  else if(where == "Advection"){
+  else if(where == TaskName::Advection){
     if (matl_indx != indx) {  // LODI matl only
       return false;
     }
@@ -1083,7 +1085,7 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
     old_dw->get(lv->temp_old,  lb->temp_CCLabel,       indx,patch,gn,0);
 #endif
   } else{
-    throw InternalError("ERROR:ICE: preprocess_Lodi_BCs: no preprocessing for this task ("+where+")", __FILE__, __LINE__);
+    throw InternalError("ERROR:ICE: preprocess_Lodi_BCs: no preprocessing for this task ("+to_string( where )+")", __FILE__, __LINE__);
   }
 
   old_dw->get(lv->vol_frac, lb->vol_frac_CCLabel, indx, patch, gn, 0);
@@ -1091,7 +1093,7 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
   //__________________________________
   //  Li1..Li5 at boundary cells.  Saved Li (Advection) go straight into the DW
   const bool hasLodiFace = patchHasLodiFace( patch, gv );
-  const bool saveLi      = ( gv->saveLiTerms && where == "Advection" );
+  const bool saveLi      = ( gv->saveLiTerms && where == TaskName::Advection );
 
   if( !hasLodiFace && !saveLi ){
     return true;
@@ -1120,7 +1122,7 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
     return true;
   }
 
-  const bool recursion = ( where == "imp_update_press_CC" );   // semi-implicit pressure solve
+  const bool recursion = ( where == TaskName::imp_update_press_CC );   // semi-implicit pressure solve
 
   computeLi( lv,
              patch,

@@ -29,6 +29,7 @@
         <A                  spec="REQUIRED DOUBLE"/>
         <reference_pressure spec="REQUIRED DOUBLE 'positive'"/>
         <reference_velocity spec="REQUIRED VECTOR 'positive'"/>
+        <material           spec="OPTIONAL STRING"/>   <!-- the ICE material; default: the first ICE material -->
       </SINE_BC>
 
       <microSlip            spec="OPTIONAL NO_DATA">

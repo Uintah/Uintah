@@ -23,6 +23,12 @@
  */
 
 #include <CCA/Components/ICE/BoundaryConditions/CustomBC.h>
+#include <CCA/Components/ICE/Materials/ICEMaterial.h>
+#include <Core/Exceptions/ProblemSetupException.h>
+#include <Core/ProblemSpec/ProblemSpec.h>
+
+#include <map>
+#include <sstream>
 
 using namespace std;
 
@@ -50,6 +56,59 @@ const string & CustomBC::getName() const
   return d_name;
 }
 
+/* ______________________________________________________________________
+ Function~  bulletproofing--
+ Purpose~   the Pressure is on material 0; the other variables of this BC
+            must be on its ICE material, or "all" when there is only one
+            material.
+ ______________________________________________________________________  */
+void CustomBC::bulletproofing( const ProblemSpecP  & bc_ps,
+                               const ICEMaterial   * ice_matl ) const
+{
+  const string matlIndx = to_string( ice_matl->getDWIndex() );
+  const bool   oneMatl  = ( d_materialManager->getNumMatls() == 1 );
+
+  ProblemSpecP face_ps = bc_ps->findBlock( "Face" );
+  for( ; face_ps != nullptr; face_ps = face_ps->findNextBlock( "Face" ) ) {
+
+    ProblemSpecP bc_iter = face_ps->findBlock( "BCType" );
+    for( ; bc_iter != nullptr; bc_iter = bc_iter->findNextBlock( "BCType" ) ) {
+      map<string,string> bcType;
+      bc_iter->getAttributes( bcType );
+
+      if( !handles( bcType["var"] ) ){
+        continue;
+      }
+      const string & id    = bcType["id"];
+      const string & label = bcType["label"];
+      bool okay = false;
+
+      if( label == "Pressure" ){                          // the pressure is material 0
+        okay = ( id == "0" );
+      }
+      else if( id == "all" ){                             // "all" only if there is one material
+        okay = oneMatl;
+      }
+      else{
+        okay = ( id == matlIndx );
+      }
+
+      if( !okay ){
+        ostringstream warn;
+        warn << "ERROR:\n Inputs:Boundary Conditions: <BCType id = \"" << id << "\" label = \""
+             << label << "\" var = \"" << bcType["var"] << "\">: the id must be ";
+        if( label == "Pressure" ){
+          warn << "0";
+        }
+        else{
+          warn << matlIndx << ", the index of the " << d_name << " ICE material " << ice_matl->getName();
+        }
+        throw ProblemSetupException( warn.str(), __FILE__, __LINE__ );
+      }
+    }
+  }
+}
+
 //______________________________________________________________________
 //  Default: nothing to compute
 void CustomBC::preprocess( const CustomBC_TaskInfo &,
@@ -67,6 +126,19 @@ int CustomBC::setVelocity_CC( const Patch          *,
                               const string         &,
                               const Vector         &,
                               CustomBC_TaskState   * ) const
+{
+  return 0;
+}
+
+//______________________________________________________________________
+//
+int CustomBC::setTemperature_CC( const Patch          *,
+                                 const Patch::FaceType,
+                                 CCVariable<double>   &,
+                                 Iterator             &,
+                                 const string         &,
+                                 const double,
+                                 CustomBC_TaskState   * ) const
 {
   return 0;
 }
@@ -135,13 +207,6 @@ int CustomBC::setVelocity_FC( const Patch          *,
                               CustomBC_TaskState   * ) const
 {
   return 0;
-}
-
-//______________________________________________________________________
-//
-bool CustomBC::isPressureDirichlet() const
-{
-  return true;
 }
 
 }  // namespace Uintah

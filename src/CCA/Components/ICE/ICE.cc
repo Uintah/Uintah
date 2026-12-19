@@ -77,6 +77,8 @@
 #include <sci_defs/hypre_defs.h>
 #include <sci_defs/visit_defs.h>
 
+using Uintah::ICE_Tasks::TaskName;
+
 extern Uintah::MasterLock cerrLock;
 
 #ifdef HAVE_HYPRE
@@ -121,7 +123,6 @@ ICE::ICE(const ProcessorGroup* myworld,
   d_BC_globalVars->lodi     =  scinew Lodi_globalVars();
   d_BC_globalVars->slip     =  scinew slip_globalVars();
   d_BC_globalVars->mms      =  scinew mms_globalVars();
-  d_BC_globalVars->sine     =  scinew sine_globalVars();
   d_BC_globalVars->inletVel =  scinew inletVel_globalVars();
 }
 
@@ -138,7 +139,6 @@ ICE::~ICE()
   delete d_BC_globalVars->lodi;
   delete d_BC_globalVars->slip;
   delete d_BC_globalVars->mms;
-  delete d_BC_globalVars->sine;
   delete d_BC_globalVars->inletVel;
   delete d_BC_globalVars;
   delete d_conservationTest;
@@ -439,7 +439,6 @@ void ICE::problemSetup( const ProblemSpecP     & prob_spec,
     d_BC_globalVars->usingLodi          =  read_LODI_BC_inputs(prob_spec,       m_materialManager, d_BC_globalVars->lodi);
     d_BC_globalVars->usingMicroSlipBCs  =  read_MicroSlip_BC_inputs(prob_spec,  d_BC_globalVars->slip);
     d_BC_globalVars->using_MMS_BCs      =  read_MMS_BC_inputs(prob_spec,        m_materialManager, d_BC_globalVars->mms);
-    d_BC_globalVars->using_Sine_BCs     =  read_Sine_BC_inputs(prob_spec,       m_materialManager, d_BC_globalVars->sine);
     d_BC_globalVars->using_inletVel_BCs =  read_inletVel_BC_inputs(prob_spec,   m_materialManager, d_BC_globalVars->inletVel, grid);
 
     d_BC_globalVars->customBCs = CustomBCFactory::create( prob_spec, m_materialManager, grid );
@@ -1221,7 +1220,7 @@ void ICE::scheduleComputePressure( SchedulerP          & sched,
   t->computesVar( lb->press_equil_CCLabel,  press_matl, oims );
   t->computesVar( lb->sum_imp_delPLabel,    press_matl, oims );  //  initialized for implicit
 
-  computesRequires_CustomBCs(t, "EqPress", lb, ice_matls->getUnion(), d_BC_globalVars);
+  computesRequires_CustomBCs(t, TaskName::EqPress, lb, ice_matls->getUnion(), d_BC_globalVars);
 
   sched->addTask(t, patches, ice_matls);
 }
@@ -1447,7 +1446,7 @@ void ICE::scheduleComputeDelPressAndUpdatePressCC(SchedulerP            & sched,
     task->requiresVar( Task::NewDW, lb->modelMass_srcLabel, m_gn );
   }
 
-  computesRequires_CustomBCs(task, "update_press_CC", lb, ice_matls,
+  computesRequires_CustomBCs(task, TaskName::update_press_CC, lb, ice_matls,
                              d_BC_globalVars);
 
   task->computesVar( lb->press_CCLabel,        press_matl, oims );
@@ -2014,7 +2013,7 @@ void ICE::scheduleConservedtoPrimitive_Vars(SchedulerP          & sched,
   t->requiresVar( Task::NewDW, lb->vol_frac_CCLabel,   m_gn,0, whichTG );
   t->requiresVar( Task::NewDW, lb->gammaLabel,         m_gn,0, whichTG );
 
-  computesRequires_CustomBCs( t, "Advection", lb, ice_matlsub, d_BC_globalVars);
+  computesRequires_CustomBCs( t, TaskName::Advection, lb, ice_matlsub, d_BC_globalVars);
 
   t->modifiesVar( lb->rho_CCLabel,     whichTG);
   t->modifiesVar( lb->sp_vol_CCLabel,  whichTG);
@@ -3100,7 +3099,7 @@ void ICE::computeEquilibrationPressure(const ProcessorGroup *,
     // - update Boundary conditions
     customBC_localVars* BC_localVars   = scinew customBC_localVars();
 
-    preprocess_CustomBCs("EqPress",old_dw, new_dw, lb,  patch,
+    preprocess_CustomBCs(TaskName::EqPress,old_dw, new_dw, lb,  patch,
                           999,d_BC_globalVars, BC_localVars);
 
     setBC(press_new,   rho_micro, placeHolder, d_surroundingMatl_indx,
@@ -3236,7 +3235,7 @@ void ICE::computeEquilPressure_1_matl(const ProcessorGroup  *,
     std::vector<constCCVariable<double> > placeHolder(0);
     customBC_localVars* BC_localVars   = scinew customBC_localVars();
 
-    preprocess_CustomBCs( "EqPress",old_dw, new_dw, lb,  patch,
+    preprocess_CustomBCs( TaskName::EqPress,old_dw, new_dw, lb,  patch,
                           999,d_BC_globalVars, BC_localVars);
 
     setBC(press_eq,   rho_micro, placeHolder, d_surroundingMatl_indx,
@@ -3840,7 +3839,7 @@ void ICE::computeDelPressAndUpdatePressCC(const ProcessorGroup  *,
     //  set boundary conditions
     customBC_localVars* BC_localVars   = scinew customBC_localVars();
 
-    preprocess_CustomBCs("update_press_CC",old_dw, new_dw, lb,  patch, 999,
+    preprocess_CustomBCs(TaskName::update_press_CC,old_dw, new_dw, lb,  patch, 999,
                           d_BC_globalVars, BC_localVars);
 
     setBC(press_CC, placeHolder, sp_vol_CC, d_surroundingMatl_indx,
@@ -5564,7 +5563,7 @@ void ICE::conservedtoPrimitive_Vars(const ProcessorGroup  *,
       // set the boundary conditions
       customBC_localVars* BC_localVars = scinew customBC_localVars();
 
-      preprocess_CustomBCs( "Advection", old_dw, new_dw, lb,  patch, indx,
+      preprocess_CustomBCs( TaskName::Advection, old_dw, new_dw, lb,  patch, indx,
                            d_BC_globalVars, BC_localVars );
 
       setBC( rho_CC, "Density",  placeHolder, placeHolder,

@@ -25,6 +25,7 @@
 #ifndef ICE_BOUNDARYCONDITIONS_MMS_BC_H
 #define ICE_BOUNDARYCONDITIONS_MMS_BC_H
 
+#include <CCA/Components/ICE/Core/ICE_Tasks.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Components/ICE/Core/ICELabel.h>
 #include <Core/Grid/Patch.h>
@@ -52,7 +53,7 @@ namespace Uintah {
   struct mms_localVars{
     constCCVariable<double> press_CC;
     constCCVariable<double> rho_CC;
-    std::string where;
+    ICE_Tasks::TaskName where;
     double simTime;
     double delT;
   };
@@ -64,7 +65,7 @@ namespace Uintah {
                           mms_globalVars* mms_vb);
                   
   void addRequires_MMS(Task* t, 
-                       const std::string& where,
+                       const ICE_Tasks::TaskName where,
                        ICELabel* lb,
                        const MaterialSubset* ice_matls);
                        
@@ -73,7 +74,7 @@ namespace Uintah {
                            ICELabel* lb,
                            const int indx,
                            const Patch* patch,
-                           const std::string& where,
+                           const ICE_Tasks::TaskName where,
                            bool& setMMS_BCs,
                            mms_localVars* lv);
                            

@@ -77,14 +77,11 @@ WARNING
                                   double& press, double& dp_drho, 
                                   double& dp_de) = 0;
 
-    virtual void computeTempCC(const Patch* patch,
-                               const std::string& comp_domain,
-                               const CCVariable<double>& press, 
-                               const CCVariable<double>& gamma,
-                               const CCVariable<double>& cv,
-                               const CCVariable<double>& rho_micro, 
-                               CCVariable<double>& Temp,
-                               Patch::FaceType face)=0;
+     // temperature from the pressure and the micro density, in one cell
+     virtual double computeTemp( const double press,
+                                 const double gamma,
+                                 const double cv,
+                                 const double rho_micro ) = 0;
 
      virtual double getAlpha(double temp,double sp_v,double P, double cv)=0;
 

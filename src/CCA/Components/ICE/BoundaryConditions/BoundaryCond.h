@@ -28,7 +28,6 @@
 #include <CCA/Components/ICE/BoundaryConditions/C_BC_driver.h>
 #include <CCA/Components/ICE/BoundaryConditions/inletVelocity.h>
 #include <CCA/Components/ICE/BoundaryConditions/MMS_BCs.h>
-#include <CCA/Components/ICE/BoundaryConditions/sine.h>
 
 #include <Core/Grid/BoundaryConditions/BCUtils.h>
 #include <Core/Grid/MaterialManagerP.h>
@@ -321,13 +320,6 @@ void setBC(T& vel_FC,
                                         cell_dx, materialManager,
                                         globalVars->mms,
                                         localVars->mms);
-          }
-          //__________________________________
-          // Custom BCs
-          else if(bc_kind == "Sine"){
-            nCells+= set_Sine_BCs_FC<T>(patch, face, vel_FC, bound_ptr, materialManager,
-                                        globalVars->sine,
-                                        localVars->sine);
           }
           //__________________________________
           // Custom BCs

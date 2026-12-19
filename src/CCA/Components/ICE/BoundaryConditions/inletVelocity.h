@@ -25,6 +25,7 @@
 #ifndef ICE_BOUNDARYCONDITIONS_INLETVELOCITY_H
 #define ICE_BOUNDARYCONDITIONS_INLETVELOCITY_H
 
+#include <CCA/Components/ICE/Core/ICE_Tasks.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <Core/Grid/MaterialManagerP.h>
 #include <CCA/Components/ICE/Core/ICELabel.h>
@@ -72,7 +73,7 @@ namespace Uintah {
                                GridP& grid);
  
   void addRequires_inletVel(Task* t, 
-                            const std::string& where,
+                            const ICE_Tasks::TaskName where,
                             ICELabel* lb,
                             const MaterialSubset* ice_matls,
                             const bool recursive);
@@ -81,7 +82,7 @@ namespace Uintah {
                                       ICELabel* lb,
                                       const int indx,
                                       const Patch* patch,
-                                      const std::string& where,
+                                      const ICE_Tasks::TaskName where,
                                       bool& set_BCs,
                                       const bool recursive,
                                       inletVel_globalVars* global,

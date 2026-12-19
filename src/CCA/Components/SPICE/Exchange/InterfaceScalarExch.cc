@@ -55,6 +55,8 @@
 #include <cmath>
 #include <vector>
 
+using Uintah::ICE_Tasks::TaskName;
+
 #define MAX_MATLS 8   // as in Scalar.cc
 
 using namespace Uintah;
@@ -645,7 +647,7 @@ void InterfaceScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
       int indx = matl->getDWIndex();
 
       customBC_localVars* BC_localVars   = scinew customBC_localVars();
-      preprocess_CustomBCs("CC_Exchange", old_dw, new_dw, Ilb, patch, indx, BC_globalVars, BC_localVars);
+      preprocess_CustomBCs(TaskName::CC_Exchange, old_dw, new_dw, Ilb, patch, indx, BC_globalVars, BC_localVars);
 
       setBC(vel_CC[m], "Velocity",   patch, d_matlManager, indx, new_dw,
                                                         BC_globalVars, BC_localVars, isNotInitialTimeStep);

@@ -25,6 +25,7 @@
 #ifndef ICE_BOUNDARYCONDITIONS_TEMPORALBCS_H
 #define ICE_BOUNDARYCONDITIONS_TEMPORALBCS_H
 
+#include <CCA/Components/ICE/Core/ICE_Tasks.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Components/ICE/Core/ICELabel.h>
 #include <Core/Grid/Patch.h>
@@ -47,7 +48,7 @@ namespace Uintah {
   //____________________________________________________________
   // This struct contains all of the additional variables needed by setBC.
   struct temporal_localVars{
-    std::string where;
+    ICE_Tasks::TaskName where;
     double simTime;
     double delT;
   };
@@ -57,7 +58,7 @@ namespace Uintah {
                                temporal_globalVars  * );
 
   void addRequires_Temporal(Task* t,
-                            const std::string   & where,
+                            const ICE_Tasks::TaskName where,
                             ICELabel            * lb,
                             const MaterialSubset* ice_matls);
 
@@ -66,7 +67,7 @@ namespace Uintah {
                                   ICELabel      * lb,
                                   const int     indx,
                                   const Patch   * patch,
-                                  const std::string & where,
+                                  const ICE_Tasks::TaskName where,
                                   bool          & setTemporal_BCS,
                                   temporal_localVars* lv);
 

@@ -41,6 +41,7 @@
 //  Tests and usage:  ICE/Docs/LODI_reflectionCoeff_tests.tex
 //______________________________________________________________________
 
+#include <CCA/Components/ICE/Core/ICE_Tasks.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Components/ICE/Core/ICELabel.h>
 #include <Core/Grid/Variables/CCVariable.h>
@@ -164,7 +165,7 @@ namespace Uintah {
   };
 
   void addRequires_Lodi( Task*                 t,
-                         const std::string&    where,
+                         const ICE_Tasks::TaskName where,
                          ICELabel*             lb,
                          const MaterialSubset* ice_matls,
                          Lodi_globalVars*      global );
@@ -174,7 +175,7 @@ namespace Uintah {
                             DataWarehouse*     new_dw,
                             ICELabel*          lb,
                             const Patch*       patch,
-                            const std::string& where,
+                            const ICE_Tasks::TaskName where,
                             const int          matl_indx,
                             MaterialManagerP&  materialManager,
                             Lodi_localVars*    lv,

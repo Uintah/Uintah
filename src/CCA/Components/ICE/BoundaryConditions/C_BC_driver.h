@@ -30,7 +30,6 @@
 #include <CCA/Components/ICE/BoundaryConditions/LODI2.h>
 #include <CCA/Components/ICE/BoundaryConditions/microSlipBCs.h>
 #include <CCA/Components/ICE/BoundaryConditions/MMS_BCs.h>
-#include <CCA/Components/ICE/BoundaryConditions/sine.h>
 #include <CCA/Components/ICE/BoundaryConditions/temporalBCs.h>
 
 #include <Core/Grid/MaterialManagerP.h>
@@ -51,14 +50,12 @@ namespace Uintah {
       lodi              = nullptr;
       slip              = nullptr;
       mms               = nullptr;
-      sine              = nullptr;
       temporal          = nullptr;
       inletVel          = nullptr;
 
       usingLodi           = false;
       usingMicroSlipBCs   = false;
       using_MMS_BCs       = false;
-      using_Sine_BCs      = false;
       using_Temporal_BCs  = false;
       using_inletVel_BCs  = false;
       applyHydrostaticPress = true;
@@ -79,10 +76,6 @@ namespace Uintah {
     // method of manufactured Solution BCs
     bool using_MMS_BCs;
     mms_globalVars* mms;
-    
-    // Sine boundary conditions
-    bool using_Sine_BCs;
-    sine_globalVars* sine;
     
     // temporal boundary conditions
     bool using_Temporal_BCs;
@@ -109,13 +102,11 @@ namespace Uintah {
       lodi        = nullptr;
       slip        = nullptr;
       mms         = nullptr;
-      sine        = nullptr;
       inletVel    = nullptr;
       
       setLodiBcs        = false;
       setMicroSlipBcs   = false;
       set_MMS_BCs       = false;
-      set_Sine_BCs      = false;
       set_Temporal_BCs  = false;
       set_inletVel_BCs  = false;
       recursiveTask     = false;
@@ -138,10 +129,6 @@ namespace Uintah {
     bool set_MMS_BCs;
     mms_localVars* mms;
     
-    // Sine boundary conditions
-    bool set_Sine_BCs;
-    sine_localVars* sine;
-    
     // temporal boundary conditions
     bool set_Temporal_BCs;
     temporal_localVars* temporal;
@@ -160,13 +147,13 @@ namespace Uintah {
   //
   
    void computesRequires_CustomBCs(Task* t, 
-                                   const std::string& where,
+                                   const ICE_Tasks::TaskName where,
                                    ICELabel * lb,                             
                                    const MaterialSubset * ice_matls,          
                                    customBC_globalVars  * global,
                                    const bool recursiveTask = false);        
  
-   void preprocess_CustomBCs(const std::string  & where,
+   void preprocess_CustomBCs(const ICE_Tasks::TaskName where,
                              DataWarehouse      * old_dw,                    
                              DataWarehouse      * new_dw,                    
                              ICELabel           * lb,                             

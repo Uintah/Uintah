@@ -43,6 +43,8 @@
 #include <ostream>                         // for operator<<, basic_ostream
 #include <vector>
 
+using Uintah::ICE_Tasks::TaskName;
+
 #define MAX_MATLS 8
 
 using namespace Uintah;
@@ -138,7 +140,7 @@ void ScalarExch::sched_AddExch_VelFC( SchedulerP            & sched,
   t->requiresVar( Task::NewDW, Ilb->vvel_FCLabel,    gaf_Y, 1);
   t->requiresVar( Task::NewDW, Ilb->wvel_FCLabel,    gaf_Z, 1);
 
-  computesRequires_CustomBCs(t, "velFC_Exchange", Ilb, ice_matls,
+  computesRequires_CustomBCs(t, TaskName::velFC_Exchange, Ilb, ice_matls,
                              BC_globalVars, recursion);
 
   t->computesVar( Ilb->sp_volX_FCLabel );
@@ -393,7 +395,7 @@ void ScalarExch::addExch_VelFC( const ProcessorGroup * pg,
       customBC_localVars* BC_localVars = scinew customBC_localVars();
       BC_localVars->recursiveTask = recursion;
 
-      preprocess_CustomBCs("velFC_Exchange",pOldDW, pNewDW, Ilb,  patch, indx,
+      preprocess_CustomBCs(TaskName::velFC_Exchange,pOldDW, pNewDW, Ilb,  patch, indx,
                             BC_globalVars, BC_localVars);
 
       setBC<SFCXVariable<double> >(uvel_FCME[m], "Velocity", patch, indx,
@@ -464,7 +466,7 @@ void ScalarExch::sched_AddExch_Vel_Temp_CC( SchedulerP           & sched,
     }
   }
 
-  computesRequires_CustomBCs(t, "CC_Exchange", Ilb, ice_matls, BC_globalVars);
+  computesRequires_CustomBCs(t, TaskName::CC_Exchange, Ilb, ice_matls, BC_globalVars);
 
   t->computesVar(Ilb->Tdot_CCLabel);
   t->computesVar(Ilb->mom_L_ME_CCLabel);
@@ -824,7 +826,7 @@ void ScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
       int indx = matl->getDWIndex();
 
       customBC_localVars* BC_localVars   = scinew customBC_localVars();
-      preprocess_CustomBCs("CC_Exchange", old_dw, new_dw, Ilb, patch, indx, BC_globalVars, BC_localVars);
+      preprocess_CustomBCs(TaskName::CC_Exchange, old_dw, new_dw, Ilb, patch, indx, BC_globalVars, BC_localVars);
 
       setBC(vel_CC[m], "Velocity",   patch, d_matlManager, indx, new_dw,
                                                         BC_globalVars, BC_localVars, isNotInitialTimeStep);
@@ -961,7 +963,7 @@ void ScalarExch::addExch_Vel_Temp_CC_1matl( const ProcessorGroup * pg,
     }
 
     customBC_localVars* BC_localVars = scinew customBC_localVars();
-    preprocess_CustomBCs("CC_Exchange",old_dw, new_dw, Ilb, patch, indx,
+    preprocess_CustomBCs(TaskName::CC_Exchange,old_dw, new_dw, Ilb, patch, indx,
                           BC_globalVars, BC_localVars );
 
     setBC(vel_CC, "Velocity",   patch, d_matlManager,

@@ -71,42 +71,17 @@ double Thomsen_Hartka_water::computeRhoMicro(double press, double gamma,
 
 //__________________________________
 // See "ICE/EOS/Thomsen&Hartka_notebook.pdf"
-void Thomsen_Hartka_water::computeTempCC(const Patch* patch,
-                                         const string& comp_domain,
-                                         const CCVariable<double>& press, 
-                                         const CCVariable<double>& gamma,
-                                         const CCVariable<double>& cv,
-                                         const CCVariable<double>& rho_micro, 
-                                         CCVariable<double>& Temp,
-                                         Patch::FaceType face)
+double Thomsen_Hartka_water::computeTemp( const double press,
+                                          const double /* gamma */,
+                                          const double /* cv */,
+                                          const double rho_micro )
 {
-  if(comp_domain == "WholeDomain") {
-    for (CellIterator iter = patch->getExtraCellIterator();!iter.done();iter++){
-      IntVector c = *iter;
-      double P           = press[c];
-      double rhoM        = rho_micro[c];
-      double vo_rhoM     = d_vo * rhoM;
-      double numerator   = (1. + vo_rhoM * ( d_ko * P - 1. ));
-      
-      Temp[c] = -d_a * P + d_To + sqrt(numerator);
-    }
-  } 
-  // Although this isn't currently being used
-  // keep it around it could be useful  
-  if(comp_domain == "FaceCells") {  
-    Patch::FaceIteratorType MEC = Patch::ExtraMinusEdgeCells;   
-    
-    for (CellIterator iter = patch->getFaceIterator(face,MEC);
-         !iter.done();iter++) {
-      IntVector c = *iter;
-      double P           = press[c];
-      double rhoM        = rho_micro[c];
-      double vo_rhoM     = d_vo * rhoM;
-      double numerator   = (1. + vo_rhoM * ( d_ko * P - 1. ));
-      
-      Temp[c] = -d_a * P + d_To + sqrt(numerator);
-    }
-  }
+  double P           = press;
+  double rhoM        = rho_micro;
+  double vo_rhoM     = d_vo * rhoM;
+  double numerator   = (1. + vo_rhoM * ( d_ko * P - 1. ));
+  double Temp        = -d_a * P + d_To + sqrt(numerator);
+  return Temp;
 }
 
 //__________________________________

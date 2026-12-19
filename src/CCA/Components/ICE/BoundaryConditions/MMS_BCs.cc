@@ -26,6 +26,8 @@
 #include <CCA/Components/ICE/Materials/ICEMaterial.h>
 #include <Core/Util/DebugStream.h>
 
+using Uintah::ICE_Tasks::TaskName;
+
 using namespace std;
 using namespace Uintah;
 
@@ -100,7 +102,7 @@ bool read_MMS_BC_inputs(const ProblemSpecP& prob_spec,
  Purpose~   requires for all the tasks depends on which task you're in
  ______________________________________________________________________  */
 void addRequires_MMS(Task* t, 
-                     const string& where,
+                     const TaskName where,
                      ICELabel* lb,
                      const MaterialSubset* /*ice_matls*/)
 {
@@ -113,10 +115,10 @@ void addRequires_MMS(Task* t,
   press_matl->add(0);
   press_matl->addReference();
   
-  if(where == "CC_Exchange"){
+  if(where == TaskName::CC_Exchange){
     t->requiresVar(Task::NewDW, lb->press_CCLabel, press_matl,oims,gn, 0);    
   }
-  if(where == "Advection"){
+  if(where == TaskName::Advection){
     t->requiresVar(Task::NewDW, lb->press_CCLabel, press_matl,oims,gn, 0);    
   }
 }
@@ -130,7 +132,7 @@ void  preprocess_MMS_BCs(DataWarehouse* new_dw,
                          ICELabel* lb,
                          const int /*indx*/,
                          const Patch* patch,
-                         const string& where,
+                         const TaskName where,
                          bool& setMMS_BCs,
                          mms_localVars* lv)
 {
@@ -139,24 +141,24 @@ void  preprocess_MMS_BCs(DataWarehouse* new_dw,
   lv->where = where;
   //__________________________________
   //    Equilibrium pressure
-  if(where == "EqPress"){
+  if(where == TaskName::EqPress){
     setMMS_BCs = true; 
   }
   //__________________________________
   //    update pressure
-  if(where == "update_press_CC"){
+  if(where == TaskName::update_press_CC){
     setMMS_BCs = true; 
   }
   //__________________________________
   //    cc_ Exchange
-  if(where == "CC_Exchange"){
+  if(where == TaskName::CC_Exchange){
     setMMS_BCs = true; 
     new_dw->get(lv->press_CC, lb->press_CCLabel, 0, patch,gn,0);
     new_dw->get(lv->rho_CC,   lb->rho_CCLabel,   0, patch,gn,0);
   }
   //__________________________________
   //    Advection
-  if(where == "Advection"){
+  if(where == TaskName::Advection){
     setMMS_BCs = true; 
     new_dw->get(lv->press_CC, lb->press_CCLabel, 0, patch,gn,0);
     new_dw->get(lv->rho_CC,   lb->rho_CCLabel,   0, patch,gn,0); 

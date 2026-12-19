@@ -29,6 +29,8 @@
 #include <Core/Grid/Variables/CellIterator.h>
 #include <Core/Util/DebugStream.h>
 
+using Uintah::ICE_Tasks::TaskName;
+
 #define d_SMALL_NUM 1e-100
 
 using namespace std;
@@ -116,7 +118,7 @@ bool read_MicroSlip_BC_inputs(const ProblemSpecP& prob_spec,
  Purpose~   requires for all the tasks depends on which task you're in
  ______________________________________________________________________  */
 void addRequires_MicroSlip(Task         * t,
-                           const string & where,
+                           const TaskName where,
                            ICELabel     * lb,
                            const MaterialSubset * ice_matls,
                            slip_globalVars      * var_basket)
@@ -132,14 +134,14 @@ void addRequires_MicroSlip(Task         * t,
   press_matl->addReference();
 
 
-  if(where == "velFC_Exchange"){
+  if(where == TaskName::velFC_Exchange){
     t->requiresVar(Task::OldDW, lb->rho_CCLabel,   ice_matls, gn,0);
     t->requiresVar(Task::OldDW, lb->vel_CCLabel,   ice_matls, gn,0);
     t->requiresVar(Task::OldDW, lb->temp_CCLabel,  ice_matls, gn,0);
     t->requiresVar(Task::NewDW, lb->viscosityLabel,ice_matls, gn,0);
     t->requiresVar(Task::NewDW, lb->press_CCLabel, press_matl,oims,gn, 0);
   }
-  if(where == "imp_velFC_Exchange"){
+  if(where == TaskName::imp_velFC_Exchange){
     t->requiresVar(Task::ParentOldDW, lb->rho_CCLabel,   ice_matls, gn,0);
     t->requiresVar(Task::ParentOldDW, lb->vel_CCLabel,   ice_matls, gn,0);
     t->requiresVar(Task::ParentNewDW, lb->viscosityLabel,ice_matls, gn,0);
@@ -147,7 +149,7 @@ void addRequires_MicroSlip(Task         * t,
   }
 #endif
 
-  if(where == "CC_Exchange"){
+  if(where == TaskName::CC_Exchange){
     t->requiresVar(Task::NewDW, lb->rho_CCLabel,        ice_matls, gn);
     t->requiresVar(Task::NewDW, lb->gammaLabel,         ice_matls, gn);
     t->requiresVar(Task::NewDW, lb->specific_heatLabel, ice_matls, gn);
@@ -157,7 +159,7 @@ void addRequires_MicroSlip(Task         * t,
     t->computesVar(lb->vel_CC_XchangeLabel);
     t->computesVar(lb->temp_CC_XchangeLabel);
   }
-  if(where == "Advection"){
+  if(where == TaskName::Advection){
     t->requiresVar(Task::NewDW, lb->gammaLabel,         ice_matls, gn);
     t->requiresVar(Task::NewDW, lb->specific_heatLabel, ice_matls, gn);
     t->requiresVar(Task::NewDW, lb->thermalCondLabel,   ice_matls, gn);
@@ -238,7 +240,7 @@ void  preprocess_MicroSlip_BCs(DataWarehouse    * old_dw,
                                DataWarehouse    * new_dw,
                                ICELabel         * lb,
                                const Patch      * patch,
-                               const string     & where,
+                               const TaskName     where,
                                const int /*indx*/,
                                MaterialManagerP & materialManager,
                                bool             & setMicroSlipBcs,
@@ -254,7 +256,7 @@ void  preprocess_MicroSlip_BCs(DataWarehouse    * old_dw,
 
   //__________________________________
   //    FC exchange
-  if(where == "velFC_Exchange"){
+  if(where == TaskName::velFC_Exchange){
 #if 0
     setMicroSlipBcs = true;
     old_dw->get(lv->rho_CC,     lb->rho_CCLabel,        indx,patch,gn,0);
@@ -266,7 +268,7 @@ void  preprocess_MicroSlip_BCs(DataWarehouse    * old_dw,
   }
   //__________________________________
   //    cc_ Exchange
-  if(where == "CC_Exchange"){
+  if(where == TaskName::CC_Exchange){
     setMicroSlipBcs = true;
     new_dw->get(lv->rho_CC,        lb->rho_CCLabel,          indx,patch,gn,0);
     new_dw->get(lv->vel_CC,        lb->vel_CC_XchangeLabel,  indx,patch,gn,0);
@@ -278,7 +280,7 @@ void  preprocess_MicroSlip_BCs(DataWarehouse    * old_dw,
   }
   //__________________________________
   //    Advection
-  if(where == "Advection"){
+  if(where == TaskName::Advection){
     setMicroSlipBcs = true;
     new_dw->get(lv->rho_CC,        lb->rho_CCLabel,        indx,patch,gn,0);
     new_dw->get(lv->vel_CC,        lb->vel_CCLabel,        indx,patch,gn,0);

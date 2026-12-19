@@ -74,14 +74,10 @@ REFERENCE
                                  double& press, double& dp_drho,
                                  double& dp_de);
 
-    virtual void computeTempCC(const Patch* patch,
-                               const std::string& comp_domain,
-                               const CCVariable<double>& press,
-                               const CCVariable<double>& gamma,
-                               const CCVariable<double>& cv,
-                               const CCVariable<double>& rho_micro,
-                               CCVariable<double>& Temp,
-                               Patch::FaceType face);
+    virtual double computeTemp( const double press,
+                                const double gamma,
+                                const double cv,
+                                const double rho_micro );
 
     virtual double getAlpha(double Temp,double sp_vol,double P, double cv);
 

@@ -25,141 +25,125 @@
 #ifndef ICE_BOUNDARYCONDITIONS_SINE_H
 #define ICE_BOUNDARYCONDITIONS_SINE_H
 
-#include <CCA/Ports/DataWarehouse.h>
-#include <CCA/Components/ICE/Core/ICELabel.h>
-#include <Core/Grid/Patch.h>
-#include <Core/Grid/Level.h>
-#include <Core/Grid/MaterialManagerP.h>
-#include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/Variables/VarTypes.h>
-#include <Core/Grid/Variables/CCVariable.h>
-#include <typeinfo>
+#include <CCA/Components/ICE/BoundaryConditions/CustomBC.h>
+
+#include <Core/ProblemSpec/ProblemSpecP.h>
 
 namespace Uintah {
 
-  //_____________________________________________________________
-  // This struct contains misc. global variables that are needed
-  // by most setBC routines.
-  struct sine_globalVars{
-    double omega;
-    double A;
-    double gamma;
-    double cv;
-    double delT;
-    double p_ref;
-    Vector vel_ref;
-  };    
-  //____________________________________________________________
-  // This struct contains all of the additional variables needed by setBC.
-  struct sine_localVars{
-    constCCVariable<double> press_CC;
-    constCCVariable<double> rho_CC;
-    std::string where;
-    double simTime;
-    double delT;
-  };
-  //____________________________________________________________
-  bool read_Sine_BC_inputs(const ProblemSpecP&,
-                           MaterialManagerP& materialManager,
-                          sine_globalVars* sine_vb);
-                  
-  void addRequires_Sine(Task* t, 
-                        const std::string& where,
-                        ICELabel* lb,
-                        const MaterialSubset* ice_matls);
-                       
-  void  preprocess_Sine_BCs(DataWarehouse* new_dw,
-                            DataWarehouse* old_dw,
-                            ICELabel* lb,
-                            const int indx,
-                            const Patch* patch,
-                            const std::string& where,
-                            bool& setSine_BCs,
-                            sine_localVars* lv);
-                           
-  int set_Sine_Velocity_BC(const Patch* patch,
-                            const Patch::FaceType face,
-                            CCVariable<Vector>& vel_CC,
-                            const std::string& var_desc,
-                            Iterator& bound_ptr,
-                            const std::string& bc_kind,
-                            MaterialManagerP& materialManager,
-                            sine_globalVars* gv,
-                            sine_localVars* lv);
-                           
-  int  set_Sine_Temperature_BC(const Patch* patch,
-                               const Patch::FaceType face,
-                               CCVariable<double>& temp_CC,
-                               Iterator& bound_ptr,
-                               const std::string& bc_kind,
-                               sine_globalVars* gv,
-                               sine_localVars* lv);
-                              
-  int  set_Sine_press_BC(const Patch* patch,
-                         const Patch::FaceType face,
-                         CCVariable<double>& press_CC,
-                         Iterator& bound_ptr,
-                         const std::string& bc_kind,
-                         MaterialManagerP& materialManager,
-                         sine_globalVars* gv,
-                         sine_localVars* lv);  
-                        
-                        
-/*______________________________________________________________________ 
- Function~  set_Sine_BCs_FC--
- Purpose~   Sets the face center velocity boundary conditions
- ______________________________________________________________________*/
- template<class T>
- int set_Sine_BCs_FC( const Patch* patch,
-                       const Patch::FaceType face,
-                       T& vel_FC,
-                       Iterator& bound_ptr,
-                       MaterialManagerP& materialManager,
-                       sine_globalVars* gv,
-                       sine_localVars* lv)
-{
-//  cout<< "Doing set_sine_BCs_FC: \t\t" << whichVel   << " face " << face << endl;
-  
-  //__________________________________
-  // on (x,y,z)minus faces move in one cell
-  IntVector oneCell(0,0,0);
-  if ( (face == Patch::xminus) || 
-       (face == Patch::yminus) || 
-       (face == Patch::zminus)){
-    oneCell = patch->faceDirection(face);
-  } 
-  Vector one_or_zero = oneCell.asVector();
-  
-  //__________________________________
-  //  set one or zero flags
-  double x_one_zero = fabs(one_or_zero.x());
-  double y_one_zero = fabs(one_or_zero.y());
-  double z_one_zero = fabs(one_or_zero.z());
+  class ICEMaterial;
 
-  //__________________________________
-  //                            
-  double A     = gv->A;
-  double omega = gv->omega;
-  Vector vel_ref=gv->vel_ref;                                
-  double t     = lv->simTime + lv->delT;
-  // double t       = materialManager->getElapsedSimTime(); 
-  // t += lv->delT;     
-  double change =   A * sin(omega*t);
-                                             
-  for (bound_ptr.reset(); !bound_ptr.done(); bound_ptr++) {  
-    IntVector c = *bound_ptr - oneCell;                  
-      
-    Vector vel(0.0,0.0,0.0);                                         
-    vel.x(vel_ref.x() +  change); 
-    vel.y(vel_ref.y() +  change );
-    vel.z(vel_ref.z() +  change );  
-                                                                     
-    vel_FC[c] = x_one_zero * vel.x()                                 
-              + y_one_zero * vel.y()                                 
-              + z_one_zero * vel.z();                                
-  } 
-  return bound_ptr.size(); 
-}                        
-                                                
+  //______________________________________________________________________
+  //  Sine boundary condition:
+  //      pressure      = reference_pressure + A sin( omega t )
+  //      velocity      = reference_velocity + A sin( omega t ), in the
+  //                      directions where reference_velocity is non-zero
+  //      temperature   from press_CC and the material's rho_CC with the
+  //                      material's EOS
+  //  Input, in <Grid><BoundaryConditions>:
+  //      <SINE_BC>
+  //        <omega>, <A>, <reference_pressure>, <reference_velocity>
+  //        <material>   the ICE material; optional, the default is the
+  //                     first ICE material
+  //      </SINE_BC>
+  //  and <BCType var = "Sine"> on the faces: id = 0 for the Pressure, the
+  //  material (or "all") for the other variables.  gamma, cv and the EOS
+  //  are the material's.
+  //
+  //  t is the simulation time at the start of the timestep in every task.
+  //  The CC variables are set in the EqPress, update_press_CC,
+  //  implicitPressureSolve, imp_update_press_CC, CC_Exchange and Advection
+  //  tasks, the FC velocities in every task.
+  class SineBC : public CustomBC {
+  public:
+    SineBC( const ProblemSpecP & prob_spec,
+            MaterialManagerP   & materialManager );
+
+    virtual ~SineBC();
+
+    virtual bool handles( const std::string & bcKind ) const;
+
+    virtual void addRequires( Task                 * task,
+                              const TaskName         where,
+                              ICELabel             * lb,
+                              const MaterialSubset * ice_matls,
+                              const bool             recursiveTask ) const;
+
+    virtual std::unique_ptr<CustomBC_TaskState> getVars( const CustomBC_TaskInfo & info ) const;
+
+    virtual void preprocess( const CustomBC_TaskInfo & info,
+                             CustomBC_TaskState      * state ) const;
+
+    virtual int setVelocity_CC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                CCVariable<Vector>   & vel_CC,
+                                const std::string    & desc,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const Vector         & bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setTemperature_CC( const Patch          * patch,
+                                   const Patch::FaceType  face,
+                                   CCVariable<double>   & temp_CC,
+                                   Iterator             & bound_ptr,
+                                   const std::string    & bcKind,
+                                   const double           bcValue,
+                                   CustomBC_TaskState   * state ) const;
+
+    virtual int setPressure_CC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                CCVariable<double>   & press_CC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCXVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCYVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCZVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    // the pressure is a Dirichlet condition
+    virtual bool isPressureDirichlet() const;
+
+  private:
+    template<class T>
+    int setVelocity_FC_T( const Patch          * patch,
+                          const Patch::FaceType  face,
+                          T                    & vel_FC,
+                          Iterator             & bound_ptr,
+                          CustomBC_TaskState   * state ) const;
+
+    double           d_omega;
+    double           d_A;
+    double           d_p_ref;
+    Vector           d_vel_ref;
+    double           d_gamma;
+    double           d_cv;
+    ICEMaterial    * d_ice_matl;      // the material of the BC
+    int              d_matl_indx;     // its DataWarehouse index
+    MaterialSubset * d_press_matl;
+  };
+
 } // End namespace Uintah
 #endif
