@@ -23,6 +23,7 @@
  */
 
 #include <CCA/Components/ICE/BoundaryConditions/CustomBCFactory.h>
+#include <CCA/Components/ICE/BoundaryConditions/MMS_BCs.h>
 #include <CCA/Components/ICE/BoundaryConditions/sine.h>
 
 #include <Core/ProblemSpec/ProblemSpec.h>
@@ -73,6 +74,9 @@ vector< unique_ptr<CustomBC> > CustomBCFactory::create( const ProblemSpecP & pro
   // Add each custom BC here
   if( bcKinds.count( "Sine" ) ){
     customBCs.push_back( make_unique<SineBC>( prob_spec, materialManager ) );
+  }
+  if( bcKinds.count( "MMS_1" ) ){
+    customBCs.push_back( make_unique<MMS_BC>( prob_spec, materialManager ) );
   }
 
   return customBCs;

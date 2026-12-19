@@ -74,7 +74,7 @@ static double pressBC_oneOrZero( const string              & bc_kind,
   const CustomBC* customBC = findCustomBC( globalVars, bc_kind );
 
   if( bc_kind == "zeroNeumann" || bc_kind == "Neumann" ||
-      bc_kind == "symmetry"    || bc_kind == "MMS_1" ){
+      bc_kind == "symmetry" ){
     return 1.0;
   }
   else if( bc_kind == "Dirichlet" || bc_kind == "LODI" ){
@@ -696,14 +696,6 @@ void setBC(CCVariable<double>& press_CC,
           nCells += customBC->setPressure_CC( patch, face, press_CC, bound_ptr,
                                               bc_kind, bc_value, customState );
         }
-        //__________________________________
-        //  Custom Boundary Conditions
-        else if (bc_kind == "MMS_1" && localVars->set_MMS_BCs) {
-          nCells += set_MMS_press_BC(patch, face, press_CC, bound_ptr,  bc_kind,
-                                      materialManager,
-                                      globalVars->mms,
-                                      localVars->mms);
-        }
 
         if( globalVars->applyHydrostaticPress ){
           HydrostaticPressureAdjustment(press_CC, rho_micro, gravity, surroundingMatl_indx,
@@ -862,12 +854,6 @@ void setBC(CCVariable<double>& var_CC,
           nCells += set_MicroSlipTemperature_BC( patch,face,var_CC,
                                                  bound_ptr, bc_kind, bc_value,
                                                  localVars->slip );
-        }
-        else if ( desc == "Temperature" && localVars->set_MMS_BCs) {
-          nCells += set_MMS_Temperature_BC(patch, face, var_CC,
-                                             bound_ptr, bc_kind,
-                                             globalVars->mms,
-                                             localVars->mms);
         }
         //__________________________________
         // Temperature and Gravity and ICE Matls
@@ -1045,12 +1031,6 @@ void setBC(CCVariable<Vector>     & var_CC,
           nCells += set_MicroSlipVelocity_BC( patch,face,var_CC,desc,
                                               bound_ptr, bc_kind, bc_value,
                                               localVars->slip );
-        }
-        else if ( localVars->set_MMS_BCs ) {
-          nCells += set_MMS_Velocity_BC( patch, face, var_CC, desc,
-                                         bound_ptr, bc_kind, materialManager,
-                                         globalVars->mms,
-                                         localVars->mms);
         }
         else if ( localVars->set_inletVel_BCs ) {
           nCells += set_inletVelocity_BC( patch, face, var_CC, desc,

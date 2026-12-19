@@ -27,7 +27,6 @@
 
 #include <CCA/Components/ICE/BoundaryConditions/C_BC_driver.h>
 #include <CCA/Components/ICE/BoundaryConditions/inletVelocity.h>
-#include <CCA/Components/ICE/BoundaryConditions/MMS_BCs.h>
 
 #include <Core/Grid/BoundaryConditions/BCUtils.h>
 #include <Core/Grid/MaterialManagerP.h>
@@ -229,7 +228,6 @@ void setBC(T& vel_FC,
            customBC_localVars*  localVars)      
 {
   cout_BC_FC << "--------setBCFC (SFCVariable) "<< desc<< " mat_id = " << mat_id <<std::endl;
-  Vector cell_dx = patch->dCell();
   std::string whichVel = "unknown";
   
   //__________________________________
@@ -312,14 +310,6 @@ void setBC(T& vel_FC,
           else if ( customBC ) {
             nCells += customBC->setVelocity_FC( patch, face, vel_FC, bound_ptr,
                                                 bc_kind, value, customState );
-          }
-          //__________________________________
-          // Custom BCs
-          else if(bc_kind == "MMS_1"){
-            nCells+= set_MMS_BCs_FC<T>(patch, face, vel_FC, bound_ptr,
-                                        cell_dx, materialManager,
-                                        globalVars->mms,
-                                        localVars->mms);
           }
           //__________________________________
           // Custom BCs

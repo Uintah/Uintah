@@ -122,7 +122,6 @@ ICE::ICE(const ProcessorGroup* myworld,
   d_BC_globalVars           = scinew customBC_globalVars();
   d_BC_globalVars->lodi     =  scinew Lodi_globalVars();
   d_BC_globalVars->slip     =  scinew slip_globalVars();
-  d_BC_globalVars->mms      =  scinew mms_globalVars();
   d_BC_globalVars->inletVel =  scinew inletVel_globalVars();
 }
 
@@ -138,7 +137,6 @@ ICE::~ICE()
   delete d_customInitialize_basket;
   delete d_BC_globalVars->lodi;
   delete d_BC_globalVars->slip;
-  delete d_BC_globalVars->mms;
   delete d_BC_globalVars->inletVel;
   delete d_BC_globalVars;
   delete d_conservationTest;
@@ -438,7 +436,6 @@ void ICE::problemSetup( const ProblemSpecP     & prob_spec,
 
     d_BC_globalVars->usingLodi          =  read_LODI_BC_inputs(prob_spec,       m_materialManager, d_BC_globalVars->lodi);
     d_BC_globalVars->usingMicroSlipBCs  =  read_MicroSlip_BC_inputs(prob_spec,  d_BC_globalVars->slip);
-    d_BC_globalVars->using_MMS_BCs      =  read_MMS_BC_inputs(prob_spec,        m_materialManager, d_BC_globalVars->mms);
     d_BC_globalVars->using_inletVel_BCs =  read_inletVel_BC_inputs(prob_spec,   m_materialManager, d_BC_globalVars->inletVel, grid);
 
     d_BC_globalVars->customBCs = CustomBCFactory::create( prob_spec, m_materialManager, grid );

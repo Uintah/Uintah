@@ -50,9 +50,6 @@ void computesRequires_CustomBCs(Task          * t,
   if( gv->usingMicroSlipBCs ){     // MicroSlip          
     addRequires_MicroSlip( t, where,  lb, ice_matls, gv->slip);
   }
-  if( gv->using_MMS_BCs ){         // method of manufactured solutions         
-    addRequires_MMS( t, where,  lb, ice_matls);
-  }
   if( gv->using_Temporal_BCs ){     // Temporal
     addRequires_Temporal( t, where,  lb, ice_matls);
   }
@@ -109,17 +106,6 @@ void preprocess_CustomBCs(const TaskName  where,
                               lv->slip, 
                               gv->slip);        
   }
-  //__________________________________
-  //  method of manufactured solutions boundary conditions
-  if( gv->using_MMS_BCs ){  
-    lv->mms = scinew mms_localVars();
-    lv->mms->simTime = (double)simTime;
-    lv->mms->delT = (double)delT;
-    preprocess_MMS_BCs( new_dw,old_dw, lb,indx,patch, where,
-                        lv->set_MMS_BCs, 
-                        lv->mms);        
-  }
-
   //__________________________________
   //  temporal boundary conditions
   if( gv->using_Temporal_BCs ){  
@@ -181,11 +167,6 @@ void delete_CustomBCs(customBC_globalVars* gv,
     if( lv->slip ) {
       delete lv->slip;
     }
-  }
-  if( gv->using_MMS_BCs ){
-    if(lv->mms) {
-      delete lv->mms;
-    } 
   }
   
   if( gv->using_inletVel_BCs ){

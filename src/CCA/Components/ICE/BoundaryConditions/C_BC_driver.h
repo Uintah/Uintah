@@ -29,7 +29,6 @@
 #include <CCA/Components/ICE/BoundaryConditions/inletVelocity.h>
 #include <CCA/Components/ICE/BoundaryConditions/LODI2.h>
 #include <CCA/Components/ICE/BoundaryConditions/microSlipBCs.h>
-#include <CCA/Components/ICE/BoundaryConditions/MMS_BCs.h>
 #include <CCA/Components/ICE/BoundaryConditions/temporalBCs.h>
 
 #include <Core/Grid/MaterialManagerP.h>
@@ -49,13 +48,11 @@ namespace Uintah {
     customBC_globalVars() {
       lodi              = nullptr;
       slip              = nullptr;
-      mms               = nullptr;
       temporal          = nullptr;
       inletVel          = nullptr;
 
       usingLodi           = false;
       usingMicroSlipBCs   = false;
-      using_MMS_BCs       = false;
       using_Temporal_BCs  = false;
       using_inletVel_BCs  = false;
       applyHydrostaticPress = true;
@@ -72,10 +69,6 @@ namespace Uintah {
     // Micro slip boundary conditions
     bool usingMicroSlipBCs;
     slip_globalVars* slip;
-    
-    // method of manufactured Solution BCs
-    bool using_MMS_BCs;
-    mms_globalVars* mms;
     
     // temporal boundary conditions
     bool using_Temporal_BCs;
@@ -101,12 +94,10 @@ namespace Uintah {
       
       lodi        = nullptr;
       slip        = nullptr;
-      mms         = nullptr;
       inletVel    = nullptr;
       
       setLodiBcs        = false;
       setMicroSlipBcs   = false;
-      set_MMS_BCs       = false;
       set_Temporal_BCs  = false;
       set_inletVel_BCs  = false;
       recursiveTask     = false;
@@ -124,10 +115,6 @@ namespace Uintah {
     // Micro slip boundary conditions
     bool setMicroSlipBcs;
     slip_localVars* slip;
-    
-    // method of manufactured Solution BCs
-    bool set_MMS_BCs;
-    mms_localVars* mms;
     
     // temporal boundary conditions
     bool set_Temporal_BCs;

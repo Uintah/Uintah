@@ -25,167 +25,119 @@
 #ifndef ICE_BOUNDARYCONDITIONS_MMS_BC_H
 #define ICE_BOUNDARYCONDITIONS_MMS_BC_H
 
-#include <CCA/Components/ICE/Core/ICE_Tasks.h>
-#include <CCA/Ports/DataWarehouse.h>
-#include <CCA/Components/ICE/Core/ICELabel.h>
-#include <Core/Grid/Patch.h>
-#include <Core/Grid/Level.h>
-#include <Core/Grid/MaterialManagerP.h>
-#include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/Variables/VarTypes.h>
-#include <Core/Grid/Variables/CCVariable.h>
-#include <typeinfo>
+#include <CCA/Components/ICE/BoundaryConditions/CustomBC.h>
+
+#include <Core/ProblemSpec/ProblemSpecP.h>
 
 namespace Uintah {
 
-  //_____________________________________________________________
-  // This struct contains misc. global variables that are needed
-  // by most setBC routines.
-  struct mms_globalVars{
-    double A;
-    double viscosity;
-    double gamma;
-    double cv;
-    std::string whichMMS;
-  };    
-  //____________________________________________________________
-  // This struct contains all of the additional local variables needed by setBC.
-  struct mms_localVars{
-    constCCVariable<double> press_CC;
-    constCCVariable<double> rho_CC;
-    ICE_Tasks::TaskName where;
-    double simTime;
-    double delT;
+  class ICEMaterial;
+
+  //______________________________________________________________________
+  //  MMS_1 boundary condition: the method of manufactured solutions
+  //  (Taylor-Green vortex) of <customInitialization><manufacturedSolution>.
+  //      velocity      u = 1 - A cos(x-t) sin(y-t) exp(-2 nu t)
+  //                    v = 1 + A sin(x-t) cos(y-t) exp(-2 nu t)
+  //      pressure      p = 101325 - A^2/4 exp(-4 nu t)( cos 2(x-t) + cos 2(y-t) )
+  //      temperature   from press_CC and the material's rho_CC with the
+  //                    material's EOS
+  //  Input: <BCType var = "MMS_1"> on the faces, and <A> in
+  //  <CFD><ICE or SPICE><customInitialization><manufacturedSolution>.
+  //  The material is the first ICE material; nu, gamma, cv and the EOS
+  //  are its.
+  //
+  //  t is the simulation time at the end of the timestep (simTime + delT)
+  //  in every task.  The CC variables are set in the EqPress,
+  //  update_press_CC, CC_Exchange and Advection tasks, the FC velocities
+  //  in every task.
+  class MMS_BC : public CustomBC {
+  public:
+    MMS_BC( const ProblemSpecP & prob_spec,
+            MaterialManagerP   & materialManager );
+
+    virtual ~MMS_BC();
+
+    virtual bool handles( const std::string & bcKind ) const;
+
+    virtual void addRequires( Task                 * task,
+                              const TaskName         where,
+                              ICELabel             * lb,
+                              const MaterialSubset * ice_matls,
+                              const bool             recursiveTask ) const;
+
+    virtual std::unique_ptr<CustomBC_TaskState> getVars( const CustomBC_TaskInfo & info ) const;
+
+    virtual void preprocess( const CustomBC_TaskInfo & info,
+                             CustomBC_TaskState      * state ) const;
+
+    virtual int setVelocity_CC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                CCVariable<Vector>   & vel_CC,
+                                const std::string    & desc,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const Vector         & bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setTemperature_CC( const Patch          * patch,
+                                   const Patch::FaceType  face,
+                                   CCVariable<double>   & temp_CC,
+                                   Iterator             & bound_ptr,
+                                   const std::string    & bcKind,
+                                   const double           bcValue,
+                                   CustomBC_TaskState   * state ) const;
+
+    virtual int setPressure_CC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                CCVariable<double>   & press_CC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCXVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCYVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCZVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    // the pressure is a Neumann condition
+    virtual bool isPressureDirichlet() const;
+
+  private:
+    template<class T>
+    int setVelocity_FC_T( const Patch          * patch,
+                          const Patch::FaceType  face,
+                          T                    & vel_FC,
+                          Iterator             & bound_ptr,
+                          CustomBC_TaskState   * state ) const;
+
+    double           d_A;
+    double           d_viscosity;
+    double           d_gamma;
+    double           d_cv;
+    ICEMaterial    * d_ice_matl;      // the material of the BC
+    int              d_matl_indx;     // its DataWarehouse index
+    MaterialSubset * d_press_matl;
   };
-  //____________________________________________________________
-  
-  
-  bool read_MMS_BC_inputs(const ProblemSpecP&,
-                          MaterialManagerP& materialManager,
-                          mms_globalVars* mms_vb);
-                  
-  void addRequires_MMS(Task* t, 
-                       const ICE_Tasks::TaskName where,
-                       ICELabel* lb,
-                       const MaterialSubset* ice_matls);
-                       
-  void  preprocess_MMS_BCs(DataWarehouse* new_dw,
-                           DataWarehouse* old_dw,
-                           ICELabel* lb,
-                           const int indx,
-                           const Patch* patch,
-                           const ICE_Tasks::TaskName where,
-                           bool& setMMS_BCs,
-                           mms_localVars* lv);
-                           
-  int  set_MMS_Velocity_BC(const Patch* patch,
-                           const Patch::FaceType face,
-                           CCVariable<Vector>& vel_CC,
-                           const std::string& var_desc,
-                           Iterator& bound_ptr,
-                           const std::string& bc_kind,
-                           MaterialManagerP& materialManager,
-                           mms_globalVars* gv,
-                           mms_localVars* lv);
-                           
-  int  set_MMS_Temperature_BC(const Patch* patch,
-                              const Patch::FaceType face,
-                              CCVariable<double>& temp_CC,
-                              Iterator& bound_ptr,
-                              const std::string& bc_kind,
-                              mms_globalVars* gv,
-                              mms_localVars* lv);
-                              
-  int  set_MMS_press_BC(const Patch* patch,
-                        const Patch::FaceType face,
-                        CCVariable<double>& press_CC,
-                        Iterator& bound_ptr,
-                        const std::string& bc_kind,
-                        MaterialManagerP& materialManager,
-                        mms_globalVars* gv,
-                        mms_localVars* lv);  
-                        
-                        
-/*______________________________________________________________________ 
- Function~  set_MMS_BCs_FC--
- Purpose~   Sets the face center velocity boundary conditions
- ______________________________________________________________________*/
- template<class T>
-int set_MMS_BCs_FC( const Patch* patch,
-                      const Patch::FaceType face,
-                      T& vel_FC,
-                      Iterator& bound_ptr,
-                      const Vector& dx,
-                      MaterialManagerP& materialManager,
-                      mms_globalVars* gv,
-                      mms_localVars* lv)
-{
-  //cout<< "Doing set_MMS_BCs_FC: \t\t" << whichVel
-  //          << " face " << face << endl;
- 
-  //__________________________________
-  // on (x,y,z)minus faces move in one cell
-  IntVector oneCell(0,0,0);
-  if ( (face == Patch::xminus) || 
-       (face == Patch::yminus) || 
-       (face == Patch::zminus)){
-    oneCell = patch->faceDirection(face);
-  } 
-  Vector one_or_zero = oneCell.asVector();
-  
-  //__________________________________
-  //  set one or zero flags
-  double x_one_zero = fabs(one_or_zero.x());
-  double y_one_zero = fabs(one_or_zero.y());
-  double z_one_zero = fabs(one_or_zero.z());
-  
-  //__________________________________
-  // 
-  double nu = gv->viscosity;
-  double A =  gv->A;
-  double t = lv->simTime + lv->delT;
-  // double t  = materialManager->getElapsedSimTime();
-  // t += lv->delT;
-    
-  for (bound_ptr.reset(); !bound_ptr.done(); bound_ptr++) {
-    IntVector c = *bound_ptr - oneCell;
-    Point pt = patch->cellPosition(c);
-    double x_CC = pt.x(); 
-    double y_CC = pt.y();
 
-    double x_FC = x_CC - (dx.x()/2) * x_one_zero;
-    double y_FC = y_CC - (dx.y()/2) * y_one_zero;
-
-/*`==========TESTING==========*/
-#if 0
-    cout.setf(ios::scientific,ios::floatfield);
-    cout.precision(6);
-    if (c.y() ==25 && c.z() == 0 && (face == 0 || face == 1)){
-      cout << "face " << face << " " << c 
-            <<  " x_CC " << x_CC << " x_FC " << x_FC
-            <<  " y_CC " << y_CC << " y_FC " << y_FC 
-            << " t " << t << " nu " << nu << " A " << A <<endl;
-    }
-
-    if (c.x() ==25 && c.z() == 0 && (face == 2 || face == 3)){
-      cout << "face " << face << " " << c 
-            <<  " x_CC " << x_CC << " x_FC " << x_FC
-            <<  " y_CC " << y_CC << " y_FC " << y_FC
-            << " t " << t << " nu " << nu << " A " << A <<endl;
-    }
-#endif
-/*===========TESTING==========`*/
-    Vector vel(0.0,0.0,0.0);
-    vel.x( 1.0 - A * cos(x_FC -t) * sin(y_FC -t) * exp(-2.0*nu*t));
-    vel.y( 1.0 + A * sin(x_FC -t) * cos(y_FC -t) * exp(-2.0*nu*t));
-
-    vel_FC[c] = x_one_zero * vel.x() 
-              + y_one_zero * vel.y()
-              + z_one_zero * vel.z();
-  }
-  int nCells = bound_ptr.size(); 
-  return nCells; 
-}                        
-                                                
 } // End namespace Uintah
 #endif

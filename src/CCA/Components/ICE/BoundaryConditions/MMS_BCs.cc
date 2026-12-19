@@ -23,270 +23,364 @@
  */
 
 #include <CCA/Components/ICE/BoundaryConditions/MMS_BCs.h>
+#include <CCA/Components/ICE/EOS/EquationOfState.h>
 #include <CCA/Components/ICE/Materials/ICEMaterial.h>
+#include <Core/Exceptions/ProblemSetupException.h>
+#include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Util/DebugStream.h>
 
-using Uintah::ICE_Tasks::TaskName;
+#include <cmath>
 
 using namespace std;
-using namespace Uintah;
 
 namespace Uintah {
 //__________________________________
 //  To turn on couts
 //  setenv SCI_DEBUG "MMS_DOING_COUT:+"
-static DebugStream cout_doing("MMS_DOING_COUT", false);
+static DebugStream cout_doing( "MMS_DOING_COUT", false );
+
+//______________________________________________________________________
+//  What the MMS_1 BC fetches and computes in one task
+class MMS_State : public CustomBC_TaskState {
+public:
+  bool   setCC   = false;         // set the CC variables in this task
+  bool   setTemp = false;         // set the temperature in this task
+  double t       = 0.0;           // simTime + delT
+  constCCVariable<double> press_CC;
+  constCCVariable<double> rho_CC;
+};
 
 /* ______________________________________________________________________
- Function~  read_MMS_BC_inputs--   
- Purpose~   -returns (true) if method of manufactured solutions BC is 
-             specified on any face,
-            -reads input parameters thar are need by the setBC routines
+ Function~  MMS_BC--
+ Purpose~   read A from the manufactured solution.  The factory makes an
+            MMS_BC only when a face uses BCType var = "MMS_1".
  ______________________________________________________________________  */
-bool read_MMS_BC_inputs(const ProblemSpecP& prob_spec,
-                        MaterialManagerP& materialManager,
-                        mms_globalVars* lvb)
+MMS_BC::MMS_BC( const ProblemSpecP & prob_spec,
+                MaterialManagerP   & materialManager ) :
+  CustomBC( "MMS_1", materialManager )
 {
   //__________________________________
-  // search the BoundaryConditions problem spec
-  // determine if Slip/creep bcs are specified
-  ProblemSpecP grid_ps= prob_spec->findBlock("Grid");
-  ProblemSpecP bc_ps  = grid_ps->findBlock("BoundaryConditions");
- 
-  bool usingMMS = false;
-  lvb->whichMMS = "none";
-  
-  for( ProblemSpecP face_ps = bc_ps->findBlock( "Face" ); face_ps != nullptr; face_ps=face_ps->findNextBlock( "Face" ) ) {
-    map<string,string> face;
-    face_ps->getAttributes(face);
-    bool is_a_MMS_face = false;
-    
-    for( ProblemSpecP bc_iter = face_ps->findBlock( "BCType" ); bc_iter != nullptr; bc_iter = bc_iter->findNextBlock( "BCType" ) ) {
-      map<string,string> bc_type;
-      bc_iter->getAttributes( bc_type );
+  //  A, from <CFD><ICE><customInitialization><manufacturedSolution>;
+  //  SPICE reads the ICE options from <CFD><SPICE>
+  ProblemSpecP cfd_ps = prob_spec->findBlock( "CFD" );
+  ProblemSpecP ice_ps = nullptr;
 
-      if (bc_type["var"] == "MMS_1" && !is_a_MMS_face) {
-        usingMMS = true;
-        is_a_MMS_face = true;
-        lvb->whichMMS = bc_type["var"];
-      }
+  if( cfd_ps ){
+    ice_ps = cfd_ps->findBlock( "ICE" );
+
+    if( !ice_ps ){
+      ice_ps = cfd_ps->findBlock( "SPICE" );
     }
   }
-  
+
+  ProblemSpecP mms_ps = nullptr;
+
+  if( ice_ps && ice_ps->findBlock( "customInitialization" ) ){
+    mms_ps = ice_ps->findBlock( "customInitialization" )->findBlock( "manufacturedSolution" );
+  }
+
+  if( !mms_ps ){
+    string warn = "ERROR:\n Inputs:Boundary Conditions: the MMS_1 BC needs "
+                  "<CFD><ICE><customInitialization><manufacturedSolution>";
+    throw ProblemSetupException( warn, __FILE__, __LINE__ );
+  }
+  mms_ps->require( "A", d_A );
+
   //__________________________________
-  //  read in variables from ICE 
-  if(usingMMS ){
-    if(lvb->whichMMS == "MMS_1"){
-      // Use the ICE material, not <MaterialProperties>: on a restart that
-      // block is in the checkpoint's timestep.xml, not in prob_spec.
-      ICEMaterial* ice_matl = (ICEMaterial*) materialManager->getMaterial( "ICE", 0 );
-      lvb->gamma     = ice_matl->getGamma();
-      lvb->viscosity = ice_matl->getDynViscosity();
-      lvb->cv        = ice_matl->getSpecificHeat();
+  //  the first ICE material.  Its properties come from the ICEMaterial,
+  //  not <MaterialProperties>: on a restart that block is in the
+  //  checkpoint's timestep.xml, not in prob_spec.
+  d_ice_matl  = (ICEMaterial*) materialManager->getMaterial( "ICE", 0 );
+  d_matl_indx = d_ice_matl->getDWIndex();
+  d_gamma     = d_ice_matl->getGamma();
+  d_viscosity = d_ice_matl->getDynViscosity();
+  d_cv        = d_ice_matl->getSpecificHeat();
 
-      // SPICE reads the ICE options from <CFD><SPICE>
-      ProblemSpecP cfd_ps     = prob_spec->findBlock("CFD");
-      ProblemSpecP cfd_ice_ps = cfd_ps->findBlock("ICE");
-      if( !cfd_ice_ps ){
-        cfd_ice_ps = cfd_ps->findBlock("SPICE");
-      }
-      ProblemSpecP c_init_ps  = cfd_ice_ps->findBlock("customInitialization");
-      ProblemSpecP mms_ps     = c_init_ps->findBlock("manufacturedSolution");
-      mms_ps->require("A", lvb->A);
-    }
-  }
-  return usingMMS;
+  ProblemSpecP grid_ps = prob_spec->findBlock( "Grid" );
+  ProblemSpecP bc_ps   = grid_ps->findBlock( "BoundaryConditions" );
+
+  bulletproofing( bc_ps, d_ice_matl );
+
+  d_press_matl = scinew MaterialSubset();
+  d_press_matl->add( 0 );
+  d_press_matl->addReference();
 }
-/* ______________________________________________________________________ 
- Function~  addRequires_MMS--   
- Purpose~   requires for all the tasks depends on which task you're in
- ______________________________________________________________________  */
-void addRequires_MMS(Task* t, 
-                     const TaskName where,
-                     ICELabel* lb,
-                     const MaterialSubset* /*ice_matls*/)
+
+//______________________________________________________________________
+//
+MMS_BC::~MMS_BC()
 {
-  cout_doing<< "Doing addRequires_MMS: \t\t" <<t->getName()
-            << " " << where << endl;
-  
+  if( d_press_matl && d_press_matl->removeReference() ){
+    delete d_press_matl;
+  }
+}
+
+//______________________________________________________________________
+//
+bool MMS_BC::handles( const string & bcKind ) const
+{
+  return ( bcKind == "MMS_1" );
+}
+
+/* ______________________________________________________________________
+ Function~  addRequires--
+ Purpose~   the temperature BC needs the pressure
+ ______________________________________________________________________  */
+void MMS_BC::addRequires( Task                 * t,
+                          const TaskName         where,
+                          ICELabel             * lb,
+                          const MaterialSubset * /* ice_matls */,
+                          const bool             /* recursiveTask */ ) const
+{
+  cout_doing << "Doing MMS_BC::addRequires: \t\t" << t->getName() << " " << where << endl;
+
   Ghost::GhostType  gn  = Ghost::None;
-  Task::MaterialDomainSpec oims = Task::OutOfDomain;  //outside of ice matlSet.
-  MaterialSubset* press_matl = scinew MaterialSubset();
-  press_matl->add(0);
-  press_matl->addReference();
-  
-  if(where == TaskName::CC_Exchange){
-    t->requiresVar(Task::NewDW, lb->press_CCLabel, press_matl,oims,gn, 0);    
-  }
-  if(where == TaskName::Advection){
-    t->requiresVar(Task::NewDW, lb->press_CCLabel, press_matl,oims,gn, 0);    
+  Task::MaterialDomainSpec oims = Task::OutOfDomain;  // outside of ice matlSet.
+
+  if( where == TaskName::CC_Exchange || where == TaskName::Advection ){
+    t->requiresVar( Task::NewDW, lb->press_CCLabel, d_press_matl, oims, gn, 0 );
   }
 }
-/*______________________________________________________________________ 
- Function~  preprocess_MMS_BCs-- 
- Purpose~   get data from dw and set where in the algorithm the
-            MMS boundary condiitions are applied.
+
+/*______________________________________________________________________
+ Function~  getVars--
+ Purpose~   fetch the pressure and density for the temperature BC.  Always
+            returns a state: the FC velocities are set in every task.
 ______________________________________________________________________ */
-void  preprocess_MMS_BCs(DataWarehouse* new_dw,
-                         DataWarehouse* /*old_dw*/,
-                         ICELabel* lb,
-                         const int /*indx*/,
-                         const Patch* patch,
-                         const TaskName where,
-                         bool& setMMS_BCs,
-                         mms_localVars* lv)
+unique_ptr<CustomBC_TaskState> MMS_BC::getVars( const CustomBC_TaskInfo & info ) const
 {
+  unique_ptr<MMS_State> state = make_unique<MMS_State>();
+
   Ghost::GhostType  gn  = Ghost::None;
-  setMMS_BCs = false; 
-  lv->where = where;
-  //__________________________________
-  //    Equilibrium pressure
-  if(where == TaskName::EqPress){
-    setMMS_BCs = true; 
-  }
-  //__________________________________
-  //    update pressure
-  if(where == TaskName::update_press_CC){
-    setMMS_BCs = true; 
-  }
-  //__________________________________
-  //    cc_ Exchange
-  if(where == TaskName::CC_Exchange){
-    setMMS_BCs = true; 
-    new_dw->get(lv->press_CC, lb->press_CCLabel, 0, patch,gn,0);
-    new_dw->get(lv->rho_CC,   lb->rho_CCLabel,   0, patch,gn,0);
-  }
-  //__________________________________
-  //    Advection
-  if(where == TaskName::Advection){
-    setMMS_BCs = true; 
-    new_dw->get(lv->press_CC, lb->press_CCLabel, 0, patch,gn,0);
-    new_dw->get(lv->rho_CC,   lb->rho_CCLabel,   0, patch,gn,0); 
-  }
-}
-/*_________________________________________________________________
- Function~ set_lvelocity_BC--
- Purpose~  Set velocity boundary conditions using method of manufactured
-           solution boundary conditions
-___________________________________________________________________*/
-int set_MMS_Velocity_BC(const Patch* patch,
-                         const Patch::FaceType face,
-                         CCVariable<Vector>& vel_CC,
-                         const string& var_desc,
-                         Iterator& bound_ptr,
-                         const string& bc_kind,
-                         MaterialManagerP& materialManager,
-                         mms_globalVars* gv,
-                         mms_localVars* lv)                     
+  const TaskName    where = info.where;
 
+  if( where == TaskName::EqPress || where == TaskName::update_press_CC ){
+    state->setCC = true;
+  }
+  else if( where == TaskName::CC_Exchange || where == TaskName::Advection ){
+    state->setCC   = true;
+    state->setTemp = true;
+    info.new_dw->get( state->press_CC, info.lb->press_CCLabel, 0, info.patch, gn, 0 );
+    info.new_dw->get( state->rho_CC,   info.lb->rho_CCLabel,   d_matl_indx, info.patch, gn, 0 );
+  }
+  return state;
+}
+
+/*______________________________________________________________________
+ Function~  preprocess--
+ Purpose~   t = simulation time at the end of the timestep
+______________________________________________________________________ */
+void MMS_BC::preprocess( const CustomBC_TaskInfo & info,
+                         CustomBC_TaskState      * state ) const
 {
-  int nCells = 0;
-  if (var_desc == "Velocity" && bc_kind == "MMS_1") {
-    cout_doing << "Setting Vel_MMS on face " << face << endl;
-    
-    // bulletproofing
-    if (!gv || !lv){
-      throw InternalError("set_lvelocity_BC", __FILE__, __LINE__);
-    }
-    if(bc_kind == "MMS_1") {
-      double nu = gv->viscosity;
-      double A =  gv->A;
-      double t = lv->simTime + lv->delT;
-      // double t  = materialManager->getElapsedSimTime();
-      // t += lv->delT;
-      
-      for (bound_ptr.reset(); !bound_ptr.done(); bound_ptr++) {
-        IntVector c = *bound_ptr;
-        Point pt = patch->cellPosition(c);
-        double x = pt.x(); 
-        double y = pt.y();
-        
-        vel_CC[c].x( 1.0 - A * cos(x-t) * sin(y -t) * exp(-2.0*nu*t));
-        vel_CC[c].y( 1.0 + A * sin(x-t) * cos(y -t) * exp(-2.0*nu*t));
-        vel_CC[c].z(0.0);
-      }
-      nCells += bound_ptr.size();
-    }
-  } 
-  return nCells;
+  MMS_State* s = static_cast<MMS_State*>( state );
+  s->t = info.simTime + info.delT;
 }
 
 /*_________________________________________________________________
- Function~ set_MMS_Temperature_BC--
- Purpose~  Set temperature boundary conditions using method of 
-           manufactured solutions
+ Function~ setVelocity_CC--
 ___________________________________________________________________*/
-int set_MMS_Temperature_BC(const Patch* /*patch*/,
-                            const Patch::FaceType face,
-                            CCVariable<double>& temp_CC,
-                            Iterator& bound_ptr,
-                            const string& bc_kind,
-                            mms_globalVars* gv,
-                            mms_localVars* lv)  
+int MMS_BC::setVelocity_CC( const Patch          * patch,
+                            const Patch::FaceType  face,
+                            CCVariable<Vector>   & vel_CC,
+                            const string         & desc,
+                            Iterator             & bound_ptr,
+                            const string         & /* bcKind */,
+                            const Vector         & /* bcValue */,
+                            CustomBC_TaskState   * state ) const
 {
-  // bulletproofing
-  if (!gv || !lv){
-    throw InternalError("set_MMS_Temperature_BC", __FILE__, __LINE__);
-  }
-  
-  int nCells = 0;
-  if (bc_kind == "MMS_1") {
-    cout_doing << "Setting Temp_MMS on face " <<face<< endl;
-    double cv = gv->cv;
-    double gamma = gv->gamma;
-    constCCVariable<double> press_CC = lv->press_CC;
-    constCCVariable<double> rho_CC   = lv->rho_CC;
+  const MMS_State* s = static_cast<MMS_State*>( state );
 
-    for (bound_ptr.reset(); !bound_ptr.done(); bound_ptr++) {
-      IntVector c = *bound_ptr;
-      temp_CC[c]= press_CC[c]/((gamma - 1.0) * cv * rho_CC[c]);
-    }
-    nCells += bound_ptr.size();
+  if( !s->setCC || desc != "Velocity" ){
+    return 0;
   }
-  return nCells;
-} 
+  cout_doing << "Setting Vel_MMS on face " << face << endl;
+
+  const double nu = d_viscosity;
+  const double A  = d_A;
+  const double t  = s->t;
+
+  for( bound_ptr.reset(); !bound_ptr.done(); bound_ptr++ ) {
+    IntVector c = *bound_ptr;
+    Point pt = patch->cellPosition( c );
+    double x = pt.x();
+    double y = pt.y();
+
+    vel_CC[c].x( 1.0 - A * cos(x-t) * sin(y -t) * exp(-2.0*nu*t) );
+    vel_CC[c].y( 1.0 + A * sin(x-t) * cos(y -t) * exp(-2.0*nu*t) );
+    vel_CC[c].z( 0.0 );
+  }
+  return bound_ptr.size();
+}
 
 /*_________________________________________________________________
- Function~ set_MMS_press_BC--
- Purpose~  Set press boundary conditions using method of 
-           manufactured solutions
+ Function~ setTemperature_CC--
+ Purpose~  temperature from press_CC and rho_CC with the material's EOS.
+           It is computed here, not in preprocess(): in the Advection task
+           rho_CC is the task's own density, whose BCs are set after
+           preprocess() and before the temperature BCs.
 ___________________________________________________________________*/
-int set_MMS_press_BC(const Patch* patch,
-                      const Patch::FaceType face,
-                      CCVariable<double>& press_CC,
-                      Iterator& bound_ptr,
-                      const string& bc_kind,
-                      MaterialManagerP& materialManager,
-                      mms_globalVars* gv,
-                      mms_localVars* lv)  
+int MMS_BC::setTemperature_CC( const Patch          * /* patch */,
+                               const Patch::FaceType  face,
+                               CCVariable<double>   & temp_CC,
+                               Iterator             & bound_ptr,
+                               const string         & /* bcKind */,
+                               const double           /* bcValue */,
+                               CustomBC_TaskState   * state ) const
 {
-  cout_doing << "Setting press_MMS_BC on face " <<face<< endl;
+  const MMS_State* s = static_cast<MMS_State*>( state );
 
-  // bulletproofing
-  if (!gv || !lv){
-    throw InternalError("set_MMS_press_BC: mms_localVars = null", __FILE__, __LINE__);
+  if( !s->setTemp ){
+    return 0;
   }
-  
-  int nCells = 0;
-  if(bc_kind == "MMS_1") {
-    double nu = gv->viscosity;
-    double A =  gv->A;
-    double t = lv->simTime + lv->delT;
-    // double t =  materialManager->getElapsedSimTime();
-    // t += lv->delT;
-    double p_ref = 101325;
+  cout_doing << "Setting Temp_MMS on face " << face << endl;
 
-    for (bound_ptr.reset(); !bound_ptr.done();bound_ptr++) {
-      IntVector c = *bound_ptr;
-      Point pt = patch->cellPosition(c);
-      double x = pt.x(); 
-      double y = pt.y();
-      press_CC[c] = p_ref - A*A/4.0 * exp(-4.0*nu*t)
-                 *( cos(2.0*(x-t)) + cos(2.0*(y-t)) );
-    }
-    nCells += bound_ptr.size();
+  EquationOfState* eos = d_ice_matl->getEOS();
+
+  const constCCVariable<double> & press_CC = s->press_CC;
+  const constCCVariable<double> & rho_CC   = s->rho_CC;
+
+  for( bound_ptr.reset(); !bound_ptr.done(); bound_ptr++ ) {
+    IntVector c = *bound_ptr;
+    temp_CC[c] = eos->computeTemp( press_CC[c], d_gamma, d_cv, rho_CC[c] );
   }
-  return nCells;
+  return bound_ptr.size();
 }
-  
+
+/*_________________________________________________________________
+ Function~ setPressure_CC--
+___________________________________________________________________*/
+int MMS_BC::setPressure_CC( const Patch          * patch,
+                            const Patch::FaceType  face,
+                            CCVariable<double>   & press_CC,
+                            Iterator             & bound_ptr,
+                            const string         & /* bcKind */,
+                            const double           /* bcValue */,
+                            CustomBC_TaskState   * state ) const
+{
+  const MMS_State* s = static_cast<MMS_State*>( state );
+
+  if( !s->setCC ){
+    return 0;
+  }
+  cout_doing << "Setting press_MMS_BC on face " << face << endl;
+
+  const double nu    = d_viscosity;
+  const double A     = d_A;
+  const double t     = s->t;
+  const double p_ref = 101325;
+
+  for( bound_ptr.reset(); !bound_ptr.done(); bound_ptr++ ) {
+    IntVector c = *bound_ptr;
+    Point pt = patch->cellPosition( c );
+    double x = pt.x();
+    double y = pt.y();
+
+    press_CC[c] = p_ref - A*A/4.0 * exp(-4.0*nu*t)
+               *( cos(2.0*(x-t)) + cos(2.0*(y-t)) );
+  }
+  return bound_ptr.size();
+}
+
+/*______________________________________________________________________
+ Function~  setVelocity_FC_T--
+ Purpose~   the face-centered velocity normal to the face
+ ______________________________________________________________________*/
+template<class T>
+int MMS_BC::setVelocity_FC_T( const Patch          * patch,
+                              const Patch::FaceType  face,
+                              T                    & vel_FC,
+                              Iterator             & bound_ptr,
+                              CustomBC_TaskState   * state ) const
+{
+  const MMS_State* s = static_cast<MMS_State*>( state );
+
+  //__________________________________
+  // on (x,y,z)minus faces move in one cell
+  IntVector oneCell( 0,0,0 );
+
+  if( (face == Patch::xminus) ||
+      (face == Patch::yminus) ||
+      (face == Patch::zminus) ){
+    oneCell = patch->faceDirection( face );
+  }
+  Vector one_or_zero = oneCell.asVector();
+
+  //__________________________________
+  //  set one or zero flags
+  double x_one_zero = fabs( one_or_zero.x() );
+  double y_one_zero = fabs( one_or_zero.y() );
+  double z_one_zero = fabs( one_or_zero.z() );
+
+  const Vector dx = patch->dCell();
+  const double nu = d_viscosity;
+  const double A  = d_A;
+  const double t  = s->t;
+
+  for( bound_ptr.reset(); !bound_ptr.done(); bound_ptr++ ) {
+    IntVector c = *bound_ptr - oneCell;
+    Point pt = patch->cellPosition( c );
+    double x_CC = pt.x();
+    double y_CC = pt.y();
+
+    double x_FC = x_CC - (dx.x()/2) * x_one_zero;
+    double y_FC = y_CC - (dx.y()/2) * y_one_zero;
+
+    Vector vel( 0.0,0.0,0.0 );
+    vel.x( 1.0 - A * cos(x_FC -t) * sin(y_FC -t) * exp(-2.0*nu*t) );
+    vel.y( 1.0 + A * sin(x_FC -t) * cos(y_FC -t) * exp(-2.0*nu*t) );
+
+    vel_FC[c] = x_one_zero * vel.x()
+              + y_one_zero * vel.y()
+              + z_one_zero * vel.z();
+  }
+  return bound_ptr.size();
+}
+
+//______________________________________________________________________
+//
+int MMS_BC::setVelocity_FC( const Patch          * patch,
+                            const Patch::FaceType  face,
+                            SFCXVariable<double> & vel_FC,
+                            Iterator             & bound_ptr,
+                            const string         & /* bcKind */,
+                            const double           /* bcValue */,
+                            CustomBC_TaskState   * state ) const
+{
+  return setVelocity_FC_T( patch, face, vel_FC, bound_ptr, state );
+}
+
+//______________________________________________________________________
+//
+int MMS_BC::setVelocity_FC( const Patch          * patch,
+                            const Patch::FaceType  face,
+                            SFCYVariable<double> & vel_FC,
+                            Iterator             & bound_ptr,
+                            const string         & /* bcKind */,
+                            const double           /* bcValue */,
+                            CustomBC_TaskState   * state ) const
+{
+  return setVelocity_FC_T( patch, face, vel_FC, bound_ptr, state );
+}
+
+//______________________________________________________________________
+//
+int MMS_BC::setVelocity_FC( const Patch          * patch,
+                            const Patch::FaceType  face,
+                            SFCZVariable<double> & vel_FC,
+                            Iterator             & bound_ptr,
+                            const string         & /* bcKind */,
+                            const double           /* bcValue */,
+                            CustomBC_TaskState   * state ) const
+{
+  return setVelocity_FC_T( patch, face, vel_FC, bound_ptr, state );
+}
+
+//______________________________________________________________________
+//
+bool MMS_BC::isPressureDirichlet() const
+{
+  return false;
+}
+
 }  // using namespace Uintah
