@@ -53,6 +53,7 @@
       <InsertParticles                    spec="OPTIONAL BOOLEAN" /> 
       <InsertParticlesFile                spec="OPTIONAL STRING" /> 
       <withColor                          spec="OPTIONAL BOOLEAN" />
+      <use_particle_normals               spec="OPTIONAL BOOLEAN" />
     
       <!-- FIXME:  THE FOLLOW APPLY ONLY TO THE IMPLICIT MPM CODE -->
       <dynamic                            spec="OPTIONAL BOOLEAN" />
@@ -202,6 +203,9 @@
       <dissolution                       spec="MULTIPLE NO_DATA" >
         <dLdt                            spec="OPTIONAL DOUBLE 'positive'" /> 
         <rate                            spec="OPTIONAL DOUBLE 'positive'" /> 
+        <A                               spec="OPTIONAL DOUBLE 'positive'" /> 
+        <Ea                              spec="OPTIONAL DOUBLE 'positive'" /> 
+        <char_density                    spec="OPTIONAL DOUBLE 'positive'" /> 
         <Vm_cm3_mol                      spec="OPTIONAL DOUBLE 'positive'" /> 
         <R_ug-cm2_us2-mol-K              spec="OPTIONAL DOUBLE 'positive'" /> 
         <Ao_mol_cm2-us                   spec="OPTIONAL DOUBLE 'positive'" /> 
@@ -224,6 +228,8 @@
                                            attribute1="name OPTIONAL STRING" >
         <density                         spec="REQUIRED DOUBLE" />
         <is_active                       spec="OPTIONAL BOOLEAN" />
+        <IsTPSMaterial                   spec="OPTIONAL BOOLEAN" />
+        <ResinFraction                   spec="OPTIONAL DOUBLE" />
         <activation_time                 spec="OPTIONAL DOUBLE" />
          <!--__________________________________-->
         <!-- GranularMPM HK -->

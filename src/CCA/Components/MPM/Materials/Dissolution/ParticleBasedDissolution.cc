@@ -48,7 +48,9 @@ ParticleBasedDissolution::ParticleBasedDissolution(const ProcessorGroup* myworld
   lb = Mlb;
 
   ps->require("dLdt",        d_dLdt);
-  ps->require("rate",        d_rate);
+  ps->require("A",           d_A);
+  ps->require("Ea",          d_Ea);
+//  ps->require("char_density",d_CD);
 }
 
 ParticleBasedDissolution::~ParticleBasedDissolution()
@@ -60,7 +62,9 @@ void ParticleBasedDissolution::outputProblemSpec(ProblemSpecP& ps)
   ProblemSpecP dissolution_ps = ps->appendChild("dissolution");
   dissolution_ps->appendElement("type",         "particleBasedDissolution");
   dissolution_ps->appendElement("dLdt",          d_dLdt);
-  dissolution_ps->appendElement("rate",          d_rate);
+  dissolution_ps->appendElement("A",             d_A);
+  dissolution_ps->appendElement("Ea",            d_Ea);
+//  dissolution_ps->appendElement("char_density",  d_CD);
 }
 
 void ParticleBasedDissolution::computeMassBurnFraction(const ProcessorGroup*,
@@ -86,36 +90,55 @@ void ParticleBasedDissolution::computeMassBurnFraction(const ProcessorGroup*,
     old_dw->get(delT, lb->delTLabel, getLevel(patches));
 
     // Retrieve necessary data from DataWarehouse
-    constParticleVariable<double> pmass, psurf, pvolume;
+    constParticleVariable<double> pmass, psurf, pvolume, pTemp;
+    constParticleVariable<double> pResinMass, pSolidMass, pPorosity;
+    ParticleVariable<double> pResinMass_new, pSolidMass_new, pPorosity_new;
     constParticleVariable<Matrix3> psize, pcursize;
     constParticleVariable<Point> px;
     ParticleVariable<double> pdeltaMassInt,pdeltaMassSurf;
     constNCVariable<Vector> gSurfNorm;
 
+    double R = 8.314462175;        // J/molK
+
     for(int m=0;m<matls->size();m++){
       MPMMaterial* mpm_matl =
-                     (MPMMaterial*) d_materialManager->getMaterial( "MPM", m);
+                    (MPMMaterial*) d_materialManager->getMaterial( "MPM", m);
       int dwi = mpm_matl->getDWIndex();
       ParticleSubset* pset = old_dw->getParticleSubset(dwi, patch);
 
       old_dw->get(px,                 lb->pXLabel,                   pset);
       old_dw->get(pmass,              lb->pMassLabel,                pset);
+      old_dw->get(pResinMass,         lb->pResinMassLabel,           pset);
+      old_dw->get(pSolidMass,         lb->pSolidMassLabel,           pset);
+      old_dw->get(pPorosity,          lb->pPorosityLabel,            pset);
       old_dw->get(psize,              lb->pSizeLabel,                pset);
       old_dw->get(pvolume,            lb->pVolumeLabel,              pset);
+      old_dw->get(pTemp,              lb->pTemperatureLabel,         pset);
       new_dw->get(pcursize,           lb->pCurSizeLabel,             pset);
       new_dw->get(psurf,              lb->pSurfLabel_preReloc,       pset);
       new_dw->get(gSurfNorm,          lb->gSurfNormLabel, dwi,patch,gac,2);
 
-      new_dw->getModifiable(pdeltaMassSurf,lb->pDeltaMassSurfLabel,  pset);
-      new_dw->getModifiable(pdeltaMassInt, lb->pDeltaMassIntLabel,   pset);
+      new_dw->getModifiable(pdeltaMassSurf,lb->pDeltaMassSurfLabel,       pset);
+      new_dw->getModifiable(pdeltaMassInt, lb->pDeltaMassIntLabel,        pset);
+      new_dw->getModifiable(pPorosity_new, lb->pPorosityLabel_preReloc,   pset);
+
+      new_dw->allocateAndPut(pResinMass_new,lb->pResinMassLabel_preReloc, pset);
+      new_dw->allocateAndPut(pSolidMass_new,lb->pSolidMassLabel_preReloc, pset);
 
       // For the 1-D test case
       // dMdt = dL_dt*area*density
       //        0.1*(0.001*0.001)*1000. = 1.e-4
 
+      double initResinDensity = mpm_matl->getInitialResinDensity();
+      double initDensity      = mpm_matl->getInitialDensity();
+
       for(ParticleSubset::iterator iter = pset->begin();
                                         iter != pset->end(); iter++){
         particleIndex idx = *iter;
+
+        pResinMass_new[idx] = pResinMass[idx];
+        pSolidMass_new[idx] = pSolidMass[idx];
+        pPorosity_new[idx]  = pPorosity[idx];
 
         if(psurf[idx] > 0){
 
@@ -132,20 +155,18 @@ void ParticleBasedDissolution::computeMassBurnFraction(const ProcessorGroup*,
           double pSNL = pSN.length();
           // Normalize particle surface normal
           pSN /= (pSNL + 1.e-100);
-          int maxDir = 0; double maxComp=fabs(pSN.x());
+          int maxDir = 0; 
+          double maxComp=fabs(pSN.x());
           for(int i = 1; i<3; i++){
             if(fabs(pSN[i])>maxComp){
               maxComp=fabs(pSN[i]);
               maxDir=i;
             }
           }
-          int maxDirP1 = (maxDir+1)%3;
-          int maxDirP2 = (maxDir+2)%3;
 
           Vector L[3];
           double Ll[3];
           double dL[3];
-          double pSNdotL[3];
           Vector deltaLength;
 
           for(int i=0;i<3;i++){
@@ -155,13 +176,12 @@ void ParticleBasedDissolution::computeMassBurnFraction(const ProcessorGroup*,
             Ll[i] = L[i].length();
 
             L[i]/=Ll[i];
-            pSNdotL[i] = fabs(Dot(pSN,L[i]));
           }
 
-//          double dL1overdL0 = pSNdotL[maxDirP1]/(pSNdotL[maxDir]+1.e-100);
-//          double dL2overdL0 = pSNdotL[maxDirP2]/(pSNdotL[maxDir]+1.e-100);
-
-          deltaLength = pSN*d_dLdt*delT;
+//          deltaLength = pSN*d_dLdt*delT;
+          double T = pTemp[idx];
+          double dLdt = d_dLdt * d_A * exp(-1.3*d_Ea/(R*T));
+          deltaLength = pSN*dLdt*delT;
           for(int i=0;i<3;i++){
             deltaLength[i]/=dx[i];
             //cout << "deltaLength[" << i << "] = " << deltaLength[i] << endl;
@@ -173,45 +193,39 @@ void ParticleBasedDissolution::computeMassBurnFraction(const ProcessorGroup*,
             //cout << "L[" << i << "] = " << L[i] << endl;
           }
 
-/*
-          dL[maxDir] = d_dLdt*delT*(Ll[0]*Ll[1]*Ll[2])/
-                                   (Ll[maxDirP1]*Ll[maxDirP2]
-                               + dL1overdL0*Ll[maxDir]*Ll[maxDirP2]
-                               + dL2overdL0*Ll[maxDir]*Ll[maxDirP1]
-                               + 1.e-100);
-
-          dL[maxDirP1] = dL1overdL0*dL[maxDir];
-          dL[maxDirP2] = dL2overdL0*dL[maxDir];
-          for(int i=0;i<3;i++){
-          //cout << "dL[" << i << "] = " << dL[i] << endl;
-          }
-          L[maxDir]   *= (Ll[maxDir]   - dL[maxDir]);
-          L[maxDirP1] *= (Ll[maxDirP1] - dL[maxDirP1]);
-          L[maxDirP2] *= (Ll[maxDirP2] - dL[maxDirP2]);
-*/
-
           Matrix3 psizeNew = Matrix3(L[0].x(), L[1].x(), L[2].x(),
                                      L[0].y(), L[1].y(), L[2].y(),
                                      L[0].z(), L[1].z(), L[2].z());
 
           double massRatio = psizeNew.Determinant()/psize[idx].Determinant();
           pdeltaMassSurf[idx] = pmass[idx]*(1. - massRatio);
+          pSolidMass_new[idx] -= pdeltaMassSurf[idx];
           //cout << "pdeltaMassNewWay = " << pdeltaMass[idx] << endl;
-        } else {
-          pdeltaMassInt[idx] = d_rate*delT;
-          //pdeltaMass[idx] = 0.0;
         }
+        double pResRho = pResinMass[idx]/(pvolume[idx]*(1.-pPorosity[idx]));
+        if(pResRho > 0.){
+          double T = pTemp[idx];
+          double drho_dt = ((pResRho)/initResinDensity)*d_A * exp(-d_Ea/(R*T));
+          double rate = drho_dt*pvolume[idx];
+          pdeltaMassInt[idx] = min(pResinMass[idx], rate*delT);
+          pResinMass_new[idx] =  pResinMass[idx] - rate*delT;
+        } // if there's still resin left
+        pPorosity_new[idx] = 1. -
+           ((pResinMass_new[idx]+pSolidMass_new[idx])/pvolume[idx])/initDensity;
+//      pPorosity_new[idx] = max(0., min(1.0, 1.0 -
+//               ((pResinMass[idx]+pSolidMass[idx])/pvolume[idx])/initDensity));
       } // loop over particles
     } // materials
   } // patches
 }
 
-void ParticleBasedDissolution::addComputesAndRequiresMassBurnFrac(SchedulerP & sched,
-                                                      const PatchSet* patches,
-                                                      const MaterialSet* ms)
+void ParticleBasedDissolution::addComputesAndRequiresMassBurnFrac(
+                                                    SchedulerP & sched,
+                                                    const PatchSet* patches,
+                                                    const MaterialSet* ms)
 {
-  Task * t = scinew Task("ParticleBasedDissolution::computeMassBurnFraction", 
-                      this, &ParticleBasedDissolution::computeMassBurnFraction);
+  Task * t = scinew Task("ParticleBasedDissolution::computeMassBurnFraction",
+                  this, &ParticleBasedDissolution::computeMassBurnFraction);
   
   //const MaterialSubset* mss = ms->getUnion();
   Ghost::GhostType gnone = Ghost::None;
@@ -220,13 +234,20 @@ void ParticleBasedDissolution::addComputesAndRequiresMassBurnFrac(SchedulerP & s
   t->requiresVar(Task::OldDW, lb->delTLabel);
   t->requiresVar(Task::OldDW, lb->pXLabel,                  gnone);
   t->requiresVar(Task::OldDW, lb->pMassLabel,               gnone);
+  t->requiresVar(Task::OldDW, lb->pVolumeLabel,             gnone);
+  t->requiresVar(Task::OldDW, lb->pTemperatureLabel,        gnone);
   t->requiresVar(Task::NewDW, lb->pCurSizeLabel,            gnone);
   t->requiresVar(Task::OldDW, lb->pSizeLabel,               gnone);
   t->requiresVar(Task::NewDW, lb->gSurfNormLabel,           gac, 2);
-
+  t->requiresVar(Task::OldDW, lb->pResinMassLabel,          gnone);
+  t->requiresVar(Task::OldDW, lb->pSolidMassLabel,          gnone);
+  t->requiresVar(Task::OldDW, lb->pPorosityLabel,           gnone);
 
   t->modifiesVar(lb->pDeltaMassSurfLabel);
   t->modifiesVar(lb->pDeltaMassIntLabel);
+  t->modifiesVar(lb->pPorosityLabel_preReloc);
+  t->computesVar(lb->pResinMassLabel_preReloc);
+  t->computesVar(lb->pSolidMassLabel_preReloc);
 
   sched->addTask(t, patches, ms);
 }

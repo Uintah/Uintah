@@ -54,6 +54,10 @@ WARNING
         // Dissolution rate
         double d_dLdt;
         double d_rate;  // dM/dt
+        // For Arrhenius rates
+        double d_A;  // coefficient
+        double d_Ea;  // activation energy
+//        double d_CD;  // char density
 
       public:
          // Constructor

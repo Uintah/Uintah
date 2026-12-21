@@ -757,6 +757,7 @@ ParticleCreator::initializeParticle(const Patch* patch,
        } else {
         vol_frac_CC = (*obj)->getInitialData_double("volumeFraction");
         pvars.pmass[i] = matl->getInitialDensity()*pvars.pvolume[i]*vol_frac_CC;
+        pvars.pPorosity[i] = 1.0 - vol_frac_CC;
        }
       } catch (...) {
         vol_frac_CC = 1.0;       
@@ -773,6 +774,10 @@ ParticleCreator::initializeParticle(const Patch* patch,
   
   if(d_with_color){
     pvars.pcolor[i] = (*obj)->getInitialData_double("color");
+  }
+
+  if (d_flags->d_useParticleNormals) {
+    pvars.pnormal[i] = Vector(0.,1.,0.);
   }
 
   if(d_doScalarDiffusion){
@@ -1000,9 +1005,11 @@ void ParticleCreator::registerPermanentParticleState(MPMMaterial* matl)
     particle_state_preReloc.push_back(d_lb->pSolidMassLabel_preReloc);
     particle_state.push_back(d_lb->pResinMassLabel);
     particle_state_preReloc.push_back(d_lb->pResinMassLabel_preReloc);
-    particle_state.push_back(d_lb->pPorosityLabel);
-    particle_state_preReloc.push_back(d_lb->pPorosityLabel_preReloc);
   }
+  // Doing pyrolysis necessitates this, but it is needed for all materials
+  // If this gets merged into trunk, we need to make this an MPM flag for this
+  particle_state.push_back(d_lb->pPorosityLabel);
+  particle_state_preReloc.push_back(d_lb->pPorosityLabel_preReloc);
 }
 
 int

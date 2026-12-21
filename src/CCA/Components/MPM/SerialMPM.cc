@@ -1020,6 +1020,7 @@ void SerialMPM::scheduleApplyExternalLoads(SchedulerP& sched,
 
   if (flags->d_useLoadCurves || flags->d_useCBDI) {
     t->requiresVar(Task::OldDW,    lb->pXLabel,                  Ghost::None);
+    t->requiresVar(Task::OldDW,    lb->pMassLabel,               Ghost::None);
     t->requiresVar(Task::OldDW,    lb->pLoadCurveIDLabel,        Ghost::None);
     if(flags->d_useParticleNormals){
       t->requiresVar(Task::OldDW, lb->pNormalLabel,              Ghost::None);
@@ -1041,6 +1042,7 @@ void SerialMPM::scheduleApplyExternalLoads(SchedulerP& sched,
   t->computesVar(lb->pExternalHeatRateLabel_preReloc);
   t->computesVar(lb->pDeltaMassSurfLabel);
   t->computesVar(lb->pDeltaMassIntLabel);
+  t->computesVar(lb->pPorosityLabel_preReloc);
 
   sched->addTask(t, patches, matls);
 }
@@ -1075,6 +1077,7 @@ void SerialMPM::scheduleInterpolateParticlesToGrid(SchedulerP& sched,
                                                        gan,NGP);
   t->requiresVar(Task::OldDW, lb->pTemperatureLabel,      gan,NGP);
   t->requiresVar(Task::NewDW, lb->pCurSizeLabel,          gan,NGP);
+  t->requiresVar(Task::OldDW, lb->pPorosityLabel,         gan,NGP);
   if (flags->d_doingDissolution){
     t->requiresVar(Task::NewDW,lb->pSurfLabel_preReloc,   gan,NGP);
   }
@@ -1083,7 +1086,7 @@ void SerialMPM::scheduleInterpolateParticlesToGrid(SchedulerP& sched,
     t->requiresVar(Task::NewDW,  lb->pExternalForceCorner2Label,gan,NGP);
     t->requiresVar(Task::NewDW,  lb->pExternalForceCorner3Label,gan,NGP);
     t->requiresVar(Task::NewDW,  lb->pExternalForceCorner4Label,gan,NGP);
-    t->requiresVar(Task::OldDW,  lb->pLoadCurveIDLabel,gan,NGP);
+    t->requiresVar(Task::OldDW,  lb->pLoadCurveIDLabel,         gan,NGP);
   }
   if (flags->d_doScalarDiffusion) {
     t->requiresVar(Task::OldDW, lb->pStressLabel,              gan, NGP);
@@ -1321,6 +1324,7 @@ void SerialMPM::scheduleComputeInternalForce(SchedulerP& sched,
               Task::OutOfDomain, gnone);
   t->requiresVar(Task::OldDW,lb->pStressLabel,               gan,NGP);
   t->requiresVar(Task::OldDW,lb->pVolumeLabel,               gan,NGP);
+  t->requiresVar(Task::OldDW,lb->pPorosityLabel,             gan,NGP);
   t->requiresVar(Task::OldDW,lb->pXLabel,                    gan,NGP);
   t->requiresVar(Task::NewDW,lb->pCurSizeLabel,              gan,NGP);
 
@@ -1570,6 +1574,7 @@ void SerialMPM::scheduleInterpolateToParticlesAndUpdate(SchedulerP& sched,
   t->computesVar(lb->pTempPreviousLabel_preReloc); // for thermal stress
   t->computesVar(lb->pMassLabel_preReloc);
   t->computesVar(lb->pSizeLabel_preReloc);
+  t->computesVar(lb->pVolumeLabel_preReloc);
 
   if(flags->d_doScalarDiffusion) {
     t->requiresVar(Task::OldDW, lb->diffusion->pConcentration,     gnone     );
@@ -1688,7 +1693,7 @@ void SerialMPM::scheduleComputeParticleGradients(SchedulerP& sched,
   t->requiresVar(Task::OldDW, lb->pLocalizedMPMLabel,              gnone);
   t->requiresVar(Task::OldDW, lb->pTemperatureLabel,               gnone);
 
-  t->computesVar(lb->pVolumeLabel_preReloc);
+  t->modifiesVar(lb->pVolumeLabel_preReloc);
   t->computesVar(lb->pVelGradLabel_preReloc);
   t->computesVar(lb->pDeformationMeasureLabel_preReloc);
   t->computesVar(lb->pTemperatureGradientLabel_preReloc);
@@ -2605,7 +2610,6 @@ void SerialMPM::actuallyInitialize(const ProcessorGroup*,
                         (MPMMaterial*) m_materialManager->getMaterial("MPM", m);
       particleIndex numParticles = mpm_matl->createParticles(cellNAPID,
                                                              patch, new_dw);
-
       totalParticles+=numParticles;
       mpm_matl->getConstitutiveModel()->initializeCMData(patch,mpm_matl,new_dw);
 
@@ -2844,7 +2848,7 @@ void SerialMPM::interpolateParticlesToGrid(const ProcessorGroup*,
       // Create arrays for the particle data
       constParticleVariable<Point>  px;
       constParticleVariable<double> pmass, pvolume, pTemperature, pColor;
-      constParticleVariable<double> pexternalheatrate;
+      constParticleVariable<double> pexternalheatrate, pPorosity;
       constParticleVariable<Vector> pvelocity, pexternalforce;
       constParticleVariable<Point> pExternalForceCorner1, pExternalForceCorner2,
                                    pExternalForceCorner3, pExternalForceCorner4;
@@ -2864,6 +2868,7 @@ void SerialMPM::interpolateParticlesToGrid(const ProcessorGroup*,
       }
       old_dw->get(pvolume,        lb->pVolumeLabel,        pset);
       old_dw->get(pvelocity,      lb->pVelocityLabel,      pset);
+      old_dw->get(pPorosity,      lb->pPorosityLabel,      pset);
       if (flags->d_GEVelProj){
         old_dw->get(pVelGrad,     lb->pVelGradLabel,             pset);
         old_dw->get(pTempGrad,    lb->pTemperatureGradientLabel, pset);
@@ -3013,7 +3018,7 @@ void SerialMPM::interpolateParticlesToGrid(const ProcessorGroup*,
             }
             gmass[node]          += pmass[idx]                     * S[k];
             gvelocity[node]      += pmom                           * S[k];
-            gvolume[node]        += pvolume[idx]                   * S[k];
+            gvolume[node]        += pvolume[idx]*pPorosity[idx]    * S[k];
             if (flags->d_with_color) {
               gColor[node]       += pColor[idx]*pmass[idx]         * S[k];
             }
@@ -3439,12 +3444,9 @@ void SerialMPM::computeInternalForce(const ProcessorGroup*,
       // Create arrays for the particle position, volume
       // and the constitutive model
       constParticleVariable<Point>   px;
-      constParticleVariable<double>  pvol;
-      constParticleVariable<double>  p_pressure;
-      constParticleVariable<double>  p_q;
-      constParticleVariable<Matrix3> pstress;
-      constParticleVariable<Matrix3> psize;
-      constParticleVariable<Matrix3> pFOld;
+      constParticleVariable<double>  pvol, pPor;
+      constParticleVariable<double>  p_pressure, p_q;
+      constParticleVariable<Matrix3> pstress, psize, pFOld;
       NCVariable<Vector>             internalforce;
       NCVariable<Matrix3>            gstress;
       constNCVariable<double>        gvolume;
@@ -3455,6 +3457,7 @@ void SerialMPM::computeInternalForce(const ProcessorGroup*,
 
       old_dw->get(px,      lb->pXLabel,                      pset);
       old_dw->get(pvol,    lb->pVolumeLabel,                 pset);
+      old_dw->get(pPor,    lb->pPorosityLabel,              pset);
       old_dw->get(pstress, lb->pStressLabel,                 pset);
       new_dw->get(psize,   lb->pCurSizeLabel,                pset);
 
@@ -4212,7 +4215,6 @@ void SerialMPM::applyExternalLoads(const ProcessorGroup* ,
     }
   }
 
-
   // Loop thru patches to update external force vector
   for(int p=0;p<patches->size();p++){
     const Patch* patch = patches->get(p);
@@ -4232,13 +4234,16 @@ void SerialMPM::applyExternalLoads(const ProcessorGroup* ,
       constParticleVariable<Matrix3> pDeformationMeasure;
       ParticleVariable<Vector>       pExternalForce_new;
       ParticleVariable<double>       pExternalHeatRate_new;
-      ParticleVariable<double>       pDeltaMassSurf, pDeltaMassInt;
+      constParticleVariable<double>  pPor_old;
+      ParticleVariable<double>       pDeltaMassSurf, pDeltaMassInt, pPor_new;
       new_dw->allocateAndPut(pExternalForce_new,
-                             lb->pExtForceLabel_preReloc,            pset);
+                             lb->pExtForceLabel_preReloc,                 pset);
       new_dw->allocateAndPut(pExternalHeatRate_new,
-                             lb->pExternalHeatRateLabel_preReloc,    pset);
-      new_dw->allocateAndPut(pDeltaMassSurf, lb->pDeltaMassSurfLabel,pset);
-      new_dw->allocateAndPut(pDeltaMassInt,  lb->pDeltaMassIntLabel, pset);
+                             lb->pExternalHeatRateLabel_preReloc,         pset);
+      new_dw->allocateAndPut(pDeltaMassSurf, lb->pDeltaMassSurfLabel,     pset);
+      new_dw->allocateAndPut(pDeltaMassInt,  lb->pDeltaMassIntLabel,      pset);
+      new_dw->allocateAndPut(pPor_new,       lb->pPorosityLabel_preReloc, pset);
+      old_dw->get(pPor_old,                  lb->pPorosityLabel,          pset);
 
       // pExternalForce is either:
       //  set to zero (default)
@@ -4252,6 +4257,7 @@ void SerialMPM::applyExternalLoads(const ProcessorGroup* ,
          pExternalHeatRate_new[idx] = 0.;
          pDeltaMassSurf[idx] = 0.;
          pDeltaMassInt[idx] = 0.;
+         pPor_new[idx] = pPor_old[idx];
       }
 
       string mms_type = flags->d_mms_type;
@@ -4286,12 +4292,46 @@ void SerialMPM::applyExternalLoads(const ProcessorGroup* ,
 
         // Get the load curve data
         constParticleVariable<IntVector> pLoadCurveID;
+        constParticleVariable<double> pMass;
         ParticleVariable<IntVector> pLoadCurveID_new;
         // Recycle the loadCurveIDs
         old_dw->get(pLoadCurveID, lb->pLoadCurveIDLabel, pset);
+        old_dw->get(pMass,        lb->pMassLabel,        pset);
         new_dw->allocateAndPut(pLoadCurveID_new,
                                lb->pLoadCurveIDLabel_preReloc, pset);
+        constParticleVariable<Vector>  pNormal;
+        old_dw->get(pNormal,    lb->pNormalLabel,    pset);
         pLoadCurveID_new.copyData(pLoadCurveID);
+
+        // Move load curve to an adjacent particle when mass gets small
+        // This won't work across patches
+        // JIM
+        ParticleSubset::iterator iter = pset->begin();
+        for(;iter != pset->end(); iter++){
+          particleIndex idx = *iter;
+          if(pMass[idx] < 10.*flags->d_min_part_mass &&
+             pLoadCurveID[idx] != IntVector(0,0,0)){
+            double minDis = 9.e99;
+            particleIndex idxClose = idx;
+            ParticleSubset::iterator iterI = pset->begin();
+            for(;iterI != pset->end(); iterI++){
+//              double dis=fabs(Dot((px[idx]-px[*iterI]),pNormal[idx]));
+              double dis=(px[idx]-px[*iterI]).length2();
+              if(dis < minDis && idx!=*iterI && 
+                 pLoadCurveID[*iterI] == IntVector(0,0,0)){
+                minDis = dis;
+                idxClose = *iterI;
+              }
+            } // inner loop over particles
+            cout << "idx = " << idx << endl;
+            cout << "pLoadCurveID = " << pLoadCurveID[idx] << endl;
+            cout << "idxClose = " << idxClose << endl;
+            cout << "minDis = " << minDis << endl;
+            pLoadCurveID_new[idxClose]=pLoadCurveID[idx];
+            cout << "pLoadCurveID_new = " << pLoadCurveID_new[idxClose] << endl;
+            pLoadCurveID_new[idx]=IntVector(0,0,0);
+          } // if mass is getting small
+        } // outer loop over particles
 
         // Get the load curve data
         if(do_PressureBCs){
@@ -4923,7 +4963,7 @@ void SerialMPM::interpolateToParticlesAndUpdate(const ProcessorGroup*,
       ParticleVariable<Point> pxnew;
       ParticleVariable<Vector> pvelnew, pdispnew,pNormalNew;
       ParticleVariable<Matrix3> psizeNew;
-      ParticleVariable<double> pmassNew,pTempNew;
+      ParticleVariable<double> pmassNew,pTempNew,pVolume;
       ParticleVariable<long64> pids_new;
       constParticleVariable<double> pSurf, pDeltaMassSrf, pDeltaMassInt;
 
@@ -4972,6 +5012,7 @@ void SerialMPM::interpolateToParticlesAndUpdate(const ProcessorGroup*,
       new_dw->allocateAndPut(pmassNew,   lb->pMassLabel_preReloc,         pset);
       new_dw->allocateAndPut(pTempPreNew,lb->pTempPreviousLabel_preReloc, pset);
       new_dw->allocateAndPut(pTempNew,   lb->pTemperatureLabel_preReloc,  pset);
+      new_dw->allocateAndPut(pVolume,    lb->pVolumeLabel_preReloc,       pset);
 
       //Carry forward ParticleID and pSize
       old_dw->get(pids,                lb->pParticleIDLabel,          pset);
@@ -4980,6 +5021,7 @@ void SerialMPM::interpolateToParticlesAndUpdate(const ProcessorGroup*,
       new_dw->allocateAndPut(pids_new, lb->pParticleIDLabel_preReloc, pset);
       new_dw->allocateAndPut(psizeNew, lb->pSizeLabel_preReloc,       pset);
       pids_new.copyData(pids);
+      pVolume.copyData(pVolumeOld);
 
       //Carry forward color particle (debugging label)
       if (flags->d_with_color) {
@@ -5099,19 +5141,17 @@ void SerialMPM::interpolateToParticlesAndUpdate(const ProcessorGroup*,
         pTempNew[idx]    = pTemperature[idx] + tempRate*delT;
         pTempPreNew[idx] = pTemperature[idx]; // for thermal stress
         if (flags->d_doingDissolution){
-          double pSNL = pSN.length();
-          double isotropic_shrinkage=(pmass[idx]-pDeltaMassInt[idx])/pmass[idx];
           // if the pDeltaMasses are 0, then the mass and size are carried forward
           pmassNew[idx] = pmass[idx];
           psizeNew[idx] = psize[idx];
           // isotropic particle shrinkage from, e.g., pyrolysis
           pmassNew[idx]    = Max(pmassNew[idx] - pDeltaMassInt[idx], 0.);
-          psizeNew[idx]    = isotropic_shrinkage*psize[idx];
           // if surface particle, deal with pDeltaMassSrf
           // surface retreat due to, e.g., ablation
           if(pSurf[idx]>=0.99 && pDeltaMassSrf[idx]>0.0){
 
             // Normalize particle surface normal
+            double pSNL = pSN.length();
             pSN /= (pSNL + 1.e-100);
             int maxDir = 0; double maxComp=fabs(pSN.x());
             for(int i = 1; i<3; i++){
@@ -5154,7 +5194,8 @@ void SerialMPM::interpolateToParticlesAndUpdate(const ProcessorGroup*,
             psizeNew[idx] = Matrix3(L[0].x(), L[1].x(), L[2].x(),
                                     L[0].y(), L[1].y(), L[2].y(),
                                     L[0].z(), L[1].z(), L[2].z());
-            psizeNew[idx]*=isotropic_shrinkage;
+            pVolume[idx] = pVolumeOld[idx]*
+                         (psizeNew[idx].Determinant()/psize[idx].Determinant());
 
             Vector deltaPos = 0.5*Vector(dL[0]*dx.x()*pSN.x(),
                                          dL[1]*dx.y()*pSN.y(),
@@ -5255,11 +5296,11 @@ void SerialMPM::computeParticleGradients(const ProcessorGroup*,
       old_dw->get(pmass,        lb->pMassLabel,                      pset);
       new_dw->get(pmassNew,     lb->pMassLabel_preReloc,             pset);
       old_dw->get(pFOld,        lb->pDeformationMeasureLabel,        pset);
-      old_dw->get(pVolumeOld,   lb->pVolumeLabel,                    pset);
+//      old_dw->get(pVolumeOld,   lb->pVolumeLabel,                    pset);
       old_dw->get(pLocalized,   lb->pLocalizedMPMLabel,              pset);
       old_dw->get(pTemperature, lb->pTemperatureLabel,               pset);
 
-      new_dw->allocateAndPut(pvolume,    lb->pVolumeLabel_preReloc,       pset);
+      new_dw->getModifiable(pvolume,     lb->pVolumeLabel_preReloc,       pset);
       new_dw->allocateAndPut(pVelGrad,   lb->pVelGradLabel_preReloc,      pset);
       new_dw->allocateAndPut(pTempGrad,  lb->pTemperatureGradientLabel_preReloc,
                                                                           pset);
@@ -5362,7 +5403,10 @@ void SerialMPM::computeParticleGradients(const ProcessorGroup*,
 
         double J   =pFNew[idx].Determinant();
         double JOld=pFOld[idx].Determinant();
-        pvolume[idx]=pVolumeOld[idx]*(J/JOld)*(pmassNew[idx]/pmass[idx]);
+        // This is the volume change due to deformation.
+        // Volume change due to change in particle mass was
+        // included in interpolateToParticlesAndUpdate
+        pvolume[idx]*=(J/JOld);
 
          // stressfree conditions HK - GK - MJ
         double rho_org = mpm_matl->getInitialDensity();
