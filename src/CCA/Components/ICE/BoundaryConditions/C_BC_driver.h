@@ -26,7 +26,6 @@
 #define ICE_BOUNDARYCONDITIONS_C_BC_DRIVER_H
 
 #include <CCA/Components/ICE/BoundaryConditions/CustomBC.h>
-#include <CCA/Components/ICE/BoundaryConditions/microSlipBCs.h>
 
 #include <Core/Grid/MaterialManagerP.h>
 
@@ -43,21 +42,12 @@ namespace Uintah {
   struct customBC_globalVars {
 
     customBC_globalVars() {
-      slip              = nullptr;
-
-      usingMicroSlipBCs   = false;
       applyHydrostaticPress = true;
       d_gravity         = Vector(0,0,0);
 
     };
     
     ~customBC_globalVars() {};
-    
-    // Micro slip boundary conditions
-    bool usingMicroSlipBCs;
-    slip_globalVars* slip;
-    
-
     
     MaterialManagerP materialManager;
     Vector d_gravity;
@@ -72,10 +62,6 @@ namespace Uintah {
   struct customBC_localVars {
 
     customBC_localVars() {
-      
-      slip        = nullptr;
-      
-      setMicroSlipBcs   = false;
       recursiveTask     = false;
     };
     
@@ -84,12 +70,6 @@ namespace Uintah {
     // are tasks recursive
     bool recursiveTask;
     
-    // Micro slip boundary conditions
-    bool setMicroSlipBcs;
-    slip_localVars* slip;
-    
-    
-
     // per-task data of the custom BCs made by the CustomBCFactory:
     // customStates[i] belongs to customBC_globalVars::customBCs[i] and is
     // nullptr if that BC is not set in this task

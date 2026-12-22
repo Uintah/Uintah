@@ -976,9 +976,7 @@ void LodiBC::addRequires( Task                 * t,
     t->requiresVar(Task::OldDW, lb->temp_CCLabel, ice_matls, gn);
     t->requiresVar(Task::OldDW, lb->vel_CCLabel,  ice_matls, gn);
 #endif
-
-    t->computesVar(lb->vel_CC_XchangeLabel);
-    t->computesVar(lb->temp_CC_XchangeLabel);
+    // vel_CC_Xchange, temp_CC_Xchange: computesRequires_CustomBCs adds the computes
   }
   else if(where == TaskName::Advection){
     setsLodi = true;

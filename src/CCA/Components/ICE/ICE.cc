@@ -120,7 +120,6 @@ ICE::ICE(const ProcessorGroup* myworld,
 
   d_customInitialize_basket  = scinew customInitialize_basket();
   d_BC_globalVars           = scinew customBC_globalVars();
-  d_BC_globalVars->slip     =  scinew slip_globalVars();
 }
 
 //______________________________________________________________________
@@ -133,7 +132,6 @@ ICE::~ICE()
   VarLabel::destroy(hypre_solver_label);
 #endif
   delete d_customInitialize_basket;
-  delete d_BC_globalVars->slip;
   delete d_BC_globalVars;
   delete d_conservationTest;
   delete lb;
@@ -429,8 +427,6 @@ void ICE::problemSetup( const ProblemSpecP     & prob_spec,
   bool periodicDomain = (periodic.x() == 1 && periodic.y() == 1 && periodic.z() == 1);
 
   if( periodicDomain == false ){
-
-    d_BC_globalVars->usingMicroSlipBCs  =  read_MicroSlip_BC_inputs(prob_spec,  d_BC_globalVars->slip);
 
     d_BC_globalVars->customBCs = CustomBCFactory::create( prob_spec, m_materialManager, grid );
 

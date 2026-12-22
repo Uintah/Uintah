@@ -25,88 +25,126 @@
 #ifndef ICE_BOUNDARYCONDITIONS_MICROSLIP_H
 #define ICE_BOUNDARYCONDITIONS_MICROSLIP_H
 
-#include <CCA/Components/ICE/Core/ICE_Tasks.h>
-#include <CCA/Ports/DataWarehouse.h>
-#include <CCA/Components/ICE/Core/ICELabel.h>
-#include <Core/Grid/Patch.h>
-#include <Core/Grid/Level.h>
-#include <Core/Grid/MaterialManagerP.h>
-#include <Core/Grid/Variables/VarTypes.h>
-#include <Core/Grid/Variables/CCVariable.h>
-#include <typeinfo>
+#include <CCA/Components/ICE/BoundaryConditions/CustomBC.h>
+#include <Core/ProblemSpec/ProblemSpecP.h>
 
 namespace Uintah {
 
+  class ICEMaterial;
+
   enum SLIPMODEL {FIRST_ORDER, SECOND_ORDER_DEISSLER, SECOND_ORDER_KARNIADAKIS_BESKOK};
-                     
-  //_____________________________________________________________
-  // This struct contains misc. variables that are carried around
-  struct slip_globalVars{
-    double alpha_momentum;        // momentum accommidation coeff
-    double alpha_temperature;     // temperature accomidation coeff.
-    SLIPMODEL SlipModel;          // which slip model  Deissler, Karniadakis-Beskok'
-    bool        CreepFlow;        // include creep flow in the velocity calculation
+
+  //______________________________________________________________________
+  //  Micro slip boundary conditions: the velocity slip and temperature
+  //  jump of a rarefied gas at a wall, first or second order, with
+  //  optional thermal creep.
+  //      velocity      tangential: the wall velocity + slip (+ creep)
+  //                    normal:     the wall velocity.  The wall is
+  //                                impermeable: the CC and the FC normal
+  //                                velocities are the normal component of
+  //                                the BC value.
+  //      temperature   the wall temperature + the temperature jump
+  //  Input, in <Grid><BoundaryConditions>:
+  //      <microSlip>
+  //        <alpha_momentum>, <alpha_temperature>, <CreepFlow>
+  //        <SlipModel type = "FirstOrder", "SecondOrder_Deissler" or
+  //                          "SecondOrder_Karniadakis-Beskok"/>
+  //      </microSlip>
+  //  and <BCType var = "slip"> for the Velocity and Temperature on the
+  //  walls.  For one-material ICE problems: the BC uses the first ICE
+  //  material.
+  //
+  //  The CC variables are set in the CC_Exchange and Advection tasks, the
+  //  FC velocities in every task.  Not set during the initialization.
+  //
+  //  Reference: J. van Rij, T. Harman, T. Ameel, "The effect of creep flow
+  //  on two-dimensional isoflux microchannels", ICNMM2006-96150, 2006.
+  class MicroSlipBC : public CustomBC {
+  public:
+    MicroSlipBC( const ProblemSpecP & prob_spec,
+                 MaterialManagerP   & materialManager );
+
+    virtual ~MicroSlipBC();
+
+    virtual bool handles( const std::string & bcKind ) const;
+
+    virtual void addRequires( Task                 * task,
+                              const TaskName         where,
+                              ICELabel             * lb,
+                              const MaterialSubset * ice_matls,
+                              const bool             recursiveTask ) const;
+
+    virtual std::unique_ptr<CustomBC_TaskState> getVars( const CustomBC_TaskInfo & info ) const;
+
+    virtual void preprocess( const CustomBC_TaskInfo & info,
+                             CustomBC_TaskState      * state ) const;
+
+    virtual int setVelocity_CC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                CCVariable<Vector>   & vel_CC,
+                                const std::string    & desc,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const Vector         & bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setTemperature_CC( const Patch          * patch,
+                                   const Patch::FaceType  face,
+                                   CCVariable<double>   & temp_CC,
+                                   Iterator             & bound_ptr,
+                                   const std::string    & bcKind,
+                                   const double           bcValue,
+                                   CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCXVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCYVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCZVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    // slip is never a pressure BC: the constructor rejects it
+    virtual bool isPressureDirichlet() const;
+
+    // the slip BCs read vel_CC_Xchange and temp_CC_Xchange in the CC exchange
+    virtual bool needsXchangeVars() const;
+
+  private:
+    // true if this face of the patch uses the slip BCs
+    bool isMicroSlipFace( const Patch           * patch,
+                          const Patch::FaceType   face ) const;
+
+    template<class T>
+    int setVelocity_FC_T( const Patch          * patch,
+                          const Patch::FaceType  face,
+                          T                    & vel_FC,
+                          Iterator             & bound_ptr,
+                          const double           bcValue ) const;
+
+    double        d_alpha_momentum;       // momentum accommodation coefficient
+    double        d_alpha_temperature;    // thermal accommodation coefficient
+    SLIPMODEL     d_slipModel;            // first order, Deissler, Karniadakis-Beskok
+    bool          d_creepFlow;            // include creep flow in the velocity
+    ICEMaterial * d_ice_matl;             // the material of the BC
+    int           d_matl_indx;            // its DataWarehouse index
   };
-
-  //____________________________________________________________
-  // This struct contains the additional variables required to compute
-  // mean free path and the gradients
-  struct slip_localVars{
-    constCCVariable<double> rho_CC;
-    constCCVariable<Vector> vel_CC;
-    constCCVariable<double> temp_CC;
-    constCCVariable<double> press_CC;
-    constCCVariable<double> gamma;
-    constCCVariable<double> specific_heat;
-    constCCVariable<double> thermalCond;
-    constCCVariable<double> viscosity;
-    CCVariable<double> lamda;             //  mean free path
-    double alpha_momentum;                //  momentum accomodation coefficient
-    double alpha_temperature;             //  thermal accomodation coefficient
-    SLIPMODEL SlipModel;                  //  slip model
-    bool   CreepFlow;                     //  include creep flow, or not
-  };
-
-  bool read_MicroSlip_BC_inputs(const ProblemSpecP&,
-                                slip_globalVars* gv);
-
-  void addRequires_MicroSlip(Task                 * t,
-                             const ICE_Tasks::TaskName where,
-                             ICELabel             * lb,
-                             const MaterialSubset * ice_matls,
-                             slip_globalVars      * sv);
-
-
-  void preprocess_MicroSlip_BCs(DataWarehouse     * old_dw,
-                                DataWarehouse     * new_dw,
-                                ICELabel          * lb,
-                                const Patch       * patch,
-                                const ICE_Tasks::TaskName where,
-                                const int           indx,
-                                MaterialManagerP  & materialManager,
-                                bool              & setSlipBcs,
-                                slip_localVars    * lv,
-                                slip_globalVars   * gv);
-
-  bool is_MicroSlip_face(const Patch      * patch,
-                         Patch::FaceType    face,
-                         MaterialManagerP & materialManager);
-
-  int set_MicroSlipVelocity_BC(const Patch          * patch,
-                              const Patch::FaceType   face,
-                              CCVariable<Vector>    & vel_CC,
-                              const std::string     & var_desc,
-                              Iterator              & bound_ptr,
-                              const std::string     & bc_kind,
-                              const Vector            wall_velocity,
-                              slip_localVars        * lv);
-
-  int  set_MicroSlipTemperature_BC(const Patch          * patch,
-                                   const Patch::FaceType   face,
-                                   CCVariable<double>    & temp_CC,
-                                   Iterator              & bound_ptr,
-                                   const std::string     & bc_kind,
-                                   const double            wall_temperature,
-                                   slip_localVars        * lv);
 } // End namespace Uintah
+
 #endif

@@ -25,7 +25,9 @@
 
 #include <CCA/Components/ICE/BoundaryConditions/C_BC_driver.h>
 
+#include <Core/Grid/Level.h>
 #include <Core/Grid/Patch.h>
+#include <Core/Grid/Variables/VarTypes.h>
 
 #include <utility>
 
@@ -43,15 +45,19 @@ void computesRequires_CustomBCs(Task          * t,
                                 const MaterialSubset  * ice_matls,
                                 customBC_globalVars   * gv,
                                 const bool recursiveTask)
-{   
-  if( gv->usingMicroSlipBCs ){     // MicroSlip          
-    addRequires_MicroSlip( t, where,  lb, ice_matls, gv->slip);
-  }
-
+{
   //__________________________________
   //  custom BCs made by the CustomBCFactory
   for( const auto & bc : gv->customBCs ){
     bc->addRequires( t, where, lb, ice_matls, recursiveTask );
+  }
+
+  //__________________________________
+  //  the exchange model puts vel_CC_Xchange and temp_CC_Xchange for the
+  //  BCs that read them.  Declared here, once, not by each BC.
+  if( where == TaskName::CC_Exchange && needsXchangeVars( gv ) ){
+    t->computesVar( lb->vel_CC_XchangeLabel );
+    t->computesVar( lb->temp_CC_XchangeLabel );
   }
 }
 //______________________________________________________________________
@@ -75,7 +81,7 @@ void scheduleTasks_CustomBCs( SchedulerP          & sched,
 //______________________________________________________________________
 bool needsXchangeVars( const customBC_globalVars * gv )
 {
-  bool needs = gv->usingMicroSlipBCs;           // microSlip: not a CustomBC yet
+  bool needs = false;
 
   for( const auto & bc : gv->customBCs ){
     if( bc->needsXchangeVars() ){
@@ -106,19 +112,6 @@ void preprocess_CustomBCs(const TaskName  where,
   old_dw->get(delT, lb->delTLabel, level);
    
   //__________________________________
-  //  micro slip boundary conditions
-  if( gv->usingMicroSlipBCs ){  
-    lv->slip = scinew slip_localVars();
-    
-    preprocess_MicroSlip_BCs( old_dw, new_dw, lb, patch, where,
-                              indx,  
-                              gv->materialManager,
-                              lv->setMicroSlipBcs,
-                              lv->slip, 
-                              gv->slip);        
-  }
-
-  //__________________________________
   //  custom BCs made by the CustomBCFactory
   CustomBC_TaskInfo info;
   info.where         = where;
@@ -148,13 +141,6 @@ void preprocess_CustomBCs(const TaskName  where,
 void delete_CustomBCs(customBC_globalVars* gv,
                       customBC_localVars* lv)
 {
-  if( gv->usingMicroSlipBCs ){  
-    if( lv->slip ) {
-      delete lv->slip;
-    }
-  }
-  
-  
   delete lv;                // also deletes the custom BCs' task states
 }
 

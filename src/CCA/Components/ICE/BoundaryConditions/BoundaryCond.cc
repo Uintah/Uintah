@@ -776,13 +776,6 @@ void setBC(CCVariable<double>& var_CC,
                                     bc_kind, bc_value, customState );
         }
         //__________________________________
-        //  Custom Boundary Conditions
-        else if ( desc == "Temperature" && localVars->setMicroSlipBcs) {
-          nCells += set_MicroSlipTemperature_BC( patch,face,var_CC,
-                                                 bound_ptr, bc_kind, bc_value,
-                                                 localVars->slip );
-        }
-        //__________________________________
         // Temperature and Gravity and ICE Matls
         // -Ignore this during intialization phase,
         //  since we backout the temperature field
@@ -917,13 +910,6 @@ void setBC(CCVariable<Vector>     & var_CC,
         else if ( customBC ) {
           nCells += setCustomBC_CC( customBC, patch, face, var_CC, desc, bound_ptr,
                                     bc_kind, bc_value, customState );
-        }
-        //__________________________________
-        //  Custom Boundary Conditions
-        else if ( localVars->setMicroSlipBcs ) {
-          nCells += set_MicroSlipVelocity_BC( patch,face,var_CC,desc,
-                                              bound_ptr, bc_kind, bc_value,
-                                              localVars->slip );
         }
         //__________________________________
         //  debugging
