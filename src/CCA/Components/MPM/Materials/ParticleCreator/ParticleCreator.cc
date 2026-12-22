@@ -49,6 +49,7 @@
 #include <Core/Grid/Box.h>
 #include <Core/Grid/Variables/CellIterator.h>
 #include <Core/Grid/Patch.h>
+#include <Core/Math/Gaussian.h>
 
 #include <iostream>
 
@@ -174,6 +175,9 @@ ParticleCreator::createParticles(MPMMaterial* matl,
 
     // Loop over all of the particles whose positions we know from
     // countAndCreateParticles, initialize the remaining variables
+
+//    Gaussian gaussGen(0.1, 0.05, 77, 1.0, DBL_MAX);
+
     vector<Point>::const_iterator itr;
     for(itr=vars.d_object_points[*obj].begin();
         itr!=vars.d_object_points[*obj].end(); ++itr){
@@ -193,6 +197,8 @@ ParticleCreator::createParticles(MPMMaterial* matl,
 
       // This initializes the remaining particle values
       initializeParticle(patch,obj,matl,*itr,cell_idx,pidx,cellNAPID, pvars);
+
+//      pvars.pPorosity[pidx] = fabs(gaussGen.rand(pvars.pvolume[pidx]));
 
       // If the particle is on the surface and if there is
       // a physical BC attached to it then mark with the 
