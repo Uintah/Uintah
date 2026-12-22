@@ -199,9 +199,6 @@ using namespace ExchangeModels;
                                                    const MaterialSubset*,
                                                    const MaterialSet*);
 
-      void scheduleMaxMach_on_Lodi_BC_Faces(SchedulerP&,
-                                            const LevelP&,
-                                            const MaterialSet*);
 
       void computesRequires_AMR_Refluxing(Task* t,
                                           const MaterialSet* ice_matls);
@@ -509,11 +506,6 @@ using namespace ExchangeModels;
                                            DataWarehouse*,
                                            DataWarehouse*);
 
-      void maxMach_on_Lodi_BC_Faces(const ProcessorGroup*,
-                                    const PatchSubset* patches,
-                                    const MaterialSubset* matls,
-                                    DataWarehouse* old_dw,
-                                    DataWarehouse* new_dw);
 
       void advectAndAdvanceInTime(const ProcessorGroup*,
                                   const PatchSubset* patches,

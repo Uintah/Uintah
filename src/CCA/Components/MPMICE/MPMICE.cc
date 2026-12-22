@@ -388,7 +388,7 @@ MPMICE::scheduleTimeAdvance(const LevelP& inlevel, SchedulerP& sched)
     const LevelP& ice_level = inlevel->getGrid()->getLevel(l);
     d_ice->scheduleComputeThermoTransportProperties(sched, ice_level,ice_matls);
 
-    d_ice->scheduleMaxMach_on_Lodi_BC_Faces(        sched, ice_level,ice_matls);
+    scheduleTasks_CustomBCs(                        sched, ice_level,ice_matls, Ilb, d_ice->d_BC_globalVars);
   }
 
   // diagnostic task

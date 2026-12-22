@@ -957,7 +957,7 @@ void SlipExch::addExch_Vel_Temp_CC(const ProcessorGroup * pg,
 
     //__________________________________
     //  Boundary Condition Code
-    if( BC_globalVars->usingLodi || BC_globalVars->usingMicroSlipBCs){
+    if( needsXchangeVars( BC_globalVars ) ){
 
       std::vector<CCVariable<double> > temp_CC_Xchange(d_numMatls);
       std::vector<CCVariable<Vector> > vel_CC_Xchange(d_numMatls);

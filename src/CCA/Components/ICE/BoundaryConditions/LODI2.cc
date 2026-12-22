@@ -25,15 +25,19 @@
 #include <CCA/Components/ICE/BoundaryConditions/LODI2.h>
 #include <CCA/Components/ICE/BoundaryConditions/C_BC_driver.h>
 #include <CCA/Components/ICE/Materials/ICEMaterial.h>
+#include <CCA/Ports/Scheduler.h>
 #include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/BoundaryConditions/BCUtils.h>
 #include <Core/Grid/BoundaryConditions/BCData.h>
 #include <Core/Grid/BoundaryConditions/BCDataArray.h>
 #include <Core/Grid/BoundaryConditions/BCGeomBase.h>
+#include <Core/Grid/DbgOutput.h>
 #include <Core/Grid/Grid.h>
 #include <Core/Grid/MaterialManager.h>
 #include <Core/Grid/Variables/CellIterator.h>
+#include <Core/Grid/Task.h>
 #include <Core/Grid/Variables/VarTypes.h>
+#include <Core/Math/MinMax.h>
 #include <Core/Parallel/Parallel.h>
 #include <Core/Util/DebugStream.h>
 
@@ -2327,10 +2331,113 @@ bool LodiBC::isPressureDirichlet() const
 
 //______________________________________________________________________
 //
-const Lodi_globalVars *
-LodiBC::getGlobalVars() const
+bool LodiBC::needsXchangeVars() const
 {
-  return &d_lodi;
+  return true;
+}
+
+//______________________________________________________________________
+//
+bool LodiBC::isLodiFace( const Patch          * patch,
+                         const Patch::FaceType  face ) const
+{
+  bool onLodiFace = Uintah::isLodiFace( patch, face, &d_lodi );
+  return onLodiFace;
+}
+
+/* _____________________________________________________________________
+ Function~  scheduleTasks--
+ Purpose~   compute the maxMach on the LODI faces, from the old timestep
+_____________________________________________________________________*/
+void LodiBC::scheduleTasks( SchedulerP        & sched,
+                            const LevelP      & level,
+                            const MaterialSet * ice_matls,
+                            ICELabel          * lb )
+{
+  printSchedule( level, cout_doing, "LodiBC::scheduleTasks (maxMach)" );
+
+  Task* t = scinew Task( "LodiBC::maxMach", this, &LodiBC::maxMach, lb );
+
+  t->requiresVar( Task::OldDW, lb->vel_CCLabel,        Ghost::None );
+  t->requiresVar( Task::OldDW, lb->speedSound_CCLabel, Ghost::None );
+
+  for( size_t i = 0; i < d_lodi.LodiFaces.size(); i++ ){
+    const VarLabel* V_Label = getMaxMach_face_VarLabel( d_lodi.LodiFaces[i], lb );
+    t->computesVar( V_Label, ice_matls->getUnion() );
+  }
+  sched->addTask( t, level->eachPatch(), ice_matls );
+}
+
+/* _____________________________________________________________________
+ Function~  maxMach--
+ Purpose~   the max mach number on each LODI face.  Every patch computes
+            a maxMach, even off the boundary: reduction variables can't
+            use patch subsets yet.
+_____________________________________________________________________*/
+void LodiBC::maxMach( const ProcessorGroup *,
+                      const PatchSubset    * patches,
+                      const MaterialSubset * /* matls */,
+                      DataWarehouse        * old_dw,
+                      DataWarehouse        * new_dw,
+                      ICELabel             * lb )
+{
+  const Level* level = getLevel( patches );
+
+  for( int p = 0; p < patches->size(); p++ ){
+    const Patch* patch = patches->get( p );
+
+    printTask( patches, patch, cout_doing, "LodiBC::maxMach" );
+
+    unsigned int numAllMatls = d_materialManager->getNumMatls();
+
+    std::vector<constCCVariable<Vector> > vel_CC( numAllMatls );
+    std::vector<constCCVariable<double> > speedSound( numAllMatls );
+
+    for( unsigned int m = 0; m < numAllMatls; m++ ){
+      Material* matl = d_materialManager->getMaterial( m );
+      int indx = matl->getDWIndex();
+      ICEMaterial* ice_matl = dynamic_cast<ICEMaterial*>( matl );
+
+      if( ice_matl ){
+        old_dw->get( vel_CC[m],     lb->vel_CCLabel,        indx, patch, Ghost::None, 0 );
+        old_dw->get( speedSound[m], lb->speedSound_CCLabel, indx, patch, Ghost::None, 0 );
+      }
+    }
+
+    //__________________________________
+    //  maxMach on each LODI face, ICE matls only
+    for( size_t f = 0; f < d_lodi.LodiFaces.size(); f++ ){
+      Patch::FaceType face = d_lodi.LodiFaces[f];
+      double maxMach = 0.0;
+
+      if( !isLodiFace( patch, face ) ){
+        continue;
+      }
+
+      // only the boundary cells in the LODI portion(s) of this face
+      std::vector<IntVector> lodiCells;
+      getLodiFaceCells( patch, face, d_lodi.iceMatl_indx, lodiCells );
+
+      for( unsigned int m = 0; m < numAllMatls; m++ ){
+        Material* matl = d_materialManager->getMaterial( m );
+        int indx = matl->getDWIndex();
+        ICEMaterial* ice_matl = dynamic_cast<ICEMaterial*>( matl );
+
+        if( !ice_matl ){
+          continue;
+        }
+
+        for( unsigned int i = 0; i < lodiCells.size(); i++ ){
+          IntVector c = lodiCells[i];
+          maxMach = Max( maxMach, vel_CC[m][c].length()/speedSound[m][c] );
+        }
+
+        const VarLabel* V_Label = getMaxMach_face_VarLabel( face, lb );
+
+        new_dw->put( max_vartype( maxMach ), V_Label, level, indx );
+      }
+    }
+  }
 }
 
 /* ---------------------------------------------------------------------
@@ -2408,15 +2515,12 @@ bool isLodiBC( const customBC_globalVars * gv,
 }
 
 //______________________________________________________________________
-//  the LodiBC made by the factory, for the tasks outside of the BCs
-void setLodiGlobalVars( customBC_globalVars * gv )
+//  the LodiBC made by the factory; nullptr if no face uses LODI
+const LodiBC *
+findLodiBC( const customBC_globalVars * gv )
 {
   const LodiBC* lodiBC = dynamic_cast<const LodiBC*>( findCustomBC( gv, "LODI" ) );
-
-  if( lodiBC ){
-    gv->usingLodi = true;
-    gv->lodi      = lodiBC->getGlobalVars();
-  }
+  return lodiBC;
 }
 
 }  // using namespace Uintah

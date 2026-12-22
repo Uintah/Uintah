@@ -642,7 +642,7 @@ SPICE::scheduleTimeAdvance( const LevelP & level,
     d_ice->d_turbulence->scheduleComputeVariance(sched, patches, ice_matls);
   }
 
-  d_ice->scheduleMaxMach_on_Lodi_BC_Faces( sched, level,   ice_matls);
+  scheduleTasks_CustomBCs( sched, level,   ice_matls, lb, d_ice->d_BC_globalVars);
 
   scheduleFluidChain( sched, level, false );
 
@@ -7455,12 +7455,12 @@ SPICE::pitchOuterLoop( const ProcessorGroup * pg,
 
   if( d_recompilePitchSched ){
     d_pitchSched->initialize(3, 1);
-    // matches scheduleTimeAdvance's own ordering (maxMach BEFORE the
-    // chain): computesRequires_CustomBCs wires maxMach_<face> into several
-    // of scheduleFluidChain's own tasks when usingLodi, so it must be
+    // matches scheduleTimeAdvance's own ordering (custom BC tasks BEFORE
+    // the chain): with LODI, computesRequires_CustomBCs wires maxMach_<face>
+    // into several of scheduleFluidChain's own tasks, so it must be
     // computed in THIS (sub-graph) NewDW every recompile, not reused from
     // the main graph's k=0 value.
-    d_ice->scheduleMaxMach_on_Lodi_BC_Faces(   d_pitchSched, level,  ice_matls );
+    scheduleTasks_CustomBCs(   d_pitchSched, level,  ice_matls, lb, d_ice->d_BC_globalVars );
     if( d_pitchChainHook ){
       d_pitchChainHook( d_pitchSched, level );   // FSPICE: gas-only chain, frozen solid
     } else {

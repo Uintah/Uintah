@@ -26,7 +26,6 @@
 #define ICE_BOUNDARYCONDITIONS_C_BC_DRIVER_H
 
 #include <CCA/Components/ICE/BoundaryConditions/CustomBC.h>
-#include <CCA/Components/ICE/BoundaryConditions/LODI2.h>
 #include <CCA/Components/ICE/BoundaryConditions/microSlipBCs.h>
 
 #include <Core/Grid/MaterialManagerP.h>
@@ -44,10 +43,8 @@ namespace Uintah {
   struct customBC_globalVars {
 
     customBC_globalVars() {
-      lodi              = nullptr;
       slip              = nullptr;
 
-      usingLodi           = false;
       usingMicroSlipBCs   = false;
       applyHydrostaticPress = true;
       d_gravity         = Vector(0,0,0);
@@ -55,11 +52,6 @@ namespace Uintah {
     };
     
     ~customBC_globalVars() {};
-    
-    // LODI boundary conditions: the inputs of the LodiBC in customBCs,
-    // for the tasks outside of the BCs (maxMach, exchange).  Not owned.
-    bool usingLodi;
-    const Lodi_globalVars* lodi;
     
     // Micro slip boundary conditions
     bool usingMicroSlipBCs;
@@ -136,6 +128,17 @@ namespace Uintah {
                                   const customBC_localVars  * local,
                                   const std::string         & bcKind,
                                   CustomBC_TaskState       *& state );
+
+   // schedule the tasks of the custom BCs made by the CustomBCFactory
+   void scheduleTasks_CustomBCs( SchedulerP          & sched,
+                                 const LevelP        & level,
+                                 const MaterialSet   * ice_matls,
+                                 ICELabel            * lb,
+                                 customBC_globalVars * global );
+
+   // true if a BC reads vel_CC_Xchange and temp_CC_Xchange, so the
+   // exchange model must put them
+   bool needsXchangeVars( const customBC_globalVars * global );
 
    // call the setter of a custom BC: pressure, temperature or another
    // scalar, chosen by desc

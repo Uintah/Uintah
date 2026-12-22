@@ -91,7 +91,7 @@ impAMRICE::scheduleTimeAdvance( const LevelP& level, SchedulerP& sched)
       d_turbulence->scheduleComputeVariance(sched, patches, ice_matls);
     }
 
-    scheduleMaxMach_on_Lodi_BC_Faces(       sched, level,   ice_matls);
+    scheduleTasks_CustomBCs(                sched, level,   ice_matls, lb, d_BC_globalVars);
 
     scheduleComputeThermoTransportProperties(sched, level,  ice_matls);
 

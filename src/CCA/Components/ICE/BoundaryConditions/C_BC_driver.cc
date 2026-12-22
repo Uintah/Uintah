@@ -55,6 +55,37 @@ void computesRequires_CustomBCs(Task          * t,
   }
 }
 //______________________________________________________________________
+// Function:  scheduleTasks_CustomBCs
+// Purpose:   schedule the tasks of the custom BCs
+//______________________________________________________________________
+void scheduleTasks_CustomBCs( SchedulerP          & sched,
+                              const LevelP        & level,
+                              const MaterialSet   * ice_matls,
+                              ICELabel            * lb,
+                              customBC_globalVars * gv )
+{
+  for( const auto & bc : gv->customBCs ){
+    bc->scheduleTasks( sched, level, ice_matls, lb );
+  }
+}
+
+//______________________________________________________________________
+// Function:  needsXchangeVars
+// Purpose:   true if a BC reads vel_CC_Xchange and temp_CC_Xchange
+//______________________________________________________________________
+bool needsXchangeVars( const customBC_globalVars * gv )
+{
+  bool needs = gv->usingMicroSlipBCs;           // microSlip: not a CustomBC yet
+
+  for( const auto & bc : gv->customBCs ){
+    if( bc->needsXchangeVars() ){
+      needs = true;
+    }
+  }
+  return needs;
+}
+
+//______________________________________________________________________
 // Function:  preprocess_CustomBCs
 // Purpose:   Get variables and precompute any data before setting the Bcs.
 //______________________________________________________________________

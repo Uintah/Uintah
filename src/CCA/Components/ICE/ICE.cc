@@ -433,7 +433,6 @@ void ICE::problemSetup( const ProblemSpecP     & prob_spec,
     d_BC_globalVars->usingMicroSlipBCs  =  read_MicroSlip_BC_inputs(prob_spec,  d_BC_globalVars->slip);
 
     d_BC_globalVars->customBCs = CustomBCFactory::create( prob_spec, m_materialManager, grid );
-    setLodiGlobalVars( d_BC_globalVars );
 
     //__________________________________
     //  boundary condition warnings
@@ -913,7 +912,7 @@ ICE::scheduleTimeAdvance( const LevelP & level,
     d_turbulence->scheduleComputeVariance(sched, patches, ice_matls);
   }
 
-  scheduleMaxMach_on_Lodi_BC_Faces(       sched, level,   ice_matls);
+  scheduleTasks_CustomBCs(                sched, level,   ice_matls, lb, d_BC_globalVars);
 
   scheduleComputeThermoTransportProperties(sched, level,  ice_matls);
 
@@ -1803,39 +1802,6 @@ void ICE::scheduleComputeLagrangian_Transported_Vars(SchedulerP        & sched,
   }
 }
 
-/* _____________________________________________________________________
- Task:     scheduleMaxMach_on_Lodi_BC_Faces--
- Purpose:  Compute the reducton variable max_mach_<face>
-           on Lodi boundary faces
-_____________________________________________________________________*/
-void ICE::scheduleMaxMach_on_Lodi_BC_Faces(SchedulerP       & sched,
-                                           const LevelP     & level,
-                                           const MaterialSet* ice_matls)
-{
-  if(d_BC_globalVars->usingLodi) {
-
-    printSchedule( level, m_ice_tasks, " ICE::scheduleMaxMach_on_Lodi_BC_Faces" );
-
-    Task* t = scinew Task("ICE::maxMach_on_Lodi_BC_Faces",
-                       this, &ICE::maxMach_on_Lodi_BC_Faces);
-
-    t->requiresVar( Task::OldDW, lb->vel_CCLabel,        m_gn );
-    t->requiresVar( Task::OldDW, lb->speedSound_CCLabel, m_gn );
-
-    //__________________________________
-    // loop over the Lodi face
-    //  add computes for maxMach
-    vector<Patch::FaceType>::const_iterator f ;
-
-    for( f = d_BC_globalVars->lodi->LodiFaces.begin();
-         f!= d_BC_globalVars->lodi->LodiFaces.end(); ++f) {
-
-      const VarLabel* V_Label = getMaxMach_face_VarLabel(*f, lb);
-      t->computesVar( V_Label, ice_matls->getUnion() );
-    }
-    sched->addTask(t, level->eachPatch(), ice_matls);
-  }
-}
 /* _____________________________________________________________________
   ICE::computesRequires_AMR_Refluxing--
 _____________________________________________________________________*/
@@ -5120,81 +5086,6 @@ void ICE::computeLagrangian_Transported_Vars(const ProcessorGroup *,
     }  // tvar loop
   }  // patch loop
 }
-
-/* _____________________________________________________________________
- Task:      ICE::maxMach_on_Lodi_BC_Faces
- Purpose:   Find the max mach Number on all lodi faces
- _____________________________________________________________________  */
-void ICE::maxMach_on_Lodi_BC_Faces(const ProcessorGroup *,
-                                   const PatchSubset    * patches,
-                                   const MaterialSubset * /*matls*/,
-                                   DataWarehouse        * old_dw,
-                                   DataWarehouse        * new_dw)
-{
-  const Level* level = getLevel(patches);
-
-  for(int p=0;p<patches->size();p++){
-    const Patch* patch = patches->get(p);
-
-    printTask(patches, patch, m_ice_tasks, "ICE::::maxMach_on_Lodi_BC_Faces" );
-
-    unsigned int numAllMatls = m_materialManager->getNumMatls();
-
-    std::vector<constCCVariable<Vector> > vel_CC(numAllMatls);
-    std::vector<constCCVariable<double> > speedSound(numAllMatls);
-
-    for(unsigned int m=0;m < numAllMatls;m++){
-      Material* matl = m_materialManager->getMaterial( m );
-      int indx = matl->getDWIndex();
-      ICEMaterial* ice_matl = dynamic_cast<ICEMaterial*>(matl);
-      if(ice_matl) {
-        old_dw->get( vel_CC[m],      lb->vel_CCLabel,        indx,patch,m_gn,0 );
-        old_dw->get( speedSound[m],  lb->speedSound_CCLabel, indx,patch,m_gn,0 );
-      }
-    }
-
-    //__________________________________
-    // Work on the lodi faces for each patch.
-    // Every patch has to compute a maxMach
-    // even if it isn't on a boundary.  We
-    // can't do reduction variables with patch subsets yet.
-    vector<Patch::FaceType>::const_iterator f ;
-
-    for( f = d_BC_globalVars->lodi->LodiFaces.begin();
-         f !=d_BC_globalVars->lodi->LodiFaces.end(); ++f) {
-      Patch::FaceType face = *f;
-      //__________________________________
-      // compute maxMach number on this lodi face
-      // only ICE matls
-      double maxMach = 0.0;
-      if (isLodiFace(patch, face, d_BC_globalVars->lodi) ) {
-
-        // only the boundary cells in the LODI portion(s) of this face
-        std::vector<IntVector> lodiCells;
-        getLodiFaceCells( patch, face, d_BC_globalVars->lodi->iceMatl_indx, lodiCells );
-
-        for(unsigned int m=0; m < numAllMatls;m++){
-          Material* matl = m_materialManager->getMaterial( m );
-          int indx = matl->getDWIndex();
-          ICEMaterial* ice_matl = dynamic_cast<ICEMaterial*>(matl);
-          if(ice_matl) {
-
-            for ( unsigned int i = 0; i < lodiCells.size(); i++ ) {
-              IntVector c = lodiCells[i];
-              maxMach = Max(maxMach,vel_CC[m][c].length()/speedSound[m][c]);
-            }
-
-            const VarLabel* V_Label = getMaxMach_face_VarLabel(face, lb);
-
-            new_dw->put(max_vartype(maxMach), V_Label, level, indx);
-          }  // icematl
-        }  // matl loop
-
-      }  // is lodi Face
-    }  // boundaryFaces
-  }  // patches
-}
-
 
 /* _____________________________________________________________________
  Task:      advectAndAdvanceInTime--

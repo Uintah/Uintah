@@ -227,10 +227,6 @@ namespace Uintah {
   bool isLodiBC( const customBC_globalVars * globalVars,
                  const std::string         & bcKind );
 
-  // sets usingLodi and lodi in globalVars from the LodiBC made by the
-  // factory, for the tasks outside of the BCs (maxMach, exchange)
-  void setLodiGlobalVars( customBC_globalVars * globalVars );
-
   //______________________________________________________________________
   //  LodiBC: the LODI boundary conditions, <BCType var = "LODI">, made by
   //  the CustomBCFactory.  The constructor reads the <LODI> inputs, and the
@@ -296,12 +292,32 @@ namespace Uintah {
 
     virtual bool isPressureDirichlet() const;
 
-    // the LODI inputs, for the tasks outside of the BCs: maxMach, exchange
-    const Lodi_globalVars * getGlobalVars() const;
+    // the maxMach on the LODI faces
+    virtual void scheduleTasks( SchedulerP        & sched,
+                                const LevelP      & level,
+                                const MaterialSet * ice_matls,
+                                ICELabel          * lb );
+
+    // LODI reads vel_CC_Xchange in the CC exchange
+    virtual bool needsXchangeVars() const;
+
+    // true if this face of the patch is a domain boundary that uses LODI
+    bool isLodiFace( const Patch          * patch,
+                     const Patch::FaceType  face ) const;
 
   private:
+    void maxMach( const ProcessorGroup *,
+                  const PatchSubset    * patches,
+                  const MaterialSubset * matls,
+                  DataWarehouse        * old_dw,
+                  DataWarehouse        * new_dw,
+                  ICELabel             * lb );
+
     Lodi_globalVars d_lodi;               // the LODI inputs
   };
+
+  // the LodiBC made by the factory; nullptr if no face uses LODI
+  const LodiBC * findLodiBC( const customBC_globalVars * globalVars );
 
 } // End namespace Uintah
 #endif

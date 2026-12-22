@@ -624,7 +624,7 @@ void InterfaceScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
 
     //__________________________________
     //
-    if( BC_globalVars->usingLodi || BC_globalVars->usingMicroSlipBCs){
+    if( needsXchangeVars( BC_globalVars ) ){
 
       std::vector<CCVariable<double> > temp_CC_Xchange(numALLMatls);
       std::vector<CCVariable<Vector> > vel_CC_Xchange(numALLMatls);

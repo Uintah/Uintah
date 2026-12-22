@@ -27,9 +27,11 @@
 
 #include <CCA/Components/ICE/Core/ICE_Tasks.h>
 #include <CCA/Ports/DataWarehouse.h>
+#include <CCA/Ports/SchedulerP.h>
 #include <CCA/Components/ICE/Core/ICELabel.h>
 #include <Core/Geometry/Vector.h>
 #include <Core/Grid/MaterialManager.h>
+#include <Core/Grid/LevelP.h>
 #include <Core/Grid/MaterialManagerP.h>
 #include <Core/Grid/Patch.h>
 #include <Core/Grid/Task.h>
@@ -176,6 +178,19 @@ namespace Uintah {
     //  implicit pressure solve: true for Dirichlet, false for Neumann.
     //  No default: a wrong answer silently corrupts the solve.
     virtual bool isPressureDirichlet() const = 0;
+
+    //__________________________________
+    //  schedule the BC's own tasks, ahead of the tasks that set the BCs
+    //  (LODI: the maxMach on its faces).  Default: none.
+    virtual void scheduleTasks( SchedulerP        & sched,
+                                const LevelP      & level,
+                                const MaterialSet * ice_matls,
+                                ICELabel          * lb );
+
+    //__________________________________
+    //  true: the BC reads vel_CC_Xchange and temp_CC_Xchange in the CC
+    //  exchange, so the exchange model must put them.  Default: false.
+    virtual bool needsXchangeVars() const;
 
   protected:
     // check this BC's BCType ids: Pressure on material 0, the rest on

@@ -803,7 +803,7 @@ void ScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
 
     //__________________________________
     //
-    if( BC_globalVars->usingLodi || BC_globalVars->usingMicroSlipBCs){
+    if( needsXchangeVars( BC_globalVars ) ){
 
       std::vector<CCVariable<double> > temp_CC_Xchange(numALLMatls);
       std::vector<CCVariable<Vector> > vel_CC_Xchange(numALLMatls);
@@ -951,8 +951,7 @@ void ScalarExch::addExch_Vel_Temp_CC_1matl( const ProcessorGroup * pg,
 
     //__________________________________
     //  Apply boundary conditions
-    if(BC_globalVars->usingLodi ||
-       BC_globalVars->usingMicroSlipBCs){
+    if( needsXchangeVars( BC_globalVars ) ){
       CCVariable<double> temp_CC_Xchange;
       CCVariable<Vector> vel_CC_Xchange;
 

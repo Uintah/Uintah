@@ -425,6 +425,8 @@ void get_rho_micro(std::vector<CCVariable<double> >& rho_micro,
   Vector gravity = globalVars->d_gravity;
   int numICEMatls  = materialManager->getNumMatls( "ICE" );
 
+  const LodiBC* lodiBC = findLodiBC( globalVars );
+
 
 //  This doesn't work with AMR.  The refine/setBC_fineLevel task only
 //  refines ICE matls so we don't have access to sp_vol_mpm.
@@ -442,7 +444,9 @@ void get_rho_micro(std::vector<CCVariable<double> >& rho_micro,
   for( vector<Patch::FaceType>::const_iterator iter = bf.begin(); iter != bf.end(); ++iter ){
     Patch::FaceType face = *iter;
 
-    if(isLodiFace(patch, face, globalVars->lodi) || gravity.length() > 0) {
+    const bool onLodiFace = ( lodiBC != nullptr && lodiBC->isLodiFace( patch, face ) );
+
+    if( onLodiFace || gravity.length() > 0 ) {
 
       //__________________________________
       // Create an iterator that iterates over the face

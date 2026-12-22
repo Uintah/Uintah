@@ -210,4 +210,20 @@ int CustomBC::setVelocity_FC( const Patch          *,
   return 0;
 }
 
+//______________________________________________________________________
+//  Default: the BC has no tasks of its own
+void CustomBC::scheduleTasks( SchedulerP        &,
+                              const LevelP      &,
+                              const MaterialSet *,
+                              ICELabel          * )
+{
+}
+
+//______________________________________________________________________
+//  Default: the BC doesn't read the exchanged variables
+bool CustomBC::needsXchangeVars() const
+{
+  return false;
+}
+
 }  // namespace Uintah

@@ -26,6 +26,7 @@
 #define Ice_BoundaryConditions_BoundaryCond_h
 
 #include <CCA/Components/ICE/BoundaryConditions/C_BC_driver.h>
+#include <CCA/Components/ICE/BoundaryConditions/LODI2.h>
 
 #include <Core/Grid/BoundaryConditions/BCUtils.h>
 #include <Core/Grid/MaterialManagerP.h>
