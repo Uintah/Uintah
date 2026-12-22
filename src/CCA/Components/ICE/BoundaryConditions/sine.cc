@@ -157,7 +157,8 @@ void SineBC::addRequires( Task                 * t,
  Purpose~   fetch the pressure and density for the temperature BC.  Always
             returns a state: the FC velocities are set in every task.
 ______________________________________________________________________ */
-unique_ptr<CustomBC_TaskState> SineBC::getVars( const CustomBC_TaskInfo & info ) const
+unique_ptr<CustomBC_TaskState>
+SineBC::getVars( const CustomBC_TaskInfo & info ) const
 {
   unique_ptr<SineState> state = make_unique<SineState>();
 

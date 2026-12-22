@@ -147,7 +147,8 @@ void MMS_BC::addRequires( Task                 * t,
  Purpose~   fetch the pressure and density for the temperature BC.  Always
             returns a state: the FC velocities are set in every task.
 ______________________________________________________________________ */
-unique_ptr<CustomBC_TaskState> MMS_BC::getVars( const CustomBC_TaskInfo & info ) const
+unique_ptr<CustomBC_TaskState>
+MMS_BC::getVars( const CustomBC_TaskInfo & info ) const
 {
   unique_ptr<MMS_State> state = make_unique<MMS_State>();
 

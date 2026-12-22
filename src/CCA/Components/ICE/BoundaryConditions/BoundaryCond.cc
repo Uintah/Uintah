@@ -1032,12 +1032,6 @@ void setBC(CCVariable<Vector>     & var_CC,
                                               bound_ptr, bc_kind, bc_value,
                                               localVars->slip );
         }
-        else if ( localVars->set_inletVel_BCs ) {
-          nCells += set_inletVelocity_BC( patch, face, var_CC, desc,
-                                          bound_ptr, bc_kind, bc_value,
-                                          globalVars->inletVel,
-                                          localVars->inletVel );
-        }
         //__________________________________
         //  debugging
         if( BC_dbg.active() ) {

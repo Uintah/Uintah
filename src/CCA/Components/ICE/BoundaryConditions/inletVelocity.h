@@ -25,172 +25,110 @@
 #ifndef ICE_BOUNDARYCONDITIONS_INLETVELOCITY_H
 #define ICE_BOUNDARYCONDITIONS_INLETVELOCITY_H
 
-#include <CCA/Components/ICE/Core/ICE_Tasks.h>
-#include <CCA/Ports/DataWarehouse.h>
-#include <Core/Grid/MaterialManagerP.h>
-#include <CCA/Components/ICE/Core/ICELabel.h>
+#include <CCA/Components/ICE/BoundaryConditions/CustomBC.h>
 
-#include <Core/Grid/Patch.h>
-#include <Core/Grid/Level.h>
-#include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/Variables/CCVariable.h>
-#include <Core/Math/MiscMath.h>
-#include <Core/Util/DebugStream.h>
+#include <Core/Geometry/Point.h>
+#include <Core/Grid/GridP.h>
+#include <Core/ProblemSpec/ProblemSpecP.h>
 
-
-static Uintah::DebugStream coutBC_FC("ICE_BC_FC", false);
 namespace Uintah {
 
-  //_____________________________________________________________
-  // This struct contains misc. global variables that are needed
-  // by most setBC routines.
-  struct inletVel_globalVars{
-    int    verticalDir;           // which direction is vertical [0,1,2]
-    int    iceMatl_indx;
-    
-    // log law profile
-    double roughness;             // aerodynamic roughness
-    double vonKarman;             // vonKarman constant 
-    
-    // powerlaw profile
-    double exponent;
-    double maxHeight;             // max height of velocity profile before it's set to u_infinity
-    
-    Point gridMin;
-    Point gridMax;
-
-  }; 
-  //____________________________________________________________
-  // This struct contains additional local variables needed by setBC.
-  struct inletVel_localVars{
-    constCCVariable<Vector> vel_CC;
-  };
-  
-  //____________________________________________________________
-  bool read_inletVel_BC_inputs(const ProblemSpecP&,
-                               MaterialManagerP& materialManager,
-                               inletVel_globalVars* global,
-                               GridP& grid);
- 
-  void addRequires_inletVel(Task* t, 
-                            const ICE_Tasks::TaskName where,
-                            ICELabel* lb,
-                            const MaterialSubset* ice_matls,
-                            const bool recursive);
-                                                 
-  void  preprocess_inletVelocity_BCs( DataWarehouse* old_dw,
-                                      ICELabel* lb,
-                                      const int indx,
-                                      const Patch* patch,
-                                      const ICE_Tasks::TaskName where,
-                                      bool& set_BCs,
-                                      const bool recursive,
-                                      inletVel_globalVars* global,
-                                      inletVel_localVars* local );
-                           
-  int set_inletVelocity_BC(const Patch* patch,
-                           const Patch::FaceType face,
-                           CCVariable<Vector>& vel_CC,
-                           const std::string& var_desc,
-                           Iterator& bound_ptr,
-                           const std::string& bc_kind,
-                           const Vector& bc_value,
-                           inletVel_globalVars* global,
-                           inletVel_localVars* local );
-
-/*______________________________________________________________________ 
- Purpose~   Sets the face center velocity boundary conditions
- ______________________________________________________________________*/
- template<class T>
- int set_inletVelocity_BCs_FC( const Patch* patch,
-                               const Patch::FaceType face,
-                               T& vel_FC,
-                               Iterator& bound_ptr,
-                               const std::string& bc_kind,
-                               const double& bc_value,
-                               inletVel_localVars* lv,
-                               inletVel_globalVars* gv )
-{
-
-  coutBC_FC<< "Doing set_inletVelocity_BCs_FC: \t\t" 
-            << "("<< bc_kind << ") \t\t" <<patch->getFaceName(face)<< std::endl;
-  //__________________________________
-  // on (x,y,z)minus faces move in one cell
-  IntVector oneCell(0,0,0);
-  if ( (face == Patch::xminus) || 
-       (face == Patch::yminus) || 
-       (face == Patch::zminus)){
-   oneCell = patch->faceDirection(face);
-  } 
-
-  const Level* level = patch->getLevel();
-  int vDir = gv->verticalDir;              // vertical direction
-  double d          = gv->gridMin(vDir);
-  double gridHeight = gv->gridMax(vDir);
-
-  //__________________________________
-  // 
-  if( bc_kind == "powerLawProfile" ){
-  
-    double height     =  gv->maxHeight;      
-    double U_infinity = bc_value;
-    double n          = gv->exponent;
-  
-    for (bound_ptr.reset(); !bound_ptr.done(); bound_ptr++) {
-      IntVector c = *bound_ptr - oneCell;
-      
-       Point here   = level->getCellPosition(c);
-       double h     = here.asVector()[vDir];
-       double ratio = (h - d)/height;
-       ratio = Clamp(ratio,0.0,1.0);  // clamp so 0< h/height < 1 in the edge cells 
-
-       if( h > d && h < height){
-         vel_FC[c] = U_infinity * pow(ratio, n);
-       }else{                                // if height < h < gridHeight
-         vel_FC[c] = U_infinity;
-       }
-
-       // Clamp edge/corner values 
-       if( h < d || h > gridHeight ){
-         vel_FC[c] = 0;
-       }
-  
-     //std::cout << "        " << c <<  " h " << h  << " h/height  " << (h - d)/height << " vel_FC: " << vel_FC[c] <<std::endl;
-    }
-  }
-  //__________________________________
+  //______________________________________________________________________
+  //  Inlet velocity profiles, in the vertical direction h:
+  //      powerLawProfile   u = U_infinity ((h - d)/maxHeight)^exponent,
+  //                        U_infinity above maxHeight
+  //      logLawProfile     u = U_star/vonKarman log( (h - d)/roughness )
+  //  d is the bottom of the domain, U_infinity or U_star the BCType's
+  //  <value>.  Only the component normal to the face follows the
+  //  profile; the CC velocity's other components are <value>'s.  Cells
+  //  below or above the domain (edges and corners) are 0.
+  //  Input, in <Grid><BoundaryConditions>:
+  //      <inletVelocity>
+  //        <verticalDirection>   0, 1 or 2
+  //        <material>            the ICE material
+  //        <exponent>, <maxHeight>               powerLawProfile
+  //        <roughness>, <vonKarmanConstant>      logLawProfile
+  //      </inletVelocity>
+  //  and <BCType var = "powerLawProfile"> or "logLawProfile" on the
+  //  faces, with the material's id.
   //
-  else if( bc_kind == "logLawProfile" ){
-  
-    double inv_K       = 1.0/gv->vonKarman;
-    double frictionVel = bc_value;
-    double roughness   = gv->roughness;
+  //  The CC velocity is set in the velFC_Exchange, CC_Exchange and
+  //  Advection tasks for the material, the FC velocities in every task.
+  class InletVelocityBC : public CustomBC {
+  public:
+    InletVelocityBC( const ProblemSpecP & prob_spec,
+                     MaterialManagerP   & materialManager,
+                     const GridP        & grid );
 
-    for (bound_ptr.reset(); !bound_ptr.done(); bound_ptr++) {
-      IntVector c = *bound_ptr - oneCell;
+    virtual ~InletVelocityBC();
 
-      Point here   = level->getCellPosition(c);
-      double z     = here.asVector()[vDir];
-      double ratio = (z - d)/roughness;
-      
-      vel_FC[c]    = frictionVel * inv_K * log(ratio);
+    virtual bool handles( const std::string & bcKind ) const;
 
-      // Clamp edge/corner values 
-      if(z < d || z > gridHeight){
-        vel_FC[c] = 0;
-      }
-      
-//    std::cout << "        " << c <<  " z " << z  << " h/height  " << ratio << " vel_FC: " << vel_FC[c] <<std::endl;
-    }
-  }else{
-    std::ostringstream warn;
-    warn << "ERROR ICE::set_inletVelocity_BCs_FC  This type of boundary condition has not been implemented ("
-         << bc_kind << ")\n" << std::endl;
-    throw InternalError(warn.str(), __FILE__, __LINE__);
-  }
+    virtual void addRequires( Task                 * task,
+                              const TaskName         where,
+                              ICELabel             * lb,
+                              const MaterialSubset * ice_matls,
+                              const bool             recursiveTask ) const;
 
-  return bound_ptr.size(); 
-}
+    virtual std::unique_ptr<CustomBC_TaskState> getVars( const CustomBC_TaskInfo & info ) const;
+
+    virtual int setVelocity_CC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                CCVariable<Vector>   & vel_CC,
+                                const std::string    & desc,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const Vector         & bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCXVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCYVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCZVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    // a velocity BC: the pressure is not set
+    virtual bool isPressureDirichlet() const;
+
+  private:
+    template<class T>
+    int setVelocity_FC_T( const Patch          * patch,
+                          const Patch::FaceType  face,
+                          T                    & vel_FC,
+                          Iterator             & bound_ptr,
+                          const std::string    & bcKind,
+                          const double           bcValue ) const;
+
+    int    d_verticalDir;         // which direction is vertical [0,1,2]
+    int    d_matl_indx;           // DataWarehouse index of the ICE material
+
+    double d_roughness;           // log law: aerodynamic roughness
+    double d_vonKarman;           // log law: vonKarman constant
+
+    double d_exponent;            // power law
+    double d_maxHeight;           // power law: height above which u = U_infinity
+
+    Point  d_gridMin;
+    Point  d_gridMax;
+  };
 
 } // End namespace Uintah
 #endif

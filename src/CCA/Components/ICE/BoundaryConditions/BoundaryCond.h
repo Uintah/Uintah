@@ -26,7 +26,6 @@
 #define Ice_BoundaryConditions_BoundaryCond_h
 
 #include <CCA/Components/ICE/BoundaryConditions/C_BC_driver.h>
-#include <CCA/Components/ICE/BoundaryConditions/inletVelocity.h>
 
 #include <Core/Grid/BoundaryConditions/BCUtils.h>
 #include <Core/Grid/MaterialManagerP.h>
@@ -311,14 +310,6 @@ void setBC(T& vel_FC,
             nCells += customBC->setVelocity_FC( patch, face, vel_FC, bound_ptr,
                                                 bc_kind, value, customState );
           }
-          //__________________________________
-          // Custom BCs
-          else if( (bc_kind == "powerLawProfile" || bc_kind == "logLawProfile") ){
-            nCells+= set_inletVelocity_BCs_FC<T>(patch, face, vel_FC, 
-                                                 bound_ptr, bc_kind, value,
-                                                 localVars->inletVel,
-                                                 globalVars->inletVel);
-          }       
 
           //__________________________________
           //  debugging

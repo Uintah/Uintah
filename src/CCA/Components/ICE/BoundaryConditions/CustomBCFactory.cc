@@ -23,6 +23,7 @@
  */
 
 #include <CCA/Components/ICE/BoundaryConditions/CustomBCFactory.h>
+#include <CCA/Components/ICE/BoundaryConditions/inletVelocity.h>
 #include <CCA/Components/ICE/BoundaryConditions/MMS_BCs.h>
 #include <CCA/Components/ICE/BoundaryConditions/sine.h>
 
@@ -36,7 +37,8 @@ namespace Uintah {
 
 //______________________________________________________________________
 //
-set<string> CustomBCFactory::getBCKinds( const ProblemSpecP & prob_spec )
+set<string>
+CustomBCFactory::getBCKinds( const ProblemSpecP & prob_spec )
 {
   set<string> bcKinds;
 
@@ -63,9 +65,10 @@ set<string> CustomBCFactory::getBCKinds( const ProblemSpecP & prob_spec )
 
 //______________________________________________________________________
 //
-vector< unique_ptr<CustomBC> > CustomBCFactory::create( const ProblemSpecP & prob_spec,
-                                                        MaterialManagerP   & materialManager,
-                                                        const GridP        & /* grid */ )
+vector< unique_ptr<CustomBC> >
+CustomBCFactory::create( const ProblemSpecP & prob_spec,
+                         MaterialManagerP   & materialManager,
+                         const GridP        & grid )
 {
   vector< unique_ptr<CustomBC> > customBCs;
 
@@ -77,6 +80,9 @@ vector< unique_ptr<CustomBC> > CustomBCFactory::create( const ProblemSpecP & pro
   }
   if( bcKinds.count( "MMS_1" ) ){
     customBCs.push_back( make_unique<MMS_BC>( prob_spec, materialManager ) );
+  }
+  if( bcKinds.count( "powerLawProfile" ) || bcKinds.count( "logLawProfile" ) ){
+    customBCs.push_back( make_unique<InletVelocityBC>( prob_spec, materialManager, grid ) );
   }
 
   return customBCs;

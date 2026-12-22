@@ -51,7 +51,8 @@ CustomBC::~CustomBC()
 
 //______________________________________________________________________
 //
-const string & CustomBC::getName() const
+const string &
+CustomBC::getName() const
 {
   return d_name;
 }

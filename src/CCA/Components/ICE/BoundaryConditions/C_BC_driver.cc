@@ -53,9 +53,6 @@ void computesRequires_CustomBCs(Task          * t,
   if( gv->using_Temporal_BCs ){     // Temporal
     addRequires_Temporal( t, where,  lb, ice_matls);
   }
-  if( gv->using_inletVel_BCs ){               
-    addRequires_inletVel( t, where,  lb, ice_matls, recursiveTask);
-  }      
 
   //__________________________________
   //  custom BCs made by the CustomBCFactory
@@ -117,16 +114,6 @@ void preprocess_CustomBCs(const TaskName  where,
                               lv->temporal);        
   }
   
-  //__________________________________
-  //  inletVelocity conditions
-  if( gv->using_inletVel_BCs ){
-    lv->inletVel = scinew inletVel_localVars();
-    preprocess_inletVelocity_BCs(  old_dw, lb, indx, patch, where, 
-                                   lv->set_inletVel_BCs,
-                                   lv->recursiveTask,
-                                   gv->inletVel,
-                                   lv->inletVel );        
-  }       
 
   //__________________________________
   //  custom BCs made by the CustomBCFactory
@@ -169,11 +156,6 @@ void delete_CustomBCs(customBC_globalVars* gv,
     }
   }
   
-  if( gv->using_inletVel_BCs ){
-    if(lv->inletVel ){
-      delete lv->inletVel;
-    }
-  }
   
   delete lv;                // also deletes the custom BCs' task states
 }

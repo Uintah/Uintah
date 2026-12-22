@@ -26,7 +26,6 @@
 #define ICE_BOUNDARYCONDITIONS_C_BC_DRIVER_H
 
 #include <CCA/Components/ICE/BoundaryConditions/CustomBC.h>
-#include <CCA/Components/ICE/BoundaryConditions/inletVelocity.h>
 #include <CCA/Components/ICE/BoundaryConditions/LODI2.h>
 #include <CCA/Components/ICE/BoundaryConditions/microSlipBCs.h>
 #include <CCA/Components/ICE/BoundaryConditions/temporalBCs.h>
@@ -49,12 +48,10 @@ namespace Uintah {
       lodi              = nullptr;
       slip              = nullptr;
       temporal          = nullptr;
-      inletVel          = nullptr;
 
       usingLodi           = false;
       usingMicroSlipBCs   = false;
       using_Temporal_BCs  = false;
-      using_inletVel_BCs  = false;
       applyHydrostaticPress = true;
       d_gravity         = Vector(0,0,0);
 
@@ -74,9 +71,6 @@ namespace Uintah {
     bool using_Temporal_BCs;
     temporal_globalVars* temporal;
 
-    // powerLawProfile or logLawProfile inlet velocity profile
-    bool using_inletVel_BCs;
-    inletVel_globalVars* inletVel;
     
     MaterialManagerP materialManager;
     Vector d_gravity;
@@ -94,12 +88,10 @@ namespace Uintah {
       
       lodi        = nullptr;
       slip        = nullptr;
-      inletVel    = nullptr;
       
       setLodiBcs        = false;
       setMicroSlipBcs   = false;
       set_Temporal_BCs  = false;
-      set_inletVel_BCs  = false;
       recursiveTask     = false;
     };
     
@@ -120,9 +112,6 @@ namespace Uintah {
     bool set_Temporal_BCs;
     temporal_localVars* temporal;
     
-    // powerLawProfile or logLawProfile inlet velocity profile
-    bool set_inletVel_BCs;
-    inletVel_localVars* inletVel;
 
     // per-task data of the custom BCs made by the CustomBCFactory:
     // customStates[i] belongs to customBC_globalVars::customBCs[i] and is
