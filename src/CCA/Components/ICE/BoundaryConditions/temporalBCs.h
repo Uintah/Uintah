@@ -25,127 +25,108 @@
 #ifndef ICE_BOUNDARYCONDITIONS_TEMPORALBCS_H
 #define ICE_BOUNDARYCONDITIONS_TEMPORALBCS_H
 
-#include <CCA/Components/ICE/Core/ICE_Tasks.h>
-#include <CCA/Ports/DataWarehouse.h>
-#include <CCA/Components/ICE/Core/ICELabel.h>
-#include <Core/Grid/Patch.h>
-#include <Core/Grid/Level.h>
-#include <Core/Grid/MaterialManagerP.h>
-#include <Core/Grid/MaterialManager.h>
-#include <Core/Grid/Variables/VarTypes.h>
-#include <Core/Grid/Variables/CCVariable.h>
-#include <typeinfo>
+#include <CCA/Components/ICE/BoundaryConditions/CustomBC.h>
+
+#include <Core/ProblemSpec/ProblemSpecP.h>
 
 namespace Uintah {
 
-  //_____________________________________________________________
-  // This struct contains misc. global variables that are needed
-  // by most setBC routines.
-  struct temporal_globalVars{
-    double delT;
-  };
+  class ICEMaterial;
 
-  //____________________________________________________________
-  // This struct contains all of the additional variables needed by setBC.
-  struct temporal_localVars{
-    ICE_Tasks::TaskName where;
-    double simTime;
-    double delT;
-  };
-
-  //____________________________________________________________
-  bool readInputs_temporal_BCs(const ProblemSpecP   &,
-                               temporal_globalVars  * );
-
-  void addRequires_Temporal(Task* t,
-                            const ICE_Tasks::TaskName where,
-                            ICELabel            * lb,
-                            const MaterialSubset* ice_matls);
-
-  void  preprocess_temporal_BCs(  DataWarehouse * new_dw,
-                                  DataWarehouse * old_dw,
-                                  ICELabel      * lb,
-                                  const int     indx,
-                                  const Patch   * patch,
-                                  const ICE_Tasks::TaskName where,
-                                  bool          & setTemporal_BCS,
-                                  temporal_localVars* lv);
-
-  int set_temporal_VelocityBC(const  Patch* patch,
-                              const  Patch::FaceType face,
-                              CCVariable<Vector>  & vel_CC,
-                              const  std::string  & var_desc,
-                              Iterator            & bound_ptr,
-                              const  std::string  & bc_kind,
-                              MaterialManagerP    & materialManager,
-                              temporal_globalVars * gv,
-                              temporal_localVars  * lv);
-
-  int  set_temporal_TemperatureBC(const Patch* patch,
-                                  const Patch::FaceType face,
-                                  CCVariable<double>  & temp_CC,
-                                  Iterator            & bound_ptr,
-                                  const std::string   & bc_kind,
-                                  temporal_globalVars * gv,
-                                  temporal_localVars  * lv);
-
-  int  set_temporal_pressBC(const Patch* patch,
-                            const Patch::FaceType face,
-                            CCVariable<double>  & press_CC,
-                            Iterator            & bound_ptr,
-                            const std::string   & bc_kind,
-                            MaterialManagerP    & materialManager,
-                            temporal_globalVars * gv,
-                            temporal_localVars  * lv);
-
-
-/*______________________________________________________________________
- Function~  set_temporalBCs_FC--
- Purpose~   Sets the face center velocity boundary conditions
- ______________________________________________________________________*/
- template<class T>
- int set_temporalBCs_FC( const Patch* patch,
-                         const Patch::FaceType face,
-                         T& vel_FC,
-                         Iterator           & bound_ptr,
-                         MaterialManagerP   & materialManager,
-                         temporal_globalVars* gv,
-                         temporal_localVars * lv)
-{
-//  cout<< "Doing set_sine_BCs_FC: \t\t" << whichVel   << " face " << face << endl;
-
-  //__________________________________
-  // on (x,y,z)minus faces move in one cell
-  IntVector oneCell(0,0,0);
-  if ( (face == Patch::xminus) ||
-       (face == Patch::yminus) ||
-       (face == Patch::zminus)){
-    oneCell = patch->faceDirection(face);
-  }
-  Vector one_or_zero = oneCell.asVector();
-
-  //__________________________________
-  //  set one or zero flags
-  double x_one_zero = fabs(one_or_zero.x());
-  double y_one_zero = fabs(one_or_zero.y());
-  double z_one_zero = fabs(one_or_zero.z());
-
-  //__________________________________
+  //______________________________________________________________________
+  //  TemporalBC: a time-varying boundary condition.  NOT IMPLEMENTED YET:
+  //  the constructor stops the run.  To implement it, read the profile
+  //  from <TEMPORAL_BC> in the constructor, evaluate it at state->t in
+  //  preprocess() or the set functions, set the cells, return their
+  //  count, and remove the exception from the constructor.
   //
+  //  Input, in <Grid><BoundaryConditions>:
+  //      <TEMPORAL_BC>
+  //        <material>   the ICE material; optional, the default is the
+  //                     first ICE material
+  //      </TEMPORAL_BC>
+  //  and <BCType var = "TemporalBC"> on the faces.
+  //
+  //  t is simTime + delT, and simTime in EqPress.  The CC variables are
+  //  set in the EqPress, update_press_CC, implicitPressureSolve,
+  //  imp_update_press_CC, CC_Exchange and Advection tasks, the FC
+  //  velocities in every task.
+  class TemporalBC : public CustomBC {
+  public:
+    TemporalBC( const ProblemSpecP & prob_spec,
+                MaterialManagerP   & materialManager );
 
-//  double t     = lv->simTime + lv->delT;
+    virtual ~TemporalBC();
 
-  for (bound_ptr.reset(); !bound_ptr.done(); bound_ptr++) {
-    IntVector c = *bound_ptr - oneCell;
+    virtual bool handles( const std::string & bcKind ) const;
 
-    Vector vel(0.0,0.0,0.0);
+    virtual void addRequires( Task                 * task,
+                              const TaskName         where,
+                              ICELabel             * lb,
+                              const MaterialSubset * ice_matls,
+                              const bool             recursiveTask ) const;
 
-    vel_FC[c] = x_one_zero * vel.x()
-              + y_one_zero * vel.y()
-              + z_one_zero * vel.z();
-  }
-  return bound_ptr.size();
-}
+    virtual std::unique_ptr<CustomBC_TaskState> getVars( const CustomBC_TaskInfo & info ) const;
+
+    virtual void preprocess( const CustomBC_TaskInfo & info,
+                             CustomBC_TaskState      * state ) const;
+
+    virtual int setVelocity_CC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                CCVariable<Vector>   & vel_CC,
+                                const std::string    & desc,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const Vector         & bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setTemperature_CC( const Patch          * patch,
+                                   const Patch::FaceType  face,
+                                   CCVariable<double>   & temp_CC,
+                                   Iterator             & bound_ptr,
+                                   const std::string    & bcKind,
+                                   const double           bcValue,
+                                   CustomBC_TaskState   * state ) const;
+
+    virtual int setPressure_CC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                CCVariable<double>   & press_CC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCXVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCYVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setVelocity_FC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                SFCZVariable<double> & vel_FC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    // a prescribed pressure is a Dirichlet condition
+    virtual bool isPressureDirichlet() const;
+
+  private:
+    ICEMaterial    * d_ice_matl;      // the material of the BC
+    int              d_matl_indx;     // its DataWarehouse index
+  };
 
 } // End namespace Uintah
 #endif

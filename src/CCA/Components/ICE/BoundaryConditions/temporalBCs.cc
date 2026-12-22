@@ -23,228 +23,255 @@
  */
 
 #include <CCA/Components/ICE/BoundaryConditions/temporalBCs.h>
+#include <CCA/Components/ICE/Materials/ICEMaterial.h>
 #include <Core/Exceptions/ProblemSetupException.h>
+#include <Core/ProblemSpec/ProblemSpec.h>
 #include <Core/Util/DebugStream.h>
 
-using Uintah::ICE_Tasks::TaskName;
+#include <algorithm>
 
 using namespace std;
 
 namespace Uintah {
 //__________________________________
 //  To turn on couts
+//  setenv SCI_DEBUG "ICE_BC_CC:+"
+static DebugStream cout_doing( "ICE_BC_CC", false );
 
-static Uintah::DebugStream cout_doing("ICE_BC_CC", false);
+//______________________________________________________________________
+//  What the temporal BC computes in one task
+class TemporalState : public CustomBC_TaskState {
+public:
+  bool   setCC = false;           // set the CC variables in this task
+  double t     = 0.0;             // simTime + delT; simTime in EqPress
+};
 
 /* ______________________________________________________________________
- Function~  read_temporal_BC_inputs--
- Purpose~   -returns (true) if the sine BC is specified on any face,
-            -reads input parameters thar are need by the setBC routines
+ Function~  TemporalBC--
+ Purpose~   read the TEMPORAL_BC block.  The factory makes a TemporalBC
+            only when a face uses BCType var = "TemporalBC".
  ______________________________________________________________________  */
-bool readInputs_temporal_BCs(const ProblemSpecP    & prob_spec,
-                             temporal_globalVars * gv)
+TemporalBC::TemporalBC( const ProblemSpecP & prob_spec,
+                        MaterialManagerP   & materialManager ) :
+  CustomBC( "TemporalBC", materialManager )
 {
-  //__________________________________
-  // search the BoundaryConditions problem spec
-  // determine if temporalBCs
-  ProblemSpecP grid_ps= prob_spec->findBlock("Grid");
-  ProblemSpecP bc_ps  = grid_ps->findBlock("BoundaryConditions");
+  ProblemSpecP grid_ps     = prob_spec->findBlock( "Grid" );
+  ProblemSpecP bc_ps       = grid_ps->findBlock( "BoundaryConditions" );
+  ProblemSpecP temporal_ps = bc_ps->findBlock( "TEMPORAL_BC" );
 
-  bool usingTemporalBC = false;
-
-  for( ProblemSpecP face_ps = bc_ps->findBlock( "Face" ); face_ps != nullptr; face_ps=face_ps->findNextBlock( "Face" ) ) {
-
-    for( ProblemSpecP bc_iter = face_ps->findBlock("BCType"); bc_iter != nullptr; bc_iter = bc_iter->findNextBlock( "BCType" ) ) {
-      map<string,string> bc_type;
-      bc_iter->getAttributes(bc_type);
-
-      if (bc_type["var"] == "TemporalBC") {
-        usingTemporalBC = true;
-      }
-    }
+  if( !temporal_ps ){
+    string warn = "ERROR:\n Inputs:Boundary Conditions: Cannot find TEMPORAL_BC block";
+    throw ProblemSetupException( warn, __FILE__, __LINE__ );
   }
 
   //__________________________________
-  //  read in variables need by the boundary
-  //  conditions and put them in the variable basket
-  if(usingTemporalBC ){
-    ProblemSpecP sine = bc_ps->findBlock("TEMPORAL_BC");
-    if (!sine) {
-      string warn="ERROR:\n Inputs:Boundary Conditions: Cannot find TEMPORAL_BC block";
-      throw ProblemSetupException(warn, __FILE__, __LINE__);
+  //  the ICE material of the BC: <material>, or the first ICE material
+  if( temporal_ps->findBlock( "material" ) ){
+    string matlName;
+    temporal_ps->get( "material", matlName );
+    matlName.erase( remove( matlName.begin(), matlName.end(), '\"' ), matlName.end() );
+
+    Material* matl = materialManager->getMaterialByName( matlName );
+
+    if( !matl ){
+      string warn = "ERROR:\n Inputs:Boundary Conditions: <TEMPORAL_BC><material>: there is no material named (" + matlName + ")";
+      throw ProblemSetupException( warn, __FILE__, __LINE__ );
+    }
+
+    d_ice_matl = dynamic_cast<ICEMaterial*>( matl );
+
+    if( !d_ice_matl ){
+      string warn = "ERROR:\n Inputs:Boundary Conditions: <TEMPORAL_BC><material> " + matlName + " is not an ICE material";
+      throw ProblemSetupException( warn, __FILE__, __LINE__ );
     }
   }
-  return usingTemporalBC;
+  else {
+    d_ice_matl = (ICEMaterial*) materialManager->getMaterial( "ICE", 0 );
+  }
+  d_matl_indx = d_ice_matl->getDWIndex();
+
+  bulletproofing( bc_ps, d_ice_matl );
+
+  //__________________________________
+  //  remove when the set functions are implemented
+  string warn = "ERROR:\n Inputs:Boundary Conditions: TemporalBC is not implemented yet";
+  throw ProblemSetupException( warn, __FILE__, __LINE__ );
+}
+
+//______________________________________________________________________
+//
+TemporalBC::~TemporalBC()
+{
+}
+
+//______________________________________________________________________
+//
+bool TemporalBC::handles( const string & bcKind ) const
+{
+  return ( bcKind == "TemporalBC" );
 }
 
 /* ______________________________________________________________________
- Function~  addRequires_temporalBCs--
- Purpose~   requires
+ Function~  addRequires--
+ Purpose~   nothing yet: add the variables the profile needs
  ______________________________________________________________________  */
-void addRequires_Temporal( Task          * t,
-                           const TaskName  where,
-                           ICELabel      * lb,
-                           const MaterialSubset * /*ice_matls*/)
+void TemporalBC::addRequires( Task                 * t,
+                              const TaskName         where,
+                              ICELabel             * /* lb */,
+                              const MaterialSubset * /* ice_matls */,
+                              const bool             /* recursiveTask */ ) const
 {
-  cout_doing<< "Doing addRequires_temporalBCs: \t\t" <<t->getName()
-            << " " << where << endl;
-
-
-#if 0
-  Ghost::GhostType  gn  = Ghost::None;
-  Task::MaterialDomainSpec oims = Task::OutOfDomain;  //outside of ice matlSet.
-  MaterialSubset* press_matl = scinew MaterialSubset();
-  press_matl->add(0);
-  press_matl->addReference();
-
-  if(where == TaskName::CC_Exchange){
-
-  }
-  if(where == TaskName::Advection){
-  }
-#endif
+  cout_doing << "Doing TemporalBC::addRequires: \t\t" << t->getName() << " " << where << endl;
 }
 
 /*______________________________________________________________________
- Function~  preprocess_temporal_BCs--
- Purpose~   get data from the datawarehouse
+ Function~  getVars--
+ Purpose~   which tasks set the CC variables.  Always returns a state:
+            the FC velocities are set in every task.
 ______________________________________________________________________ */
-void  preprocess_temporal_BCs(DataWarehouse * new_dw,
-                              DataWarehouse * /*old_dw*/,
-                              ICELabel      * lb,
-                              const int /*indx*/,
-                              const Patch   * patch,
-                              const TaskName  where,
-                              bool          & setTemporal_BCS,
-                              temporal_localVars* lv)
+unique_ptr<CustomBC_TaskState>
+TemporalBC::getVars( const CustomBC_TaskInfo & info ) const
 {
-//  Ghost::GhostType  gn  = Ghost::None;
-  setTemporal_BCS = false;
-  lv->where = where;
-  //__________________________________
-  //    Equilibrium pressure
-  if(where == TaskName::EqPress){
-    setTemporal_BCS = true;
-    lv->delT = 0.0;  // Don't include delt at this point in the timestep
-  }
-  //__________________________________
-  //    Explicit and semi-implicit update pressure
-  if(where == TaskName::update_press_CC){
-    setTemporal_BCS = true;
-  }
-  if(where == TaskName::implicitPressureSolve){
-    setTemporal_BCS = true;
-  }
+  unique_ptr<TemporalState> state = make_unique<TemporalState>();
 
-  if(where == TaskName::imp_update_press_CC){
-    setTemporal_BCS = true;
+  const TaskName where = info.where;
+
+  if( where == TaskName::EqPress               || where == TaskName::update_press_CC     ||
+      where == TaskName::implicitPressureSolve || where == TaskName::imp_update_press_CC ||
+      where == TaskName::CC_Exchange           || where == TaskName::Advection ){
+    state->setCC = true;
   }
-  //__________________________________
-  //    cc_ Exchange
-  if(where == TaskName::CC_Exchange){
-    setTemporal_BCS = true;
-  }
-  //__________________________________
-  //    Advection
-  if(where == TaskName::Advection){
-    setTemporal_BCS = true;
-  }
+  return state;
 }
-/*_________________________________________________________________
- Function~ setVelocity_temporalBC--
- Purpose~  Set velocity boundary conditions
-___________________________________________________________________*/
-int  setVelocity_temporalBC(  const Patch         * patch,
-                              const Patch::FaceType face,
-                              CCVariable<Vector>  & vel_CC,
-                              const string        & var_desc,
-                              Iterator            & bound_ptr,
-                              const string        & bc_kind,
-                              MaterialManagerP    & materialManager,
-                              temporal_globalVars * gv,
-                              temporal_localVars  * lv)
 
+/*______________________________________________________________________
+ Function~  preprocess--
+ Purpose~   t = simTime + delT; EqPress doesn't include delT
+______________________________________________________________________ */
+void TemporalBC::preprocess( const CustomBC_TaskInfo & info,
+                             CustomBC_TaskState      * state ) const
 {
-  int nCells = 0;
-  if (var_desc == "Velocity" && bc_kind == "TemporalBC") {
-    cout_doing << "    Vel_CC (temporalBC) \t\t" <<patch->getFaceName(face)<< endl;
+  TemporalState* s = static_cast<TemporalState*>( state );
 
-    // bulletproofing
-    if (!gv || !lv){
-      throw InternalError("setVelocity_temporalBC", __FILE__, __LINE__);
-    }
-
-    // double t  = lv->simTime + lv->delT;
-    // only alter the velocity in the direction that the reference_velocity
-    // is non-zero.
-    for (bound_ptr.reset(); !bound_ptr.done(); bound_ptr++) {
-      IntVector c = *bound_ptr;
-      vel_CC[c].x(0 );
-      vel_CC[c].y(0 );
-      vel_CC[c].z(0 );
-    }
-    nCells += bound_ptr.size();
+  if( info.where == TaskName::EqPress ){
+    s->t = info.simTime;
   }
-  return nCells;
+  else{
+    s->t = info.simTime + info.delT;
+  }
 }
 
 /*_________________________________________________________________
- Function~ setTemp_temporalBC--
- Purpose~  Set temperature boundary conditions
+ Function~ setVelocity_CC--
+ Purpose~  not implemented: sets nothing
 ___________________________________________________________________*/
-int setTemp_temporalBC(const Patch         * patch,
-                       const Patch::FaceType face,
-                       CCVariable<double>  & temp_CC,
-                       Iterator            & bound_ptr,
-                       const string        & bc_kind,
-                       temporal_globalVars * gv,
-                       temporal_localVars  * lv)
+int TemporalBC::setVelocity_CC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                CCVariable<Vector>   & /* vel_CC */,
+                                const string         & desc,
+                                Iterator             & /* bound_ptr */,
+                                const string         & /* bcKind */,
+                                const Vector         & /* bcValue */,
+                                CustomBC_TaskState   * state ) const
 {
-  int nCells = 0;
-  if (bc_kind == "TemporalBC") {
-    cout_doing << "    Temp_CC (temporalBC) \t\t" <<patch->getFaceName(face)<< endl;
+  const TemporalState* s = static_cast<TemporalState*>( state );
 
-    // bulletproofing
-    if (!gv || !lv){
-      throw InternalError("setTemp_temporalBC", __FILE__, __LINE__);
-    }
-
-    for (bound_ptr.reset(); !bound_ptr.done(); bound_ptr++) {
-      IntVector c = *bound_ptr;
-    }
-    nCells += bound_ptr.size();
+  if( !s->setCC || desc != "Velocity" ){
+    return 0;
   }
-  return nCells;
+  cout_doing << "    Vel_CC (TemporalBC) \t\t" << patch->getFaceName( face ) << endl;
+  return 0;
 }
 
 /*_________________________________________________________________
- Function~ setPress_temporalBC--
- Purpose~  Set press boundary conditions
+ Function~ setTemperature_CC--
+ Purpose~  not implemented: sets nothing
 ___________________________________________________________________*/
-int setPress_temporalBC(const Patch         * patch,
-                        const Patch::FaceType face,
-                        CCVariable<double>  & press_CC,
-                        Iterator            & bound_ptr,
-                        const string        & bc_kind,
-                        MaterialManagerP    & materialManager,
-                        temporal_globalVars * gv,
-                        temporal_localVars  * lv)
+int TemporalBC::setTemperature_CC( const Patch          * patch,
+                                   const Patch::FaceType  face,
+                                   CCVariable<double>   & /* temp_CC */,
+                                   Iterator             & /* bound_ptr */,
+                                   const string         & /* bcKind */,
+                                   const double           /* bcValue */,
+                                   CustomBC_TaskState   * state ) const
 {
-  cout_doing << "    press_CC (temporalBC) \t\t" <<patch->getFaceName(face)<< endl;
+  const TemporalState* s = static_cast<TemporalState*>( state );
 
-  // bulletproofing
-  if (!gv || !lv){
-    throw InternalError("setPress_temporalBC: lvars = null", __FILE__, __LINE__);
+  if( !s->setCC ){
+    return 0;
   }
+  cout_doing << "    Temp_CC (TemporalBC) \t\t" << patch->getFaceName( face ) << endl;
+  return 0;
+}
 
-  int nCells = 0;
-  // double t   = lv->simTime + lv->delT;
+/*_________________________________________________________________
+ Function~ setPressure_CC--
+ Purpose~  not implemented: sets nothing
+___________________________________________________________________*/
+int TemporalBC::setPressure_CC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                CCVariable<double>   & /* press_CC */,
+                                Iterator             & /* bound_ptr */,
+                                const string         & /* bcKind */,
+                                const double           /* bcValue */,
+                                CustomBC_TaskState   * state ) const
+{
+  const TemporalState* s = static_cast<TemporalState*>( state );
 
-  for (bound_ptr.reset(); !bound_ptr.done(); bound_ptr++) {
-    IntVector c = *bound_ptr;
+  if( !s->setCC ){
+    return 0;
   }
-  nCells += bound_ptr.size();
-  return nCells;
+  cout_doing << "    press_CC (TemporalBC) \t\t" << patch->getFaceName( face ) << endl;
+  return 0;
+}
+
+/*______________________________________________________________________
+ Function~  setVelocity_FC--
+ Purpose~   not implemented: sets nothing.  On the x-, y- and z- faces
+            the FC velocity of a boundary cell c is at c - faceDirection.
+ ______________________________________________________________________*/
+int TemporalBC::setVelocity_FC( const Patch          * /* patch */,
+                                const Patch::FaceType  /* face */,
+                                SFCXVariable<double> & /* vel_FC */,
+                                Iterator             & /* bound_ptr */,
+                                const string         & /* bcKind */,
+                                const double           /* bcValue */,
+                                CustomBC_TaskState   * /* state */ ) const
+{
+  return 0;
+}
+
+//______________________________________________________________________
+//
+int TemporalBC::setVelocity_FC( const Patch          * /* patch */,
+                                const Patch::FaceType  /* face */,
+                                SFCYVariable<double> & /* vel_FC */,
+                                Iterator             & /* bound_ptr */,
+                                const string         & /* bcKind */,
+                                const double           /* bcValue */,
+                                CustomBC_TaskState   * /* state */ ) const
+{
+  return 0;
+}
+
+//______________________________________________________________________
+//
+int TemporalBC::setVelocity_FC( const Patch          * /* patch */,
+                                const Patch::FaceType  /* face */,
+                                SFCZVariable<double> & /* vel_FC */,
+                                Iterator             & /* bound_ptr */,
+                                const string         & /* bcKind */,
+                                const double           /* bcValue */,
+                                CustomBC_TaskState   * /* state */ ) const
+{
+  return 0;
+}
+
+//______________________________________________________________________
+//
+bool TemporalBC::isPressureDirichlet() const
+{
+  return true;
 }
 
 }  // using namespace Uintah

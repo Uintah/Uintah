@@ -50,9 +50,6 @@ void computesRequires_CustomBCs(Task          * t,
   if( gv->usingMicroSlipBCs ){     // MicroSlip          
     addRequires_MicroSlip( t, where,  lb, ice_matls, gv->slip);
   }
-  if( gv->using_Temporal_BCs ){     // Temporal
-    addRequires_Temporal( t, where,  lb, ice_matls);
-  }
 
   //__________________________________
   //  custom BCs made by the CustomBCFactory
@@ -103,17 +100,6 @@ void preprocess_CustomBCs(const TaskName  where,
                               lv->slip, 
                               gv->slip);        
   }
-  //__________________________________
-  //  temporal boundary conditions
-  if( gv->using_Temporal_BCs ){  
-    lv->temporal = scinew temporal_localVars();
-    lv->temporal->simTime = (double)simTime;
-    gv->temporal->delT = (double)delT;
-    preprocess_temporal_BCs( new_dw, old_dw, lb, indx, patch, where,
-                              lv->set_Temporal_BCs, 
-                              lv->temporal);        
-  }
-  
 
   //__________________________________
   //  custom BCs made by the CustomBCFactory

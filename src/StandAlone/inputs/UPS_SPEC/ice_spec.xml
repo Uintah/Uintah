@@ -32,6 +32,10 @@
         <material           spec="OPTIONAL STRING"/>   <!-- the ICE material; default: the first ICE material -->
       </SINE_BC>
 
+      <TEMPORAL_BC          spec="OPTIONAL NO_DATA">   <!-- TemporalBC: not implemented yet -->
+        <material           spec="OPTIONAL STRING"/>   <!-- the ICE material; default: the first ICE material -->
+      </TEMPORAL_BC>
+
       <microSlip            spec="OPTIONAL NO_DATA">
         <alpha_momentum     spec="REQUIRED DOUBLE 'positive'"/>
         <alpha_temperature  spec="REQUIRED DOUBLE 'positive'"/>

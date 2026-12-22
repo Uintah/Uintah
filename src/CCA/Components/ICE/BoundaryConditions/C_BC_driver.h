@@ -28,7 +28,6 @@
 #include <CCA/Components/ICE/BoundaryConditions/CustomBC.h>
 #include <CCA/Components/ICE/BoundaryConditions/LODI2.h>
 #include <CCA/Components/ICE/BoundaryConditions/microSlipBCs.h>
-#include <CCA/Components/ICE/BoundaryConditions/temporalBCs.h>
 
 #include <Core/Grid/MaterialManagerP.h>
 
@@ -47,11 +46,9 @@ namespace Uintah {
     customBC_globalVars() {
       lodi              = nullptr;
       slip              = nullptr;
-      temporal          = nullptr;
 
       usingLodi           = false;
       usingMicroSlipBCs   = false;
-      using_Temporal_BCs  = false;
       applyHydrostaticPress = true;
       d_gravity         = Vector(0,0,0);
 
@@ -67,9 +64,6 @@ namespace Uintah {
     bool usingMicroSlipBCs;
     slip_globalVars* slip;
     
-    // temporal boundary conditions
-    bool using_Temporal_BCs;
-    temporal_globalVars* temporal;
 
     
     MaterialManagerP materialManager;
@@ -91,7 +85,6 @@ namespace Uintah {
       
       setLodiBcs        = false;
       setMicroSlipBcs   = false;
-      set_Temporal_BCs  = false;
       recursiveTask     = false;
     };
     
@@ -108,9 +101,6 @@ namespace Uintah {
     bool setMicroSlipBcs;
     slip_localVars* slip;
     
-    // temporal boundary conditions
-    bool set_Temporal_BCs;
-    temporal_localVars* temporal;
     
 
     // per-task data of the custom BCs made by the CustomBCFactory:

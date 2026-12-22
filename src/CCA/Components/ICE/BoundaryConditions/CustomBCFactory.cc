@@ -26,6 +26,7 @@
 #include <CCA/Components/ICE/BoundaryConditions/inletVelocity.h>
 #include <CCA/Components/ICE/BoundaryConditions/MMS_BCs.h>
 #include <CCA/Components/ICE/BoundaryConditions/sine.h>
+#include <CCA/Components/ICE/BoundaryConditions/temporalBCs.h>
 
 #include <Core/ProblemSpec/ProblemSpec.h>
 
@@ -83,6 +84,9 @@ CustomBCFactory::create( const ProblemSpecP & prob_spec,
   }
   if( bcKinds.count( "powerLawProfile" ) || bcKinds.count( "logLawProfile" ) ){
     customBCs.push_back( make_unique<InletVelocityBC>( prob_spec, materialManager, grid ) );
+  }
+  if( bcKinds.count( "TemporalBC" ) ){
+    customBCs.push_back( make_unique<TemporalBC>( prob_spec, materialManager ) );
   }
 
   return customBCs;
