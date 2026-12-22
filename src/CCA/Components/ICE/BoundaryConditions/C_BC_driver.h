@@ -56,9 +56,10 @@ namespace Uintah {
     
     ~customBC_globalVars() {};
     
-    // LODI boundary condtions
+    // LODI boundary conditions: the inputs of the LodiBC in customBCs,
+    // for the tasks outside of the BCs (maxMach, exchange).  Not owned.
     bool usingLodi;
-    Lodi_globalVars* lodi;
+    const Lodi_globalVars* lodi;
     
     // Micro slip boundary conditions
     bool usingMicroSlipBCs;
@@ -80,10 +81,8 @@ namespace Uintah {
 
     customBC_localVars() {
       
-      lodi        = nullptr;
       slip        = nullptr;
       
-      setLodiBcs        = false;
       setMicroSlipBcs   = false;
       recursiveTask     = false;
     };
@@ -92,10 +91,6 @@ namespace Uintah {
     
     // are tasks recursive
     bool recursiveTask;
-    
-    // LODI boundary condtions
-    bool setLodiBcs;
-    Lodi_localVars* lodi;
     
     // Micro slip boundary conditions
     bool setMicroSlipBcs;
@@ -141,6 +136,29 @@ namespace Uintah {
                                   const customBC_localVars  * local,
                                   const std::string         & bcKind,
                                   CustomBC_TaskState       *& state );
+
+   // call the setter of a custom BC: pressure, temperature or another
+   // scalar, chosen by desc
+   int setCustomBC_CC( const CustomBC        * customBC,
+                       const Patch           * patch,
+                       const Patch::FaceType   face,
+                       CCVariable<double>    & var_CC,
+                       const std::string     & desc,
+                       Iterator              & bound_ptr,
+                       const std::string     & bc_kind,
+                       const double            bc_value,
+                       CustomBC_TaskState    * state );
+
+   // velocity
+   int setCustomBC_CC( const CustomBC        * customBC,
+                       const Patch           * patch,
+                       const Patch::FaceType   face,
+                       CCVariable<Vector>    & var_CC,
+                       const std::string     & desc,
+                       Iterator              & bound_ptr,
+                       const std::string     & bc_kind,
+                       const Vector          & bc_value,
+                       CustomBC_TaskState    * state );
   
 } // End namespace Uintah  
 #endif

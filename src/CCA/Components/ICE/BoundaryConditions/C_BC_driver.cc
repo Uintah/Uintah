@@ -44,9 +44,6 @@ void computesRequires_CustomBCs(Task          * t,
                                 customBC_globalVars   * gv,
                                 const bool recursiveTask)
 {   
-  if( gv->usingLodi ){             // LODI         
-    addRequires_Lodi( t, where,  lb, ice_matls, gv->lodi);
-  }
   if( gv->usingMicroSlipBCs ){     // MicroSlip          
     addRequires_MicroSlip( t, where,  lb, ice_matls, gv->slip);
   }
@@ -77,17 +74,6 @@ void preprocess_CustomBCs(const TaskName  where,
   const Level* level = patch->getLevel();
   old_dw->get(delT, lb->delTLabel, level);
    
-  //__________________________________
-  //   LODI
-  if( gv->usingLodi ){  
-    lv->lodi = scinew Lodi_localVars();
-    
-    lv->setLodiBcs = preprocess_Lodi_BCs( old_dw, new_dw, lb, patch, where,
-                                          indx,
-                                          gv->materialManager,
-                                          lv->lodi,
-                                          gv->lodi );
-  }
   //__________________________________
   //  micro slip boundary conditions
   if( gv->usingMicroSlipBCs ){  
@@ -131,11 +117,6 @@ void preprocess_CustomBCs(const TaskName  where,
 void delete_CustomBCs(customBC_globalVars* gv,
                       customBC_localVars* lv)
 {
-  if( gv->usingLodi ){  
-    if( lv->lodi ) {
-      delete lv->lodi;
-    }
-  }
   if( gv->usingMicroSlipBCs ){  
     if( lv->slip ) {
       delete lv->slip;
@@ -195,5 +176,49 @@ const CustomBC * findCustomBC( const customBC_globalVars * gv,
   return gv->customBCs[i].get();
 }
 
+//______________________________________________________________________
+// Function:  setCustomBC_CC
+// Purpose:   call the setter of a custom BC made by the CustomBCFactory:
+//            pressure, temperature or another scalar, chosen by desc
+//______________________________________________________________________
+int setCustomBC_CC( const CustomBC        * customBC,
+                    const Patch           * patch,
+                    const Patch::FaceType   face,
+                    CCVariable<double>    & var_CC,
+                    const string          & desc,
+                    Iterator              & bound_ptr,
+                    const string          & bc_kind,
+                    const double            bc_value,
+                    CustomBC_TaskState    * state )
+{
+  int nCells = 0;
+
+  if( desc == "Pressure" ){
+    nCells = customBC->setPressure_CC( patch, face, var_CC, bound_ptr, bc_kind, bc_value, state );
+  }
+  else if( desc == "Temperature" ){
+    nCells = customBC->setTemperature_CC( patch, face, var_CC, bound_ptr, bc_kind, bc_value, state );
+  }
+  else{
+    nCells = customBC->setScalar_CC( patch, face, var_CC, desc, bound_ptr, bc_kind, bc_value, state );
+  }
+  return nCells;
+}
+
+//______________________________________________________________________
+//  velocity
+int setCustomBC_CC( const CustomBC        * customBC,
+                    const Patch           * patch,
+                    const Patch::FaceType   face,
+                    CCVariable<Vector>    & var_CC,
+                    const string          & desc,
+                    Iterator              & bound_ptr,
+                    const string          & bc_kind,
+                    const Vector          & bc_value,
+                    CustomBC_TaskState    * state )
+{
+  int nCells = customBC->setVelocity_CC( patch, face, var_CC, desc, bound_ptr, bc_kind, bc_value, state );
+  return nCells;
+}
 
 }  // using namespace Uintah

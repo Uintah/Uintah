@@ -23,8 +23,10 @@
  */
 
 #include <CCA/Components/ICE/BoundaryConditions/LODI2.h>
+#include <CCA/Components/ICE/BoundaryConditions/C_BC_driver.h>
 #include <CCA/Components/ICE/Materials/ICEMaterial.h>
 #include <Core/Exceptions/ProblemSetupException.h>
+#include <Core/Grid/BoundaryConditions/BCUtils.h>
 #include <Core/Grid/BoundaryConditions/BCData.h>
 #include <Core/Grid/BoundaryConditions/BCDataArray.h>
 #include <Core/Grid/BoundaryConditions/BCGeomBase.h>
@@ -74,9 +76,104 @@ namespace Uintah {
 static DebugStream cout_doing("ICE_BC_CC", false);
 static DebugStream cout_dbg("LODI_DBG_COUT", false);
 
+//__________________________________
+//  What LODI computes in one task: the cell variables and Li terms
+class LodiState : public CustomBC_TaskState {
+public:
+  Lodi_localVars lv;
+};
+
 // name of a LODI region whose <Face> has no name attribute: the default
 // BCGeomBase::getBCName() returns, so setup and run time agree
 static const string unknownRegion = "NotSet";
+
+//__________________________________
+//  input helpers, defined below, used by the constructor
+static bool findLodiFaces( ProblemSpecP             bc_ps,
+                           Lodi_globalVars*         global,
+                           vector<Patch::FaceType>& regionFace,
+                           vector<string>&          regionName,
+                           vector<int>&             matl_index );
+
+static void readLodiBlock( ProblemSpecP     lodi_ps,
+                           Lodi_globalVars* global );
+
+static void checkFarFields( const Lodi_globalVars*         global,
+                            const vector<Patch::FaceType>& regionFace,
+                            const vector<string>&          regionName );
+
+static void printFarFields( const Lodi_globalVars*         global,
+                            const vector<Patch::FaceType>& regionFace,
+                            const vector<string>&          regionName );
+
+static void readLodiMaterial( ProblemSpecP       lodi_ps,
+                              MaterialManagerP&  materialManager,
+                              const vector<int>& matl_index,
+                              Lodi_globalVars*   global );
+
+static bool savingLiTerms( ProblemSpecP prob_spec );
+
+/* ______________________________________________________________________
+ Function~  LodiBC--
+ Purpose~   reads in the lodi parameters and sets which boundaries are
+            lodi.  The factory makes a LodiBC only when a face uses
+            BCType var = "LODI".
+ ______________________________________________________________________  */
+LodiBC::LodiBC( const ProblemSpecP & prob_spec,
+                MaterialManagerP   & materialManager ) :
+  CustomBC( "LODI", materialManager ),
+  d_lodi()
+{
+  Lodi_globalVars* global = &d_lodi;
+
+  ProblemSpecP phys_cons_ps = prob_spec->findBlock("PhysicalConstants");
+
+  if(phys_cons_ps){
+    phys_cons_ps->require("gravity",global->d_gravity);
+  } else {
+    global->d_gravity=Vector(0,0,0);
+  }
+
+  ProblemSpecP grid_ps= prob_spec->findBlock("Grid");
+  ProblemSpecP bc_ps  = grid_ps->findBlock("BoundaryConditions");
+
+  vector<int>             matl_index;
+  vector<Patch::FaceType> regionFace;      // every LODI <Face> block: its face
+  vector<string>          regionName;      // and its name
+
+  bool usingLodi = findLodiFaces( bc_ps, global, regionFace, regionName, matl_index );
+
+  if ( !usingLodi ) {
+    throw InternalError( "LodiBC: no face uses LODI", __FILE__, __LINE__ );
+  }
+
+  ProblemSpecP lodi_ps = bc_ps->findBlock("LODI");
+
+  if (!lodi_ps) {
+    string warn="ERROR:\n Inputs:Boundary Conditions: Cannot find LODI block";
+    throw ProblemSetupException(warn, __FILE__, __LINE__);
+  }
+
+  readLodiBlock(    lodi_ps, global );
+  
+  checkFarFields(   global, regionFace, regionName );
+  
+  printFarFields(   global, regionFace, regionName );
+  
+  readLodiMaterial( lodi_ps, materialManager, matl_index, global );
+
+  global->saveLiTerms = savingLiTerms( prob_spec );
+
+  proc0cout << "\n WARNING:  LODI boundary conditions are "
+            << " NOT set during the problem initialization \n " <<endl;
+}
+
+//______________________________________________________________________
+//
+LodiBC::~LodiBC()
+{
+}
+
 
 /* ______________________________________________________________________
  Function~  faceNameToType--
@@ -249,7 +346,7 @@ void Lodi_globalVars::getRegionFarFieldValues( const Patch::FaceType face,
                                                LodiFarFieldValues&   farField ) const
 {
   //__________________________________
-  //  press_infinity (always resolvable, see read_LODI_BC_inputs)
+  //  press_infinity (always resolvable, see the LodiBC constructor)
   map<string,double>::const_iterator p = press_infinity_region.find( regionName );
 
   if ( p != press_infinity_region.end() ) {     // region: <press_infinity name="...">
@@ -308,12 +405,12 @@ static bool findLodiFaces( ProblemSpecP             bc_ps,
                            vector<string>&          regionName,
                            vector<int>&             matl_index )
 {
-  bool usingLODI = false;
+  bool usingLodi = false;
 
   for( ProblemSpecP face_ps = bc_ps->findBlock( "Face" ); face_ps != nullptr; face_ps=face_ps->findNextBlock( "Face" ) ) {
     map<string,string> face;
     face_ps->getAttributes(face);
-    bool is_a_Lodi_face = false;
+    bool isALodiFace = false;
     
     for( ProblemSpecP bc_iter = face_ps->findBlock( "BCType" ); bc_iter != nullptr; bc_iter = bc_iter->findNextBlock( "BCType" )){
       map<string,string> bc_type;
@@ -337,9 +434,9 @@ static bool findLodiFaces( ProblemSpecP             bc_ps,
         }
       }
 
-      if (bc_type["var"] == "LODI" && !is_a_Lodi_face) {  // first LODI <BCType> in this <Face>
-        usingLODI = true;
-        is_a_Lodi_face = true;
+      if (bc_type["var"] == "LODI" && !isALodiFace) {  // first LODI <BCType> in this <Face>
+        usingLodi = true;
+        isALodiFace = true;
 
         //__________________________________
         // remember which faces are LODI.  The LODI region may be the
@@ -390,7 +487,7 @@ static bool findLodiFaces( ProblemSpecP             bc_ps,
     }
   }
 
-  return usingLODI;
+  return usingLodi;
 }
 
 /* ______________________________________________________________________
@@ -528,7 +625,7 @@ static void checkFarFields( const Lodi_globalVars*         global,
 
   //__________________________________
   //  bulletproofing: per-region rho_infinity is disabled until the density
-  //  far field is fixed.  FaceDensity_LODI rebuilds the boundary density
+  //  far field is fixed.  LodiBC::setScalar_CC rebuilds the boundary density
   //  from drho/dx = L2/(u_n + d_SMALL_NUM) + ..., but the density relaxation
   //  added to L2 in Li() (rhoRelax) carries no factor of u_n.  Wherever
   //  rho != rho_infinity on an inlet with u_n ~ 0 (e.g. starting from rest)
@@ -549,7 +646,7 @@ static void checkFarFields( const Lodi_globalVars*         global,
     string warn = "ERROR:\n Inputs:LODI Boundary Conditions: <rho_infinity name=\"...\"> (per-region density "
                   "far field) is disabled, found for region(s):" + names + ".\n"
                   " The density far field divides by the boundary-normal velocity when the boundary\n"
-                  " density is reconstructed (FaceDensity_LODI), so any rho_infinity different from the\n"
+                  " density is reconstructed (LodiBC::setScalar_CC), so any rho_infinity different from the\n"
                   " local density on an inlet at rest blows up at the first timestep.\n"
                   " Remove the name=\"...\" rho_infinity tag(s); per-region press_infinity and\n"
                   " vel_infinity are supported.  See Docs/LODI_reflectionCoeff_tests.tex.";
@@ -784,60 +881,6 @@ static bool savingLiTerms( ProblemSpecP prob_spec )
   return saveLi;
 }
 
-/* ______________________________________________________________________
- Function~  read_LODI_BC_inputs--
- Purpose~   returns if we are using LODI BC on any face,
-            reads in any lodi parameters
-            sets which boundaries are lodi
- ______________________________________________________________________  */
-bool read_LODI_BC_inputs( const ProblemSpecP& prob_spec,
-                          MaterialManagerP&   materialManager,
-                          Lodi_globalVars*    global )
-{
-  ProblemSpecP phys_cons_ps = prob_spec->findBlock("PhysicalConstants");
-
-  if(phys_cons_ps){
-    phys_cons_ps->require("gravity",global->d_gravity);
-  } else {
-    global->d_gravity=Vector(0,0,0);
-  }
-
-  ProblemSpecP grid_ps= prob_spec->findBlock("Grid");
-  ProblemSpecP bc_ps  = grid_ps->findBlock("BoundaryConditions");
-
-  vector<int>             matl_index;
-  vector<Patch::FaceType> regionFace;      // every LODI <Face> block: its face
-  vector<string>          regionName;      // and its name
-
-  bool usingLODI = findLodiFaces( bc_ps, global, regionFace, regionName, matl_index );
-
-  if ( !usingLODI ) {
-    return false;
-  }
-
-  ProblemSpecP lodi_ps = bc_ps->findBlock("LODI");
-
-  if (!lodi_ps) {
-    string warn="ERROR:\n Inputs:Boundary Conditions: Cannot find LODI block";
-    throw ProblemSetupException(warn, __FILE__, __LINE__);
-  }
-
-  readLodiBlock(    lodi_ps, global );
-  
-  checkFarFields(   global, regionFace, regionName );
-  
-  printFarFields(   global, regionFace, regionName );
-  
-  readLodiMaterial( lodi_ps, materialManager, matl_index, global );
-
-  global->saveLiTerms = savingLiTerms( prob_spec );
-
-  proc0cout << "\n WARNING:  LODI boundary conditions are "
-            << " NOT set during the problem initialization \n " <<endl;
-
-  return true;
-}
-
 //______________________________________________________________________
 //  true if one of this patch's boundary faces is a LODI face
 static bool patchHasLodiFace( const Patch*           patch,
@@ -847,7 +890,7 @@ static bool patchHasLodiFace( const Patch*           patch,
   patch->getBoundaryFaces( bf );
 
   for ( unsigned int i = 0; i < bf.size(); i++ ) {
-    if ( is_LODI_face( patch, bf[i], gv ) ) {
+    if ( isLodiFace( patch, bf[i], gv ) ) {
       return true;
     }
   }
@@ -856,16 +899,18 @@ static bool patchHasLodiFace( const Patch*           patch,
 }
 
 /* ______________________________________________________________________
- Function~  addRequires_Lodi--
+ Function~  addRequires--
  Purpose~   add the requires of the LODI BCs to task t; they depend on
             which task t is
  ______________________________________________________________________  */
-void addRequires_Lodi( Task*                 t,
-                       const TaskName        where,
-                       ICELabel*             lb,
-                       const MaterialSubset* ice_matls,
-                       Lodi_globalVars*      global )
+void LodiBC::addRequires( Task                 * t,
+                          const TaskName         where,
+                          ICELabel             * lb,
+                          const MaterialSubset * ice_matls,
+                          const bool             /* recursiveTask */ ) const
 {
+  const Lodi_globalVars* global = &d_lodi;
+
   Ghost::GhostType  gn  = Ghost::None;
   Task::MaterialDomainSpec oims = Task::OutOfDomain;  //outside of ice matlSet.
   MaterialSubset* press_matl = scinew MaterialSubset();
@@ -873,10 +918,10 @@ void addRequires_Lodi( Task*                 t,
   press_matl->addReference();
 
   Task::WhichDW whichDW = Task::NewDW;
-  bool setLODI_bcs = false;
+  bool setsLodi = false;
 
   if(where == TaskName::EqPress){
-    setLODI_bcs = true;
+    setsLodi = true;
     t->requiresVar(Task::OldDW, lb->vel_CCLabel,       ice_matls, gn);
     // press_equil_CC, rho_CC, speedSound: computed by this task
 #ifdef DELT_METHOD
@@ -884,10 +929,10 @@ void addRequires_Lodi( Task*                 t,
 #endif
   }
   else if(where == TaskName::velFC_Exchange){
-    setLODI_bcs = false;
+    setsLodi = false;
   }
   else if(where == TaskName::update_press_CC){
-    setLODI_bcs = true;
+    setsLodi = true;
     // press_CC: computed by this task
     t->requiresVar(Task::OldDW, lb->vel_CCLabel,       ice_matls, gn);
     t->requiresVar(Task::NewDW, lb->rho_CCLabel,       ice_matls, gn);
@@ -897,7 +942,7 @@ void addRequires_Lodi( Task*                 t,
 #endif
   }
   else if(where == TaskName::implicitPressureSolve){
-    setLODI_bcs = true;
+    setsLodi = true;
     t->requiresVar(Task::OldDW, lb->vel_CCLabel,        ice_matls, gn);
     t->requiresVar(Task::NewDW, lb->speedSound_CCLabel, ice_matls, gn);
     t->requiresVar(Task::NewDW, lb->rho_CCLabel,        ice_matls, gn);
@@ -906,7 +951,7 @@ void addRequires_Lodi( Task*                 t,
 #endif
   }
   else if(where == TaskName::imp_update_press_CC){
-    setLODI_bcs = true;
+    setsLodi = true;
     whichDW  = Task::ParentNewDW;
     // press_CC: computed by this task, in the sub-scheduler NewDW
     t->requiresVar(Task::ParentOldDW, lb->vel_CCLabel,        ice_matls, gn);
@@ -917,7 +962,7 @@ void addRequires_Lodi( Task*                 t,
 #endif
   }
   else if(where == TaskName::CC_Exchange){
-    setLODI_bcs = true;
+    setsLodi = true;
     t->requiresVar(Task::NewDW, lb->press_CCLabel,     press_matl,oims,gn, 0);
     t->requiresVar(Task::NewDW, lb->rho_CCLabel,       ice_matls, gn);
     t->requiresVar(Task::NewDW, lb->gammaLabel,        ice_matls, gn);
@@ -932,7 +977,7 @@ void addRequires_Lodi( Task*                 t,
     t->computesVar(lb->temp_CC_XchangeLabel);
   }
   else if(where == TaskName::Advection){
-    setLODI_bcs = true;
+    setsLodi = true;
     // vel_CC, rho_CC, speedSound: required by this task
     t->requiresVar(Task::NewDW, lb->press_CCLabel,     press_matl,oims,gn, 0);
     t->requiresVar(Task::NewDW, lb->gammaLabel,        ice_matls, gn);
@@ -942,24 +987,24 @@ void addRequires_Lodi( Task*                 t,
     t->requiresVar(Task::OldDW, lb->vel_CCLabel, ice_matls, gn);
 #endif
   }else{
-    throw InternalError("ERROR:ICE: addRequires_Lodi: no preprocessing for this task ("+to_string( where )+")", __FILE__, __LINE__);
+    throw InternalError("ERROR:ICE: LodiBC::addRequires: no preprocessing for this task ("+to_string( where )+")", __FILE__, __LINE__);
   }
 
   //__________________________________
   //   All tasks Lodi faces require(maxMach_<face>)
-  if(setLODI_bcs){
+  if(setsLodi){
 
-    cout_doing<< "Doing addRequires_Lodi: \t\t" <<t->getName() << " " << where << endl;
+    cout_doing<< "Doing LodiBC::addRequires: \t\t" <<t->getName() << " " << where << endl;
 
     // previous time step's vol_frac: available in every LODI task, including
     // EqPress where the new one is computed by the task itself.
-    // implicitPressureSolve never calls preprocess_Lodi_BCs, so it doesn't need it.
+    // implicitPressureSolve never calls LodiBC::preprocess, so it doesn't need it.
     if (where != TaskName::implicitPressureSolve) {
       Task::WhichDW oldDW = (where == TaskName::imp_update_press_CC) ? Task::ParentOldDW : Task::OldDW;
       t->requiresVar(oldDW, lb->vol_frac_CCLabel, ice_matls, gn);
     }
 
-    vector<Patch::FaceType>::iterator f ;
+    vector<Patch::FaceType>::const_iterator f ;
 
     for( f = global->LodiFaces.begin();
          f !=global->LodiFaces.end(); ++f) {
@@ -982,21 +1027,23 @@ void addRequires_Lodi( Task*                 t,
 }
 
 /*______________________________________________________________________
- Function~  preprocess_Lodi_BCs--
- Purpose~   get data from dw, compute Li.  Returns whether this task sets
-            LODI BCs for matl_indx.
+ Function~  preprocess--
+ Purpose~   get data from dw, compute Li.  getVars has already left out
+            the tasks and materials that don't set LODI.
 ______________________________________________________________________ */
-bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
-                          DataWarehouse*     new_dw,
-                          ICELabel*          lb,
-                          const Patch*       patch,
-                          const TaskName     where,
-                          const int          matl_indx,
-                          MaterialManagerP&  materialManager,
-                          Lodi_localVars*    lv,
-                          Lodi_globalVars*   gv )
+void LodiBC::preprocess( const CustomBC_TaskInfo & info,
+                         CustomBC_TaskState      * state ) const
 {
-  cout_doing << "preprocess_Lodi_BCs on patch "<<patch->getID()<< endl;
+  DataWarehouse        * old_dw = info.old_dw;
+  DataWarehouse        * new_dw = info.new_dw;
+  ICELabel             * lb     = info.lb;
+  const Patch          * patch  = info.patch;
+  const TaskName         where  = info.where;
+  Lodi_localVars       * lv     = &static_cast<LodiState*>( state )->lv;
+  const Lodi_globalVars* gv     = &d_lodi;
+  MaterialManagerP materialManager = d_materialManager;
+
+  cout_doing << "LodiBC::preprocess on patch "<<patch->getID()<< endl;
 
   Material* matl = materialManager->getMaterial(gv->iceMatl_indx);
   int indx = matl->getDWIndex();
@@ -1019,12 +1066,6 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
 #ifdef DELT_METHOD
     old_dw->get(lv->press_old,   lb->press_CCLabel,       0,patch,gn,0);
 #endif
-  }
-
-  //__________________________________
-  //    FC exchange
-  else if(where == TaskName::velFC_Exchange){
-    return false;
   }
 
   //__________________________________
@@ -1052,10 +1093,6 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
   //__________________________________
   //    cc_ Exchange
   else if(where == TaskName::CC_Exchange){
-    if (matl_indx != indx) {  // LODI matl only
-      return false;
-    }
-
     new_dw->get(lv->vel_CC,     lb->vel_CC_XchangeLabel,indx,patch,gn,0);
     new_dw->get(lv->press_CC,   lb->press_CCLabel,      0,   patch,gn,0);
     new_dw->get(lv->rho_CC,     lb->rho_CCLabel,        indx,patch,gn,0);
@@ -1070,10 +1107,6 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
   //__________________________________
   //    Advection
   else if(where == TaskName::Advection){
-    if (matl_indx != indx) {  // LODI matl only
-      return false;
-    }
-
     new_dw->get(lv->rho_CC,    lb->rho_CCLabel,        indx,patch,gn,0);
     new_dw->get(lv->vel_CC,    lb->vel_CCLabel,        indx,patch,gn,0);
     new_dw->get(lv->speedSound,lb->speedSound_CCLabel, indx,patch,gn,0);
@@ -1085,7 +1118,7 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
     old_dw->get(lv->temp_old,  lb->temp_CCLabel,       indx,patch,gn,0);
 #endif
   } else{
-    throw InternalError("ERROR:ICE: preprocess_Lodi_BCs: no preprocessing for this task ("+to_string( where )+")", __FILE__, __LINE__);
+    throw InternalError("ERROR:ICE: LodiBC::preprocess: no preprocessing for this task ("+to_string( where )+")", __FILE__, __LINE__);
   }
 
   old_dw->get(lv->vol_frac, lb->vol_frac_CCLabel, indx, patch, gn, 0);
@@ -1096,7 +1129,7 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
   const bool saveLi      = ( gv->saveLiTerms && where == TaskName::Advection );
 
   if( !hasLodiFace && !saveLi ){
-    return true;
+    return;
   }
 
   // Saved Li are zeroed: they are output over the whole patch.  Temporary Li
@@ -1119,7 +1152,7 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
   }
 
   if( !hasLodiFace ){        // Advection computes Li1..Li5 on every patch
-    return true;
+    return;
   }
 
   const bool recursion = ( where == TaskName::imp_update_press_CC );   // semi-implicit pressure solve
@@ -1131,8 +1164,6 @@ bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
              indx,
              gv,
              recursion );
-
-  return true;
 }
 
 /* ______________________________________________________________________ 
@@ -1157,13 +1188,13 @@ const VarLabel* getMaxMach_face_VarLabel( const Patch::FaceType face,
 }
 
 /* ______________________________________________________________________ 
- Function~  is_LODI_face--   
+ Function~  isLodiFace--   
  Purpose~   returns true if this face of the patch is a domain boundary
             that uses LODI (global->LodiFaces, read from the inputs)
  ______________________________________________________________________  */
-bool is_LODI_face( const Patch*           patch,
-                   const Patch::FaceType  face,
-                   const Lodi_globalVars* gv )
+bool isLodiFace( const Patch*           patch,
+                 const Patch::FaceType  face,
+                 const Lodi_globalVars* gv )
 {
   if ( gv == nullptr || patch->getBCType( face ) != Patch::None ) {   // not a domain boundary
     return false;
@@ -1700,7 +1731,7 @@ void computeLi( Lodi_localVars*        lv,
   for (iter  = bf.begin(); iter != bf.end(); ++iter){       // boundaryFace
     Patch::FaceType face = *iter;
     
-    if (is_LODI_face(patch, face, user_inputs) ) {
+    if (isLodiFace(patch, face, user_inputs) ) {
       cout_doing << "   computing LI \t\t " << patch->getFaceName(face) 
                << " patch " << patch->getID()<< " matl_indx " << indx << endl;
 
@@ -1870,21 +1901,24 @@ LodiFaceGeom lodiFaceGeometry( const Patch*          patch,
 }
 
 /*_________________________________________________________________
- Function~ FaceDensity_LODI--
+ Function~  LodiBC::setScalar_CC (Density)--
  Purpose~  Compute density in boundary cells on any face
 ___________________________________________________________________*/
-int FaceDensity_LODI( const Patch*          patch,
-                      const Patch::FaceType face,
-                      Iterator&             boundPtr,
-                      CCVariable<double>&   rho_CC,
-                      Lodi_localVars*       lv )
+int LodiBC::setScalar_CC( const Patch          * patch,
+                          const Patch::FaceType  face,
+                          CCVariable<double>   & rho_CC,
+                          const string         & desc,
+                          Iterator             & boundPtr,
+                          const string         & /* bcKind */,
+                          const double           /* bcValue */,
+                          CustomBC_TaskState   * state ) const
 {
-  cout_doing << "   FaceDensity_LODI  \t\t" << patch->getFaceName(face)<<endl;
+  if( desc != "Density" ){
+    return 0;
+  }
+  cout_doing << "   LodiBC::setScalar_CC (Density) \t\t" << patch->getFaceName(face) << endl;
 
-  // bulletproofing
-  if (!lv){
-    throw InternalError("FaceDensityLODI: Lodi_localVars = null", __FILE__, __LINE__);
-  }  
+  Lodi_localVars* lv = &static_cast<LodiState*>( state )->lv;
   
   std::vector<CCVariable<Vector> >& L = lv->Li;
   constCCVariable<double>& speedSound = lv->speedSound;
@@ -1962,21 +1996,24 @@ int FaceDensity_LODI( const Patch*          patch,
 }
 
 /*_________________________________________________________________
- Function~ FaceVel_LODI--
+ Function~  LodiBC::setVelocity_CC--
  Purpose~  Compute velocity in boundary cells on face
 ___________________________________________________________________*/
-int FaceVel_LODI( const Patch*          patch,
-                  const Patch::FaceType face,
-                  Iterator&             boundPtr,
-                  CCVariable<Vector>&   vel_CC,
-                  Lodi_localVars*       lv )
+int LodiBC::setVelocity_CC( const Patch          * patch,
+                            const Patch::FaceType  face,
+                            CCVariable<Vector>   & vel_CC,
+                            const string         & desc,
+                            Iterator             & boundPtr,
+                            const string         & /* bcKind */,
+                            const Vector         & /* bcValue */,
+                            CustomBC_TaskState   * state ) const
 {
-  cout_doing << "   FaceVel_LODI  \t\t" << patch->getFaceName(face) << endl;
-
-  // bulletproofing
-  if (!lv){
-    throw InternalError("FaceVelLODI: Lodi_localVars = null", __FILE__, __LINE__);
+  if( desc != "Velocity" ){
+    return 0;
   }
+  cout_doing << "   LodiBC::setVelocity_CC \t\t" << patch->getFaceName(face) << endl;
+
+  Lodi_localVars* lv = &static_cast<LodiState*>( state )->lv;
      
   // shortcuts       
   std::vector<CCVariable<Vector> >& L = lv->Li;      
@@ -2065,21 +2102,20 @@ int FaceVel_LODI( const Patch*          patch,
 } //end of the function FaceVelLODI() 
 
 /*_________________________________________________________________
- Function~ FaceTemp_LODI--
+ Function~  LodiBC::setTemperature_CC--
  Purpose~  Compute temperature in boundary cells on faces
 ___________________________________________________________________*/
-int FaceTemp_LODI( const Patch*          patch,
-                   const Patch::FaceType face,
-                   Iterator&             boundPtr,
-                   CCVariable<double>&   temp_CC,
-                   Lodi_localVars*       lv )
+int LodiBC::setTemperature_CC( const Patch          * patch,
+                               const Patch::FaceType  face,
+                               CCVariable<double>   & temp_CC,
+                               Iterator             & boundPtr,
+                               const string         & /* bcKind */,
+                               const double           /* bcValue */,
+                               CustomBC_TaskState   * state ) const
 {
-  cout_doing << "   FaceTemp_LODI \t\t" <<patch->getFaceName(face)<< endl; 
-  
-  // bulletproofing
-  if (!lv){
-    throw InternalError("FaceTempLODI: Lodi_localVars = null", __FILE__, __LINE__);
-  } 
+  cout_doing << "   LodiBC::setTemperature_CC \t\t" << patch->getFaceName(face) << endl;
+
+  Lodi_localVars* lv = &static_cast<LodiState*>( state )->lv;
 
   // shortcuts  
   std::vector<CCVariable<Vector> >& L = lv->Li;
@@ -2165,21 +2201,20 @@ int FaceTemp_LODI( const Patch*          patch,
 
 
 /* ______________________________________________________________________ 
- Function~  FacePress_LODI--
+ Function~  LodiBC::setPressure_CC--
  Purpose~   Back out the pressure See Table 6 of Sutherland and Kennedy
 ______________________________________________________________________  */
-int FacePress_LODI( const Patch*          patch,
-                    const Patch::FaceType face,
-                    Iterator&             boundPtr,
-                    CCVariable<double>&   press_CC,
-                    Lodi_localVars*       lv )
+int LodiBC::setPressure_CC( const Patch          * patch,
+                            const Patch::FaceType  face,
+                            CCVariable<double>   & press_CC,
+                            Iterator             & boundPtr,
+                            const string         & /* bcKind */,
+                            const double           /* bcValue */,
+                            CustomBC_TaskState   * state ) const
 {
-  cout_doing << "   FacePress_LODI \t\t" <<patch->getFaceName(face)<< endl;
+  cout_doing << "   LodiBC::setPressure_CC \t\t" << patch->getFaceName(face) << endl;
 
-  // bulletproofing
-  if (!lv){
-    throw InternalError("FacePress_LODI: Lodi_localVars = null", __FILE__, __LINE__);
-  }
+  Lodi_localVars* lv = &static_cast<LodiState*>( state )->lv;
 
   std::vector<CCVariable<Vector> >& L = lv->Li;
  
@@ -2252,4 +2287,136 @@ int FacePress_LODI( const Patch*          patch,
   return nCells;
 } 
    
+//______________________________________________________________________
+//  LodiBC
+//______________________________________________________________________
+
+//______________________________________________________________________
+//
+bool LodiBC::handles( const string & bcKind ) const
+{
+  return ( bcKind == "LODI" );
+}
+
+/*______________________________________________________________________
+ Function~  getVars--
+ Purpose~   LODI isn't set in the FC exchange, nor on the other materials
+            in the CC exchange and advection
+______________________________________________________________________ */
+unique_ptr<CustomBC_TaskState>
+LodiBC::getVars( const CustomBC_TaskInfo & info ) const
+{
+  const TaskName where    = info.where;
+  const bool     lodiMatl = ( info.indx == d_lodi.iceMatl_indx );
+
+  if( where == TaskName::velFC_Exchange ){
+    return nullptr;
+  }
+  else if( ( where == TaskName::CC_Exchange || where == TaskName::Advection ) && !lodiMatl ){
+    return nullptr;
+  }
+  return make_unique<LodiState>();
+}
+
+//______________________________________________________________________
+//
+bool LodiBC::isPressureDirichlet() const
+{
+  return true;
+}
+
+//______________________________________________________________________
+//
+const Lodi_globalVars *
+LodiBC::getGlobalVars() const
+{
+  return &d_lodi;
+}
+
+/* ---------------------------------------------------------------------
+ Function~  setLodiBCs--
+ Purpose~   set the LODI BCs before the other BCs, which then wipe out
+            what LODI set in the corners and edges.
+            -LODI is not set during the initialization, nor in the
+             tasks where the LodiBC has no state.
+            -LODI is applied per child, so it may cover a subset of a face
+            Returns the number of cells set on each face.
+ ---------------------------------------------------------------------  */
+template<class T>
+vector<int>
+setLodiBCs( CCVariable<T>       & var_CC,
+            const string        & desc,
+            const Patch         * patch,
+            const int             mat_id,
+            customBC_globalVars * globalVars,
+            customBC_localVars  * localVars,
+            const bool            isNotInitialTimeStep )
+{
+  vector<int> nCellsLodi( Patch::numFaces, 0 );
+
+  vector<Patch::FaceType> bf;
+  patch->getBoundaryFaces( bf );
+
+  for( size_t i = 0; i < bf.size(); i++ ){
+    const Patch::FaceType face = bf[i];
+    const int numChildren      = patch->getBCDataArray( face )->getNumberChildren( mat_id );
+
+    for( int child = 0; child < numChildren; child++ ){
+      T        bc_value{};
+      string   bc_kind = "NotSet";
+      Iterator bound_ptr;
+
+      bool foundIterator =
+        getIteratorBCValueBCKind<T>( patch, face, child, desc, mat_id,
+                                     bc_value, bound_ptr, bc_kind );
+
+      if( !foundIterator || !isLodiBC( globalVars, bc_kind ) ){
+        continue;
+      }
+
+      CustomBC_TaskState* customState = nullptr;
+      const CustomBC*     customBC    = findCustomBC( globalVars, localVars, bc_kind, customState );
+
+      if( customBC && isNotInitialTimeStep ){
+        nCellsLodi[face] += setCustomBC_CC( customBC, patch, face, var_CC, desc, bound_ptr,
+                                             bc_kind, bc_value, customState );
+      }
+      else if( !isNotInitialTimeStep ){            // initialization: not set, cells left untouched
+        nCellsLodi[face] += bound_ptr.size();
+      }
+    }
+  }
+  return nCellsLodi;
+}
+
+
+// the variables setLodiBCs is used with
+template vector<int> setLodiBCs<double>( CCVariable<double>  &, const string &, const Patch *, const int,
+                                         customBC_globalVars *, customBC_localVars *, const bool );
+template vector<int> setLodiBCs<Vector>( CCVariable<Vector>  &, const string &, const Patch *, const int,
+                                         customBC_globalVars *, customBC_localVars *, const bool );
+
+//______________________________________________________________________
+//  true if bcKind is handled by the LodiBC made by the factory
+bool isLodiBC( const customBC_globalVars * gv,
+               const string              & bcKind )
+{
+  const CustomBC* bc = findCustomBC( gv, bcKind );
+
+  bool isLodi = ( dynamic_cast<const LodiBC*>( bc ) != nullptr );
+  return isLodi;
+}
+
+//______________________________________________________________________
+//  the LodiBC made by the factory, for the tasks outside of the BCs
+void setLodiGlobalVars( customBC_globalVars * gv )
+{
+  const LodiBC* lodiBC = dynamic_cast<const LodiBC*>( findCustomBC( gv, "LODI" ) );
+
+  if( lodiBC ){
+    gv->usingLodi = true;
+    gv->lodi      = lodiBC->getGlobalVars();
+  }
+}
+
 }  // using namespace Uintah

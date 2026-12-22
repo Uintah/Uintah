@@ -120,7 +120,6 @@ ICE::ICE(const ProcessorGroup* myworld,
 
   d_customInitialize_basket  = scinew customInitialize_basket();
   d_BC_globalVars           = scinew customBC_globalVars();
-  d_BC_globalVars->lodi     =  scinew Lodi_globalVars();
   d_BC_globalVars->slip     =  scinew slip_globalVars();
 }
 
@@ -134,7 +133,6 @@ ICE::~ICE()
   VarLabel::destroy(hypre_solver_label);
 #endif
   delete d_customInitialize_basket;
-  delete d_BC_globalVars->lodi;
   delete d_BC_globalVars->slip;
   delete d_BC_globalVars;
   delete d_conservationTest;
@@ -432,10 +430,10 @@ void ICE::problemSetup( const ProblemSpecP     & prob_spec,
 
   if( periodicDomain == false ){
 
-    d_BC_globalVars->usingLodi          =  read_LODI_BC_inputs(prob_spec,       m_materialManager, d_BC_globalVars->lodi);
     d_BC_globalVars->usingMicroSlipBCs  =  read_MicroSlip_BC_inputs(prob_spec,  d_BC_globalVars->slip);
 
     d_BC_globalVars->customBCs = CustomBCFactory::create( prob_spec, m_materialManager, grid );
+    setLodiGlobalVars( d_BC_globalVars );
 
     //__________________________________
     //  boundary condition warnings
@@ -1827,7 +1825,7 @@ void ICE::scheduleMaxMach_on_Lodi_BC_Faces(SchedulerP       & sched,
     //__________________________________
     // loop over the Lodi face
     //  add computes for maxMach
-    vector<Patch::FaceType>::iterator f ;
+    vector<Patch::FaceType>::const_iterator f ;
 
     for( f = d_BC_globalVars->lodi->LodiFaces.begin();
          f!= d_BC_globalVars->lodi->LodiFaces.end(); ++f) {
@@ -5160,7 +5158,7 @@ void ICE::maxMach_on_Lodi_BC_Faces(const ProcessorGroup *,
     // Every patch has to compute a maxMach
     // even if it isn't on a boundary.  We
     // can't do reduction variables with patch subsets yet.
-    vector<Patch::FaceType>::iterator f ;
+    vector<Patch::FaceType>::const_iterator f ;
 
     for( f = d_BC_globalVars->lodi->LodiFaces.begin();
          f !=d_BC_globalVars->lodi->LodiFaces.end(); ++f) {
@@ -5169,7 +5167,7 @@ void ICE::maxMach_on_Lodi_BC_Faces(const ProcessorGroup *,
       // compute maxMach number on this lodi face
       // only ICE matls
       double maxMach = 0.0;
-      if (is_LODI_face(patch, face, d_BC_globalVars->lodi) ) {
+      if (isLodiFace(patch, face, d_BC_globalVars->lodi) ) {
 
         // only the boundary cells in the LODI portion(s) of this face
         std::vector<IntVector> lodiCells;

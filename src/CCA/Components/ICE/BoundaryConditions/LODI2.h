@@ -41,6 +41,7 @@
 //  Tests and usage:  ICE/Docs/LODI_reflectionCoeff_tests.tex
 //______________________________________________________________________
 
+#include <CCA/Components/ICE/BoundaryConditions/CustomBC.h>
 #include <CCA/Components/ICE/Core/ICE_Tasks.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <CCA/Components/ICE/Core/ICELabel.h>
@@ -54,6 +55,9 @@
 #include <string>
 
 namespace Uintah {
+
+  struct customBC_globalVars;           // C_BC_driver.h
+  struct customBC_localVars;
 
   //____________________________________________________________
   // Far-field values (press/vel/rho_infinity) of one LODI boundary cell
@@ -164,38 +168,12 @@ namespace Uintah {
 /*===========TESTING==========`*/
   };
 
-  void addRequires_Lodi( Task*                 t,
-                         const ICE_Tasks::TaskName where,
-                         ICELabel*             lb,
-                         const MaterialSubset* ice_matls,
-                         Lodi_globalVars*      global );
-
-  // returns whether the task sets LODI BCs for matl_indx
-  bool preprocess_Lodi_BCs( DataWarehouse*     old_dw,
-                            DataWarehouse*     new_dw,
-                            ICELabel*          lb,
-                            const Patch*       patch,
-                            const ICE_Tasks::TaskName where,
-                            const int          matl_indx,
-                            MaterialManagerP&  materialManager,
-                            Lodi_localVars*    lv,
-                            Lodi_globalVars*   gv );
-
-
-  bool read_LODI_BC_inputs( const ProblemSpecP& prob_spec,
-                            MaterialManagerP&   materialManager,
-                            Lodi_globalVars*    global );
-
   const VarLabel* getMaxMach_face_VarLabel( const Patch::FaceType face,
                                             const ICELabel*       lb );
 
-  void Lodi_maxMach_patchSubset( const LevelP&              level,
-                                 MaterialManagerP&          materialManager,
-                                 std::vector<PatchSubset*>& patchSubsets );
-
-  bool is_LODI_face( const Patch*           patch,
-                     const Patch::FaceType  face,
-                     const Lodi_globalVars* gv );
+  bool isLodiFace( const Patch*           patch,
+                   const Patch::FaceType  face,
+                   const Lodi_globalVars* gv );
 
   bool isLodiChild( const Patch*          patch,
                     const Patch::FaceType face,
@@ -210,7 +188,6 @@ namespace Uintah {
                          const Lodi_globalVars*           gv = nullptr,
                          std::vector<LodiFarFieldValues>* farField = nullptr );
 
-
   void computeLi( Lodi_localVars*        lv,
                   const Patch*           patch,
                   DataWarehouse*         new_dw,
@@ -220,7 +197,7 @@ namespace Uintah {
                   const bool             recursion );
 
   //____________________________________________________________
-  // geometry of a boundary face, shared by the Face*_LODI functions
+  // geometry of a boundary face, shared by the LodiBC set functions
   struct LodiFaceGeom{
     IntVector dir;            // (normal, tangent1, tangent2) axes
     int       P_dir;          // dir[0], normal to the face
@@ -232,31 +209,99 @@ namespace Uintah {
   LodiFaceGeom lodiFaceGeometry( const Patch*          patch,
                                  const Patch::FaceType face );
 
+  //____________________________________________________________
+  // set the LODI BCs before the other BCs, which then wipe out what
+  // LODI set in the corners and edges.  Returns the number of cells set
+  // on each face.  T is double or Vector.
+  template<class T>
+  std::vector<int>
+  setLodiBCs( CCVariable<T>       & var_CC,
+              const std::string   & desc,
+              const Patch         * patch,
+              const int             mat_id,
+              customBC_globalVars * globalVars,
+              customBC_localVars  * localVars,
+              const bool            isNotInitialTimeStep );
 
-  int FaceDensity_LODI( const Patch*          patch,
-                        const Patch::FaceType face,
-                        Iterator&             boundPtr,
-                        CCVariable<double>&   rho_CC,
-                        Lodi_localVars*       lv );
+  // true if bcKind is handled by the LodiBC made by the factory
+  bool isLodiBC( const customBC_globalVars * globalVars,
+                 const std::string         & bcKind );
 
-  int FaceVel_LODI( const Patch*          patch,
-                    const Patch::FaceType face,
-                    Iterator&             boundPtr,
-                    CCVariable<Vector>&   vel_CC,
-                    Lodi_localVars*       lv );
+  // sets usingLodi and lodi in globalVars from the LodiBC made by the
+  // factory, for the tasks outside of the BCs (maxMach, exchange)
+  void setLodiGlobalVars( customBC_globalVars * globalVars );
 
-  int FaceTemp_LODI( const Patch*          patch,
-                     const Patch::FaceType face,
-                     Iterator&             boundPtr,
-                     CCVariable<double>&   temp_CC,
-                     Lodi_localVars*       lv );
+  //______________________________________________________________________
+  //  LodiBC: the LODI boundary conditions, <BCType var = "LODI">, made by
+  //  the CustomBCFactory.  The constructor reads the <LODI> inputs, and the
+  //  set functions use computeLi and the helpers above.
+  //
+  //  LODI is set before the other boundary conditions (see isLodiBC), which
+  //  then overwrite the edges and corners.  It is not set during the
+  //  initialization, nor on the face-centered velocities.
+  class LodiBC : public CustomBC {
+  public:
+    LodiBC( const ProblemSpecP & prob_spec,
+            MaterialManagerP   & materialManager );
 
-  int FacePress_LODI( const Patch*          patch,
-                      const Patch::FaceType face,
-                      Iterator&             boundPtr,
-                      CCVariable<double>&   press_CC,
-                      Lodi_localVars*       lv );
+    virtual ~LodiBC();
 
+    virtual bool handles( const std::string & bcKind ) const;
+
+    virtual void addRequires( Task                 * task,
+                              const TaskName         where,
+                              ICELabel             * lb,
+                              const MaterialSubset * ice_matls,
+                              const bool             recursiveTask ) const;
+
+    virtual std::unique_ptr<CustomBC_TaskState> getVars( const CustomBC_TaskInfo & info ) const;
+
+    virtual void preprocess( const CustomBC_TaskInfo & info,
+                             CustomBC_TaskState      * state ) const;
+
+    virtual int setVelocity_CC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                CCVariable<Vector>   & vel_CC,
+                                const std::string    & desc,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const Vector         & bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual int setTemperature_CC( const Patch          * patch,
+                                   const Patch::FaceType  face,
+                                   CCVariable<double>   & temp_CC,
+                                   Iterator             & bound_ptr,
+                                   const std::string    & bcKind,
+                                   const double           bcValue,
+                                   CustomBC_TaskState   * state ) const;
+
+    // Density
+    virtual int setScalar_CC( const Patch          * patch,
+                              const Patch::FaceType  face,
+                              CCVariable<double>   & var_CC,
+                              const std::string    & desc,
+                              Iterator             & bound_ptr,
+                              const std::string    & bcKind,
+                              const double           bcValue,
+                              CustomBC_TaskState   * state ) const;
+
+    virtual int setPressure_CC( const Patch          * patch,
+                                const Patch::FaceType  face,
+                                CCVariable<double>   & press_CC,
+                                Iterator             & bound_ptr,
+                                const std::string    & bcKind,
+                                const double           bcValue,
+                                CustomBC_TaskState   * state ) const;
+
+    virtual bool isPressureDirichlet() const;
+
+    // the LODI inputs, for the tasks outside of the BCs: maxMach, exchange
+    const Lodi_globalVars * getGlobalVars() const;
+
+  private:
+    Lodi_globalVars d_lodi;               // the LODI inputs
+  };
 
 } // End namespace Uintah
 #endif

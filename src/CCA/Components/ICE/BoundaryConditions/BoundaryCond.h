@@ -258,7 +258,7 @@ void setBC(T& vel_FC,
           getIteratorBCValueBCKind<Vector>( patch, face, child, desc, mat_id,
                                                  bc_value, bound_ptr,bc_kind); 
 
-        if (foundIterator && bc_kind != "LODI" ) {
+        if( foundIterator && !isLodiBC( globalVars, bc_kind ) ) {   // LODI doesn't set the FC velocities
           CustomBC_TaskState* customState = nullptr;
           const CustomBC*     customBC    = findCustomBC( globalVars, localVars, bc_kind, customState );
           //__________________________________
@@ -329,7 +329,7 @@ void setBC(T& vel_FC,
       Patch::FaceIteratorType type = Patch::ExtraPlusEdgeCells;
       int nFaceCells = numFaceCells(patch,  type, face);
       
-      if(nCells != nFaceCells && (bc_kind != "LODI" && bc_kind != "Neumann")){
+      if( nCells != nFaceCells && !isLodiBC( globalVars, bc_kind ) && bc_kind != "Neumann" ){
         std::ostringstream warn;
         warn << "ERROR ICE: Boundary conditions were not set for ("<< whichVel << ", " 
              << patch->getFaceName(face) << ", " << bc_kind  << " numChildren: " << numChildren 

@@ -24,6 +24,7 @@
 
 #include <CCA/Components/ICE/BoundaryConditions/CustomBCFactory.h>
 #include <CCA/Components/ICE/BoundaryConditions/inletVelocity.h>
+#include <CCA/Components/ICE/BoundaryConditions/LODI2.h>
 #include <CCA/Components/ICE/BoundaryConditions/MMS_BCs.h>
 #include <CCA/Components/ICE/BoundaryConditions/sine.h>
 #include <CCA/Components/ICE/BoundaryConditions/temporalBCs.h>
@@ -87,6 +88,9 @@ CustomBCFactory::create( const ProblemSpecP & prob_spec,
   }
   if( bcKinds.count( "TemporalBC" ) ){
     customBCs.push_back( make_unique<TemporalBC>( prob_spec, materialManager ) );
+  }
+  if( bcKinds.count( "LODI" ) ){
+    customBCs.push_back( make_unique<LodiBC>( prob_spec, materialManager ) );
   }
 
   return customBCs;
