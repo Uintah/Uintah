@@ -991,6 +991,18 @@ void gasCombustion::computeModelSources(const ProcessorGroup  *,
       old_dw->get( temp, Ilb->temp_CCLabel, indx, patch, gac, 1);
       old_dw->get( rho,  Ilb->rho_CCLabel,  indx, patch, gac, 1);
 
+      //  rho_CC is the gas's mass over the CELL's volume.  Where other materials share
+      //  the cell (an MPMICE/FSPICE cut cell) the gas fills only vol_frac of it, and
+      //  the reactions see the gas's own density, rho_CC/vol_frac (as the diffusion
+      //  fluxes below do).  With rho_CC the concentrations were vol_frac times too
+      //  low: cut cells with 50% to 19% room ignited 13% to 41% late and burnt 85 K to
+      //  325 K too cold, and a finer grid has cut cells as small.
+      const bool multiMatl = ( m_materialManager->getNumMatls() > 1 );
+      constCCVariable<double> volFracGas;
+      if( multiMatl ){
+        new_dw->get( volFracGas, Ilb->vol_frac_CCLabel, indx, patch, gac, 1 );
+      }
+
       //__________________________________
       // Per-cell state and integrator workspace, hoisted out of the
       // cell loop so vector assignments reuse capacity (no per-cell
@@ -1071,7 +1083,11 @@ void gasCombustion::computeModelSources(const ProcessorGroup  *,
         // ------------------------------------------------------------
         //  Step 2: Constant-Volume ODE Integration t -> t + dt_advection
         // ------------------------------------------------------------
-        subcycleChemistry(T, Y, rho_kg, cellVol, dtSI, c, result);
+        //  rhoGas: the gas's own density.  A trace of gas (the placeholder inside a
+        //  solid) has no volume of its own to react in: its density fades to 0 with it.
+        const double rhoGas = multiMatl ?
+                              rho_kg / std::min( 1.0, std::max( volFracGas[c], traceVolFrac ) ) : rho_kg;
+        subcycleChemistry(T, Y, rhoGas, cellVol, dtSI, c, result);
 
         // ---------------------------------------------
         // Step 3: Write Source terms
@@ -1092,7 +1108,8 @@ void gasCombustion::computeModelSources(const ProcessorGroup  *,
                       ( d_mech.sensibleEnergy(result.T, result.Y) - d_mech.sensibleEnergy(T, Y) )
                       / d_engConv;                              // user energy units
 
-        hrr[c]      = result.engSrc / (cellVol * dtSI) / d_hrrConv; // user W/m³
+        // result.engSrc is for a cell filled with gas of density rhoGas
+        hrr[c]      = result.engSrc * (rho_kg/rhoGas) / (cellVol * dtSI) / d_hrrConv; // user W/m³
       }   // cell iterator
 
       if (d_doDiffusion) {
