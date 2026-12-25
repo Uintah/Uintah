@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test plateCarriedAlongALine.ups
+ Checks: The room a surface sweeps beyond its cell's end goes on into the next cell, and
+   a limit on the gas it displaces holds back the change handed on with it.
+ Without it: Gas and plate at one speed, where nothing should change: 17 K, 19 % in
+   pressure and 31 m/s off at the plate's faces.
+ Look at: temperature 300 K, pressure 101325 Pa and velocity 200 m/s in all gas:
+   0.3 K, 0.6 % and 0.7 m/s at most.
+ Case: Steel plate and air at 200 m/s, 40 cells along x.
+ Numbers of 2026-12-24; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title> FSPICE: a plate and the gas around it moving together </title>
+  </Meta>
+  <SimulationComponent type="rfspice"/>
+  <Time>
+    <maxTime> 1.5e-5 </maxTime>
+    <initTime> 0.0 </initTime>
+    <delt_min> 0.0 </delt_min>
+    <delt_max> 1.0 </delt_max>
+    <delt_init> 1e-09 </delt_init>
+    <max_delt_increase> 1.0 </max_delt_increase>
+    <timestep_multiplier> 1.0 </timestep_multiplier>
+  </Time>
+  <Grid>
+    <BoundaryConditions>
+      <Face side="y-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="y+">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="z-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="z+">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+    </BoundaryConditions>
+    <Level>
+      <Box label="domain">
+        <lower> [0.0, 0.0, 0.0] </lower>
+        <upper> [0.02, 0.0005, 0.0005] </upper>
+        <extraCells> [0, 1, 1] </extraCells>
+        <patches> [1, 1, 1] </patches>
+        <resolution> [40, 1, 1] </resolution>
+      </Box>
+      <periodic> [1, 0, 0] </periodic>
+    </Level>
+  </Grid>
+  <DataArchiver>
+    <filebase> plateCarriedAlongALine.uda </filebase>
+    <outputTimestepInterval> 1 </outputTimestepInterval>
+    <save label="press_CC"/>
+    <save label="vol_frac_CC"/>
+    <save label="rho_CC"/>
+    <save label="vel_CC"/>
+    <save label="temp_CC"/>
+    <save label="sp_vol_CC"/>
+    <save label="scalar-YO2"/>
+    <save label="p.x"/>
+    <save label="p.mass"/>
+    <save label="p.volume"/>
+    <save label="p.velocity"/>
+    <checkpoint cycle="1" interval="1.0"/>
+    <save label="solidVolFracP_CC"/>
+  </DataArchiver>
+  <CFD>
+    <cfl> 0.25 </cfl>
+    <SPICE>
+      <advection type="CentralUpwind" limiter="vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport> donorAcceptor </interfaceTransport>
+      </CentralUpwind>
+      <PITCH>
+        <nOuterCorrectors> 2 </nOuterCorrectors>
+      </PITCH>
+    </SPICE>
+  </CFD>
+  <MPM>
+    <time_integrator> explicit </time_integrator>
+    <interpolator> gimp </interpolator>
+  </MPM>
+  <PhysicalConstants>
+    <gravity> [0.0, 0.0, 0.0] </gravity>
+    <reference_pressure> 101325.0 </reference_pressure>
+  </PhysicalConstants>
+  <MaterialProperties>
+    <MPM>
+      <material name="Piston">
+        <density> 200.0 </density>
+        <constitutive_model type="comp_neo_hook">
+          <bulk_modulus> 3.37e5 </bulk_modulus>
+          <shear_modulus> 1.12e5 </shear_modulus>
+          <useModifiedEOS> true </useModifiedEOS>
+        </constitutive_model>
+        <thermal_conductivity> 0.2 </thermal_conductivity>
+        <specific_heat> 1500.0 </specific_heat>
+        <geom_object>
+          <box label="piston">
+            <min> [0.005065, -1.0, -1.0] </min>
+            <max> [0.010065, 1.0, 1.0] </max>
+          </box>
+          <res> [2, 2, 2] </res>
+          <velocity> [200.0, 0.0, 0.0] </velocity>
+          <temperature> 300.0 </temperature>
+        </geom_object>
+      </material>
+    </MPM>
+    <ICE>
+      <material name="Gas">
+        <EOS type="ideal_gas"/>
+        <dynamic_viscosity> 0.0 </dynamic_viscosity>
+        <thermal_conductivity> 0.0 </thermal_conductivity>
+        <specific_heat> 721.87 </specific_heat>
+        <gamma> 1.399222 </gamma>
+        <geom_object>
+          <box label="ahead">
+            <min> [-1.0, -1.0, -1.0] </min>
+            <max> [2.0, 1.0, 1.0] </max>
+          </box>
+          <res> [2, 2, 2] </res>
+          <velocity> [200.0, 0.0, 0.0] </velocity>
+          <temperature> 300.0 </temperature>
+          <density> 1.1719839500 </density>
+          <pressure> 101325.0 </pressure>
+        </geom_object>
+        <geom_object>
+          <box label="piston"/>
+          <res> [2, 2, 2] </res>
+          <velocity> [200.0, 0.0, 0.0] </velocity>
+          <temperature> 300.0 </temperature>
+          <density> 1.1719839500 </density>
+          <pressure> 101325.0 </pressure>
+          <volumeFraction> 0.0 </volumeFraction>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum> [1e15] </momentum>
+        <heat> [0.0] </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+  <Models>
+    <Model type="gasCombustion">
+      <gasCombustion>
+        <Y_init> [0.23299972, 0.0] </Y_init>
+        <material> Gas </material>
+        <closureSpecies> N2 </closureSpecies>
+        <mechanism> idealAir </mechanism>
+        <doChemistry> false </doChemistry>
+        <doDiffusion> false </doDiffusion>
+      </gasCombustion>
+    </Model>
+  </Models>
+</Uintah_specification>

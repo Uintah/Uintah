@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test gasBehindATiltedSheet.ups
+ Checks: A cut cell trades gas only with cells it is joined to by open faces.
+ Without it: It traded with every cell of its 3 x 3 block, and the shock's gas passed
+   through the sheet: 1 % more mass and 15 % more pressure behind it by 14 us (5.6 % by
+   30 us).
+ Look at: pressure behind the sheet stays at 101325 Pa.
+ Case: Shock against a steel sheet two cells thick, tilted 20 degrees, 80 x 20 cells of
+   0.25 mm.
+ Numbers of 2026-12-24; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title> FSPICE: a shock against a thin tilted sheet </title>
+  </Meta>
+  <SimulationComponent type="rfspice"/>
+  <Time>
+    <maxTime> 1.4e-05 </maxTime>
+    <initTime> 0.0 </initTime>
+    <delt_min> 0.0 </delt_min>
+    <delt_max> 1 </delt_max>
+    <delt_init> 1e-10 </delt_init>
+    <max_delt_increase> 1.2 </max_delt_increase>
+    <timestep_multiplier> 1 </timestep_multiplier>
+    <max_wall_time> 3600 </max_wall_time>
+  </Time>
+  <Grid>
+    <BoundaryConditions>
+      <Face side="x-">
+        <BCType id="0" label="Pressure" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="0" label="Velocity" var="Neumann">
+          <value> [0.,0.,0.] </value>
+        </BCType>
+        <BCType id="0" label="Temperature" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="0" label="Density" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="0" label="SpecificVol" var="computeFromDensity">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="1" label="Velocity" var="Dirichlet">
+          <value> [433.985886867, 0, 0] </value>
+        </BCType>
+        <BCType id="1" label="Temperature" var="Dirichlet">
+          <value> 506.25 </value>
+        </BCType>
+        <BCType id="1" label="Density" var="Dirichlet">
+          <value> 3.13821138211 </value>
+        </BCType>
+        <BCType id="1" label="SpecificVol" var="computeFromDensity">
+          <value> 0.0 </value>
+        </BCType>
+      </Face>
+      <Face side="x+">
+        <BCType id="0" label="Pressure" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="0" label="Velocity" var="Neumann">
+          <value> [0.,0.,0.] </value>
+        </BCType>
+        <BCType id="0" label="Temperature" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="0" label="Density" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="0" label="SpecificVol" var="computeFromDensity">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="1" label="Velocity" var="Neumann">
+          <value> [0.,0.,0.] </value>
+        </BCType>
+        <BCType id="1" label="Temperature" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="1" label="Density" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="1" label="SpecificVol" var="computeFromDensity">
+          <value> 0.0 </value>
+        </BCType>
+      </Face>
+      <Face side="y-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="y+">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="z-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="z+">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+    </BoundaryConditions>
+    <Level>
+      <Box label="domain">
+        <lower> [-0.01, 0, -0.000125] </lower>
+        <upper> [0.01, 0.005, 0.000125] </upper>
+        <extraCells> [1,1,1] </extraCells>
+        <patches> [1,1,1] </patches>
+        <resolution> [80,20,1] </resolution>
+      </Box>
+    </Level>
+  </Grid>
+  <DataArchiver>
+    <filebase> gasBehindATiltedSheet.uda </filebase>
+    <outputInterval> 1.5e-06 </outputInterval>
+    <save label="press_CC"/>
+    <save label="temp_CC"/>
+    <save label="rho_CC"/>
+    <save label="vel_CC"/>
+    <save label="vol_frac_CC"/>
+    <save label="sp_vol_CC"/>
+    <save label="solidVolFracP_CC"/>
+    <save label="cutRoomNext_CC"/>
+    <save label="cutRedistClass_CC"/>
+    <save label="p.x"/>
+    <save label="p.volume"/>
+    <save label="p.mass"/>
+    <save label="p.velocity"/>
+    <save label="p.temperature"/>
+    <save label="p.particleID"/>
+    <checkpoint cycle="2" timestepInterval="200"/>
+  </DataArchiver>
+  <CFD>
+    <cfl> 0.25 </cfl>
+    <SPICE>
+      <advection type="CentralUpwind" limiter="vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport> donorAcceptor </interfaceTransport>
+      </CentralUpwind>
+      <PITCH>
+        <nOuterCorrectors> 2 </nOuterCorrectors>
+      </PITCH>
+    </SPICE>
+  </CFD>
+  <MPM>
+    <time_integrator> explicit </time_integrator>
+    <interpolator> linear </interpolator>
+    <testForNegTemps_mpm> false </testForNegTemps_mpm>
+  </MPM>
+  <PhysicalConstants>
+    <gravity> [0, 0, 0] </gravity>
+    <reference_pressure> 101325 </reference_pressure>
+  </PhysicalConstants>
+  <MaterialProperties>
+    <MPM>
+      <material name="sheet">
+        <density> 8900 </density>
+        <constitutive_model type="comp_neo_hook">
+          <useModifiedEOS> true </useModifiedEOS>
+          <bulk_modulus> 1.17e+11 </bulk_modulus>
+          <shear_modulus> 4.38e+10 </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity> 400 </thermal_conductivity>
+        <specific_heat> 386 </specific_heat>
+        <geom_object>
+          <union>
+            <parallelepiped>
+              <p1> [0.00489537899469, -0.0116808943476, -1] </p1>
+              <p2> [0.00536522530508, -0.011509884276, -1] </p2>
+              <p3> [-0.00536522530508, 0.016509884276, -1] </p3>
+              <p4> [0.00489537899469, -0.0116808943476, 1] </p4>
+            </parallelepiped>
+            <box>
+              <min> [-0.00536522530508, -0.0116808943476, -0.9] </min>
+              <max> [-0.00536422530508, -0.0116798943476, -0.8] </max>
+            </box>
+            <box>
+              <min> [0.00536422530508, 0.0166798943476, 0.8] </min>
+              <max> [0.00536522530508, 0.0166808943476, 0.9] </max>
+            </box>
+          </union>
+          <res> [4, 4, 1] </res>
+          <velocity> [0, 0, 0] </velocity>
+          <temperature> 300 </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type> null </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name="gas">
+        <EOS type="ideal_gas"/>
+        <dynamic_viscosity> 0 </dynamic_viscosity>
+        <thermal_conductivity> 0 </thermal_conductivity>
+        <specific_heat> 717.5 </specific_heat>
+        <gamma> 1.4 </gamma>
+        <geom_object>
+          <union>
+            <parallelepiped>
+              <p1> [0.00489537899469, -0.0116808943476, -1] </p1>
+              <p2> [0.00536522530508, -0.011509884276, -1] </p2>
+              <p3> [-0.00536522530508, 0.016509884276, -1] </p3>
+              <p4> [0.00489537899469, -0.0116808943476, 1] </p4>
+            </parallelepiped>
+            <box>
+              <min> [-0.00536522530508, -0.0116808943476, -0.9] </min>
+              <max> [-0.00536422530508, -0.0116798943476, -0.8] </max>
+            </box>
+            <box>
+              <min> [0.00536422530508, 0.0166798943476, 0.8] </min>
+              <max> [0.00536522530508, 0.0166808943476, 0.9] </max>
+            </box>
+          </union>
+          <res> [4, 4, 1] </res>
+          <velocity> [0, 0, 0] </velocity>
+          <temperature> 300 </temperature>
+          <density> 1.17682926829 </density>
+          <pressure> 101325 </pressure>
+          <volumeFraction> 0.0 </volumeFraction>
+        </geom_object>
+        <geom_object>
+          <difference>
+            <box>
+              <min> [-10, -10, -10] </min>
+              <max> [-0.003, 10, 10] </max>
+            </box>
+            <union>
+              <parallelepiped>
+                <p1> [0.00489537899469, -0.0116808943476, -1] </p1>
+                <p2> [0.00536522530508, -0.011509884276, -1] </p2>
+                <p3> [-0.00536522530508, 0.016509884276, -1] </p3>
+                <p4> [0.00489537899469, -0.0116808943476, 1] </p4>
+              </parallelepiped>
+              <box>
+                <min> [-0.00536522530508, -0.0116808943476, -0.9] </min>
+                <max> [-0.00536422530508, -0.0116798943476, -0.8] </max>
+              </box>
+              <box>
+                <min> [0.00536422530508, 0.0166798943476, 0.8] </min>
+                <max> [0.00536522530508, 0.0166808943476, 0.9] </max>
+              </box>
+            </union>
+          </difference>
+          <res> [4, 4, 1] </res>
+          <velocity> [433.985886867, 0, 0] </velocity>
+          <temperature> 506.25 </temperature>
+          <density> 3.13821138211 </density>
+          <pressure> 455962.5 </pressure>
+        </geom_object>
+        <geom_object>
+          <difference>
+            <box>
+              <min> [-10, -10, -10] </min>
+              <max> [10, 10, 10] </max>
+            </box>
+            <union>
+              <union>
+                <parallelepiped>
+                  <p1> [0.00489537899469, -0.0116808943476, -1] </p1>
+                  <p2> [0.00536522530508, -0.011509884276, -1] </p2>
+                  <p3> [-0.00536522530508, 0.016509884276, -1] </p3>
+                  <p4> [0.00489537899469, -0.0116808943476, 1] </p4>
+                </parallelepiped>
+                <box>
+                  <min> [-0.00536522530508, -0.0116808943476, -0.9] </min>
+                  <max> [-0.00536422530508, -0.0116798943476, -0.8] </max>
+                </box>
+                <box>
+                  <min> [0.00536422530508, 0.0166798943476, 0.8] </min>
+                  <max> [0.00536522530508, 0.0166808943476, 0.9] </max>
+                </box>
+              </union>
+              <box>
+                <min> [-10, -10, -10] </min>
+                <max> [-0.003, 10, 10] </max>
+              </box>
+            </union>
+          </difference>
+          <res> [4, 4, 1] </res>
+          <velocity> [0, 0, 0] </velocity>
+          <temperature> 300 </temperature>
+          <density> 1.17682926829 </density>
+          <pressure> 101325 </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum> [1e15] </momentum>
+        <heat> [1e15] </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>

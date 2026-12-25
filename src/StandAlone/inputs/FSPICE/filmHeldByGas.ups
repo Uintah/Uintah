@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test filmHeldByGas.ups
+ Checks: Only the gas is checked for a negative specific volume.
+ Without it: The check also read the solid's placeholder, which means nothing, and
+   rejected steps or made them tiny for ever: 3890 steps for 3.1 of the 10 us,
+   against 141 steps for all of it.
+ Look at: the number of steps, and that no step is rejected.
+ Case: Soft film (bulk modulus 1 kPa) four cells thick, struck by a Mach 2 shock in
+   air at 1 bar, 20 x 4 cells.
+ Numbers of 2026-12-23; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: a soft film struck by a shock in thin gas   </title>
+  </Meta>
+
+  <SimulationComponent type = "fspice"/>
+
+  <!--==================== TIME ====================-->
+  <Time>
+    <maxTime>              1e-05  </maxTime>
+    <initTime>             0.0    </initTime>
+    <delt_min>             0.0    </delt_min>
+    <delt_max>             1e-05  </delt_max>
+    <delt_init>            1.0e-10  </delt_init>
+    <timestep_multiplier>  0.5    </timestep_multiplier>
+  </Time>
+
+  <!--==================== GRID ====================-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "x-">
+        <BCType id = "0" label = "Pressure" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "0" label = "Velocity" var = "Neumann"> <value> [0, 0, 0] </value> </BCType>
+        <BCType id = "0" label = "Temperature" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "0" label = "Density" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "0" label = "SpecificVol" var = "computeFromDensity"> <value> 0.0 </value> </BCType>
+        <BCType id = "1" label = "Velocity" var = "Dirichlet"> <value> [433.8346459, 0, 0] </value> </BCType>
+        <BCType id = "1" label = "Temperature" var = "Dirichlet"> <value> 506.25 </value> </BCType>
+        <BCType id = "1" label = "Density" var = "Dirichlet"> <value> 3.099333643 </value> </BCType>
+        <BCType id = "1" label = "SpecificVol" var = "computeFromDensity"> <value> 0.0 </value> </BCType>
+      </Face>
+      <Face side = "x+">
+        <BCType id = "0" label = "Pressure" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "all" label = "Velocity" var = "Neumann"> <value> [0, 0, 0] </value> </BCType>
+        <BCType id = "all" label = "Temperature" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "all" label = "Density" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "all" label = "SpecificVol" var = "computeFromDensity"> <value> 0.0 </value> </BCType>
+      </Face>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+
+    <Level>
+      <Box label = "domain">
+        <lower>       [0, 0, 0]  </lower>
+        <upper>       [0.005, 0.001, 0.00025]  </upper>
+        <extraCells>  [1, 1, 1]  </extraCells>
+        <patches>     [1, 1, 1]  </patches>
+        <resolution>  [20, 4, 1]  </resolution>
+      </Box>
+      <periodic>   [0, 0, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <!--==================== OUTPUT ====================-->
+  <DataArchiver>
+    <filebase>        filmHeldByGas.uda  </filebase>
+    <outputInterval>  5e-06  </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "press_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "vol_frac_CC"/>
+    <checkpoint cycle = "2" interval = "5e-06"/>
+  </DataArchiver>
+
+  <!--==================== ICE / MPM SETUP ====================-->
+  <CFD>
+    <cfl>   0.5   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+      <PITCH>
+        <nOuterCorrectors>   2   </nOuterCorrectors>
+      </PITCH>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <interpolator>         gimp      </interpolator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <!--==================== MATERIALS ====================-->
+  <MaterialProperties>
+    <MPM>
+      <material name = "film">
+        <density>   1000   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true  </useModifiedEOS>
+          <bulk_modulus>    1000  </bulk_modulus>
+          <shear_modulus>   333.3333333  </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  0.2  </thermal_conductivity>
+        <specific_heat>         1500  </specific_heat>
+        <geom_object>
+          <box label = "film"> <min> [0.002, -1, -1] </min> <max> [0.003, 1, 1] </max> </box>
+          <res>          [4, 4, 1]  </res>
+          <velocity>     [0, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name = "gas">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0  </dynamic_viscosity>
+        <thermal_conductivity>  0  </thermal_conductivity>
+        <specific_heat>         717  </specific_heat>
+        <gamma>                 1.4  </gamma>
+        <geom_object>
+          <difference>
+            <box label = "all"> <min> [-1, -1, -1] </min> <max> [1, 1, 1] </max> </box>
+            <union>
+              <box label = "film"/>
+              <box label = "post"> <min> [-1, -1, -1] </min> <max> [0.001, 1, 1] </max> </box>
+            </union>
+          </difference>
+          <res>          [4, 4, 1]  </res>
+          <velocity>     [0, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+          <density>      1.162250116  </density>
+          <pressure>     100000  </pressure>
+        </geom_object>
+        <geom_object>
+          <box label = "post"/>
+          <res>          [4, 4, 1]  </res>
+          <velocity>     [433.8346459, 0, 0]  </velocity>
+          <temperature>  506.25  </temperature>
+          <density>      3.099333643  </density>
+          <pressure>     450000  </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [1e15]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>

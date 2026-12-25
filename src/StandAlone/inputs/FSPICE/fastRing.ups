@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test fastRing.ups
+ Checks: A cell closes when the surface will cover it within the next step, not at a
+   fixed amount of room.
+ Without it: Closed at 1 % room, a cell in front of a fast wall was still open when
+   the wall went over it; the run stopped at step 11 (1.7 us).
+ Look at: that it runs to the end, and that the gas inside the ring keeps its
+   pressure and moves with it.
+ Case: Closed steel ring at 300 m/s with air at 10 atm inside, air at 1 atm at rest
+   outside, half of it, 36 x 14 cells of 0.25 mm, PITCH.
+ Numbers of 2026-12-23; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: a closed ring flying at 300 m/s   </title>
+  </Meta>
+
+  <SimulationComponent type = "rfspice"/>
+
+  <!--==================== TIME ====================-->
+  <Time>
+    <maxTime>              5e-06  </maxTime>
+    <initTime>             0.0    </initTime>
+    <delt_min>             0.0    </delt_min>
+    <delt_max>             1e-05  </delt_max>
+    <delt_init>            1.0e-10  </delt_init>
+    <timestep_multiplier>  1    </timestep_multiplier>
+  </Time>
+
+  <!--==================== GRID ====================-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "x-">
+        <BCType id = "0" label = "Pressure" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "all" label = "Velocity" var = "Neumann"> <value> [0, 0, 0] </value> </BCType>
+        <BCType id = "all" label = "Temperature" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "all" label = "Density" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "all" label = "SpecificVol" var = "computeFromDensity"> <value> 0.0 </value> </BCType>
+      </Face>
+      <Face side = "x+">
+        <BCType id = "0" label = "Pressure" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "all" label = "Velocity" var = "Neumann"> <value> [0, 0, 0] </value> </BCType>
+        <BCType id = "all" label = "Temperature" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "all" label = "Density" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "all" label = "SpecificVol" var = "computeFromDensity"> <value> 0.0 </value> </BCType>
+      </Face>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+
+    <Level>
+      <Box label = "domain">
+        <lower>       [-0.008, 0, -0.00025]  </lower>
+        <upper>       [0.01, 0.007, 0.00025]  </upper>
+        <extraCells>  [1, 1, 1]  </extraCells>
+        <patches>     [1, 1, 1]  </patches>
+        <resolution>  [36, 14, 1]  </resolution>
+      </Box>
+      <periodic>   [0, 0, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <!--==================== OUTPUT ====================-->
+  <DataArchiver>
+    <filebase>        fastRing.uda  </filebase>
+    <outputInterval>  2.5e-06  </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "press_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "vol_frac_CC"/>
+    <checkpoint cycle = "2" interval = "2.5e-06"/>
+  </DataArchiver>
+
+  <!--==================== ICE / MPM SETUP ====================-->
+  <CFD>
+    <cfl>   0.25   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+      <PITCH>
+        <nOuterCorrectors>   2   </nOuterCorrectors>
+      </PITCH>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <!--==================== MATERIALS ====================-->
+  <MaterialProperties>
+    <MPM>
+      <material name = "ring">
+        <density>   7600   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true  </useModifiedEOS>
+          <bulk_modulus>    1.67e+11  </bulk_modulus>
+          <shear_modulus>   8.6e+10  </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  26  </thermal_conductivity>
+        <specific_heat>         460  </specific_heat>
+        <geom_object>
+          <difference>
+            <cylinder label = "outer"> <bottom> [0, 0, -1] </bottom> <top> [0, 0, 1] </top> <radius> 0.005 </radius> </cylinder>
+            <cylinder label = "inner"> <bottom> [0, 0, -1] </bottom> <top> [0, 0, 1] </top> <radius> 0.003 </radius> </cylinder>
+          </difference>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [300, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name = "gas">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0  </dynamic_viscosity>
+        <thermal_conductivity>  0  </thermal_conductivity>
+        <specific_heat>         717  </specific_heat>
+        <gamma>                 1.4  </gamma>
+        <geom_object>
+          <difference>
+            <box label = "all"> <min> [-1, -1, -1] </min> <max> [1, 1, 1] </max> </box>
+            <cylinder label = "outer"/>
+          </difference>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [0, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+          <density>      1.17764993  </density>
+          <pressure>     101325  </pressure>
+        </geom_object>
+        <geom_object>
+          <cylinder label = "inner"/>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [300, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+          <density>      11.7764993  </density>
+          <pressure>     1013250  </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [0.0]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>

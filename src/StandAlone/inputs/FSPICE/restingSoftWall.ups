@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test restingSoftWall.ups
+ Checks: The wall's surface is placed by its distance, not by summing particle
+   volumes at the nodes.
+ Without it: On a shallow slope the summed volume made the surface wavy, and it
+   trembled as the particles did: gas at rest reached 2.8 m/s and 296 to 308 K.
+ Look at: velocity, which should be zero. It was exactly zero when the rule was new;
+   known error since the moving-wall rules: 0.33 m/s, 299.9 to 302.5 K and 97 kPa in
+   the smallest cells.
+ Case: Soft foam wall tilted 10 degrees and air, both at rest at 300 K and 1 atm, 24
+   x 24 cells of 0.25 mm, PITCH.
+ Numbers of 2026-12-23; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: gas at rest beside a soft wall at rest   </title>
+  </Meta>
+
+  <SimulationComponent type = "fspice"/>
+
+  <!--==================== TIME ====================-->
+  <Time>
+    <maxTime>              1.5e-05  </maxTime>
+    <initTime>             0.0    </initTime>
+    <delt_min>             0.0    </delt_min>
+    <delt_max>             1e-05  </delt_max>
+    <delt_init>            1.0e-10  </delt_init>
+    <timestep_multiplier>  0.5    </timestep_multiplier>
+  </Time>
+
+  <!--==================== GRID ====================-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "x-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "x+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+
+    <Level>
+      <Box label = "domain">
+        <lower>       [0, 0, 0]  </lower>
+        <upper>       [0.006, 0.006, 0.00025]  </upper>
+        <extraCells>  [1, 1, 1]  </extraCells>
+        <patches>     [1, 1, 1]  </patches>
+        <resolution>  [24, 24, 1]  </resolution>
+      </Box>
+      <periodic>   [0, 0, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <!--==================== OUTPUT ====================-->
+  <DataArchiver>
+    <filebase>        restingSoftWall.uda  </filebase>
+    <outputInterval>  7.5e-06  </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "press_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "vol_frac_CC"/>
+    <checkpoint cycle = "2" interval = "7.5e-06"/>
+  </DataArchiver>
+
+  <!--==================== ICE / MPM SETUP ====================-->
+  <CFD>
+    <cfl>   0.5   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+      <PITCH>
+        <nOuterCorrectors>   2   </nOuterCorrectors>
+      </PITCH>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <interpolator>         gimp      </interpolator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <!--==================== MATERIALS ====================-->
+  <MaterialProperties>
+    <MPM>
+      <material name = "foam">
+        <density>   100   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true  </useModifiedEOS>
+          <bulk_modulus>    20000000  </bulk_modulus>
+          <shear_modulus>   9000000  </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  0.03  </thermal_conductivity>
+        <specific_heat>         1000  </specific_heat>
+        <geom_object>
+          <parallelepiped label = "wall"> <p1> [-0.006, 0.001113057187, -1] </p1> <p2> [0.012, 0.004286942813, -1] </p2> <p3> [-0.006, -0.01688694281, -1] </p3> <p4> [-0.006, 0.001113057187, 1] </p4> </parallelepiped>
+          <res>          [4, 4, 1]  </res>
+          <velocity>     [0, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name = "gas">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0  </dynamic_viscosity>
+        <thermal_conductivity>  0  </thermal_conductivity>
+        <specific_heat>         717  </specific_heat>
+        <gamma>                 1.4  </gamma>
+        <geom_object>
+          <difference>
+            <box label = "all"> <min> [-1, -1, -1] </min> <max> [1, 1, 1] </max> </box>
+            <parallelepiped label = "wall"/>
+          </difference>
+          <res>          [4, 4, 1]  </res>
+          <velocity>     [0, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+          <density>      1.17764993  </density>
+          <pressure>     101325  </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [0.0]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>

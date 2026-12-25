@@ -84,6 +84,159 @@ CentralUpwindAdvector::CentralUpwindAdvector()
 {
 }
 
+//______________________________________________________________________
+//  the share of cell c's gas that leaves through its faces in the step
+double CentralUpwindAdvector::shareLeaving( const CCVariable<double>& mass, const IntVector& c ) const
+{
+  const double A[3] = { d_dx.y()*d_dx.z(), d_dx.x()*d_dx.z(), d_dx.x()*d_dx.y() };
+  double out = 0.0;
+  auto face = [&]( const double own, const double nei, const double sign, const double area ){
+    out += area*( std::max( 0.0, sign*own ) + std::max( 0.0, sign*nei ) );
+  };
+  const IntVector xHi = c + IntVector(1,0,0);
+  const IntVector yHi = c + IntVector(0,1,0);
+  const IntVector zHi = c + IntVector(0,0,1);
+  face( (*d_phiOwnX)[c],   (*d_phiNeiX)[c],   -1.0, A[0] );
+  face( (*d_phiOwnX)[xHi], (*d_phiNeiX)[xHi],  1.0, A[0] );
+  face( (*d_phiOwnY)[c],   (*d_phiNeiY)[c],   -1.0, A[1] );
+  face( (*d_phiOwnY)[yHi], (*d_phiNeiY)[yHi],  1.0, A[1] );
+  face( (*d_phiOwnZ)[c],   (*d_phiNeiZ)[c],   -1.0, A[2] );
+  face( (*d_phiOwnZ)[zHi], (*d_phiNeiZ)[zHi],  1.0, A[2] );
+  return std::min( 1.0, d_delT*out/std::max( mass[c], 1.0e-100 ) );
+}
+
+//______________________________________________________________________
+//  The quadratic wall fit (CutWallFit.h): what cell c sends through face f.  The rest
+//  of the cell, q - out/(1 - out) ( qf - q ), stays within the range of its neighbours
+//  and the wall (limitToRest).
+template<class T>
+T CentralUpwindAdvector::fitSide( const CCVariable<T>& q, const CCVariable<T>& wall, const double out, const IntVector& c, const IntVector& other,
+                                  const int dir, const IntVector& f, const double side ) const
+{
+  const IntVector w = d_wallFit->planeCell( c, other );
+  Vector off = (dir==0) ? (*d_faceCenX)[f] : (dir==1) ? (*d_faceCenY)[f] : (*d_faceCenZ)[f];
+  off[dir] += side*0.5*d_dx[dir];
+  T qf = d_wallFit->faceValue( q, wall, c, other, off );
+  T qMin, qMax;
+  d_wallFit->range( q, wall[w], c, qMin, qMax );
+  limitToRest( qf, q[c], qMin, qMax, out );
+  return qf;
+}
+
+//______________________________________________________________________
+//  Velocity u and heat e are fitted each on its own and carried together, the total
+//  energy as e + |u|^2/2.  A cell that sends out gas at (uf, ef) keeps, with
+//  r = out/(1 - out),
+//      e - r ( ef - e ) - r ( 1 + r )/2 |uf - u|^2 :
+//  gas leaving at another speed than the cell's costs the rest heat.  So a cell sends
+//  out u + a ( uf - u ), e + a ( ef - e ), one share a <= 1 for both and for all its
+//  faces, the largest that leaves the rest no colder than the coldest of the cell, its
+//  neighbours and the wall.
+void CentralUpwindAdvector::setWallFit( const CutWallFit*                fit,
+                                        const constSFCXVariable<Vector>* faceCentroidX,
+                                        const constSFCYVariable<Vector>* faceCentroidY,
+                                        const constSFCZVariable<Vector>* faceCentroidZ,
+                                        const CCVariable<double>       & int_eng,
+                                        const CCVariable<Vector>       & mom,
+                                        const CCVariable<double>       & mass,
+                                        const CCVariable<Vector>       * velWall,
+                                        const CCVariable<double>       * heatWall,
+                                        DataWarehouse                  * new_dw,
+                                        const Patch                    * patch )
+{
+  d_wallFit  = fit;
+  d_faceCenX = faceCentroidX;
+  d_faceCenY = faceCentroidY;
+  d_faceCenZ = faceCentroidZ;
+  d_velWall  = velWall;
+  d_heatWall = heatWall;
+  new_dw->allocateTemporary( d_fitVel,   patch, Ghost::AroundCells, 3 );
+  new_dw->allocateTemporary( d_fitHeat,  patch, Ghost::AroundCells, 3 );
+  new_dw->allocateTemporary( d_fitShare, patch, Ghost::AroundCells, 1 );
+  for( CellIterator iter = patch->getExtraCellIterator(3); !iter.done(); iter++ ){
+    const IntVector c     = *iter;
+    const IntVector cSafe = clampToLevel( c, d_levelLo, d_levelHi, d_periodic );
+    const double    invM  = 1.0/std::max( mass[cSafe], 1.0e-100 );
+    d_fitVel[c]  = mom[cSafe]*invM;
+    d_fitHeat[c] = int_eng[cSafe]*invM;
+  }
+  d_fitShare.initialize( 1.0 );
+
+  const IntVector unit[3] = { IntVector(1,0,0), IntVector(0,1,0), IntVector(0,0,1) };
+  for( CellIterator iter = patch->getExtraCellIterator(1); !iter.done(); iter++ ){
+    const IntVector c = *iter;
+    if( !d_wallFit->holdsGas( c ) ){
+      continue;
+    }
+    double eMin = d_fitHeat[c];
+    double a    = 1.0;
+    double out  = -1.0;
+    for( int dir = 0; dir < 3; dir++ ){
+      for( int hi = 0; hi < 2; hi++ ){
+        const IntVector f     = hi ? c + unit[dir] : c;
+        const IntVector other = hi ? f : c - unit[dir];
+        const double recon = (dir==0) ? (*d_reconFaceX)[f] : (dir==1) ? (*d_reconFaceY)[f] : (*d_reconFaceZ)[f];
+        if( !( recon > 1.5 ) ){
+          continue;
+        }
+        if( out < 0.0 ){                              // the cell's first fitted face
+          out = shareLeaving( mass, c );
+          for( CellIterator it( c - IntVector(1,1,1), c + IntVector(2,2,2) ); !it.done(); it++ ){
+            if( d_wallFit->holdsGas( *it ) ){
+              eMin = std::min( eMin, d_fitHeat[*it] );
+            }
+          }
+        }
+        const IntVector w = d_wallFit->planeCell( c, other );
+        const double lowest = std::min( eMin, (*d_heatWall)[w] );
+        const double side   = hi ? 1.0 : -1.0;
+        const Vector du = fitSide( d_fitVel,  *d_velWall,  out, c, other, dir, f, side ) - d_fitVel[c];
+        const double de = fitSide( d_fitHeat, *d_heatWall, out, c, other, dir, f, side ) - d_fitHeat[c];
+        //  the largest a with  q2 a^2 + q1 a <= q0
+        if( !( out < 1.0 ) ){
+          a = 0.0;
+          continue;
+        }
+        const double r  = out/( 1.0 - out );
+        const double q2 = 0.5*r*( 1.0 + r )*du.length2();
+        const double q1 = r*de;
+        const double q0 = d_fitHeat[c] - lowest;
+        if( q2 + q1 > q0 ){
+          a = std::min( a, 2.0*q0/( q1 + std::sqrt( q1*q1 + 4.0*q2*q0 ) ) );
+        }
+      }
+    }
+    d_fitShare[c] = std::max( 0.0, a );
+  }
+}
+
+//______________________________________________________________________
+//  the two sides of a fitted face
+void CentralUpwindAdvector::fitFace( const CCVariable<Vector>& /*q*/, const CCVariable<double>& mass, const IntVector& P, const IntVector& N,
+                                     const int dir, Vector& qOwn, Vector& qNei ) const
+{
+  const double outP = shareLeaving( mass, P );
+  const double outN = shareLeaving( mass, N );
+  qOwn = d_fitVel[P] + ( fitSide( d_fitVel, *d_velWall, outP, P, N, dir, N,  1.0 ) - d_fitVel[P] )*d_fitShare[P];
+  qNei = d_fitVel[N] + ( fitSide( d_fitVel, *d_velWall, outN, N, P, dir, N, -1.0 ) - d_fitVel[N] )*d_fitShare[N];
+}
+
+void CentralUpwindAdvector::fitFace( const CCVariable<double>& q, const CCVariable<double>& mass, const IntVector& P, const IntVector& N,
+                                     const int dir, double& qOwn, double& qNei ) const
+{
+  const double outP = shareLeaving( mass, P );
+  const double outN = shareLeaving( mass, N );
+  if( d_fitQuantity == FitQuantity::scalar ){
+    qOwn = fitSide( q, *d_scalarWall, outP, P, N, dir, N,  1.0 );
+    qNei = fitSide( q, *d_scalarWall, outN, N, P, dir, N, -1.0 );
+    return;
+  }
+  Vector uOwn, uNei;                                  // the total energy: heat + kinetic
+  fitFace( d_fitVel, mass, P, N, dir, uOwn, uNei );
+  qOwn = d_fitHeat[P] + ( fitSide( d_fitHeat, *d_heatWall, outP, P, N, dir, N,  1.0 ) - d_fitHeat[P] )*d_fitShare[P] + 0.5*uOwn.length2();
+  qNei = d_fitHeat[N] + ( fitSide( d_fitHeat, *d_heatWall, outN, N, P, dir, N, -1.0 ) - d_fitHeat[N] )*d_fitShare[N] + 0.5*uNei.length2();
+}
+
 CentralUpwindAdvector::CentralUpwindAdvector( Limiter limiter )
   : d_limiter( limiter )
 {
@@ -371,6 +524,36 @@ void CentralUpwindAdvector::advectQ_massSpecific( const CCVariable<T>&      q_CC
   adj_offset[2] = IntVector(0,  0, -1);
 
   //__________________________________
+  //  FSPICE: the species a cell beside the surface sends out leave the rest of it
+  //  within the range of its neighbours.  A small cell loses up to half its gas in a
+  //  step, and at a face value richer than its own it lost more of a species than it
+  //  held (the channel's detonation over a soft wall, [94,23]: Y_OH < 0).
+  IntVector loI, hiI;
+  patch->getLevel()->findInteriorCellIndexRange( loI, hiI );
+  auto interiorCell = [&]( const IntVector & c ) -> bool {
+    for( int k = 0; k < 3; k++ ){
+      if( d_periodic[k] == 0 && ( c[k] < loI[k] || c[k] >= hiI[k] ) ){
+        return false;
+      }
+    }
+    return true;
+  };
+  auto keepInRange = [&]( const IntVector & c, T & qf ){
+    if( !interiorCell( c ) ){                      // a boundary's own value
+      return;
+    }
+    T qMin = qSpec[c];
+    T qMax = qSpec[c];
+    for( CellIterator it( c - IntVector(1,1,1), c + IntVector(2,2,2) ); !it.done(); it++ ){
+      if( (*d_solidFrac)[*it] < 1.0 ){
+        qMin = Min( qMin, qSpec[*it] );
+        qMax = Max( qMax, qSpec[*it] );
+      }
+    }
+    limitToRest( qf, qSpec[c], qMin, qMax, shareLeaving( mass, c ) );
+  };
+
+  //__________________________________
   //  Face flux F at face N (direction dir), PDF eq. 11.  Computed on
   //  demand rather than stored in an SFC array: a patch's SFC iterator
   //  does not include the high face shared with a higher-index neighbor
@@ -392,14 +575,14 @@ void CentralUpwindAdvector::advectQ_massSpecific( const CCVariable<T>&      q_CC
     //  FSPICE wall-side stencil cell (cause F): a cell beyond the wall (s > 1/2:
     //  a sliver whose gas is stirred by mixing and refilled from upstream, or
     //  the solid's trace gas at the solid's velocity) beside a cut cell is
-    //  replaced by the linear continuation of the gas profile through the
-    //  face's two cells, 2 q_P - q_N.  The limiter then sees r = 1 and the face
-    //  value is the two gas cells' average, bounded by them; reading the cell
-    //  itself kinked the profile, clipped the limiter to first order, and the
-    //  oblique flow along the wall diffused the near-wall rows.  Nothing is
-    //  advected through the wall (no penetration), so the wall's own state
-    //  enters through the wall fluxes, not here.  A grid-aligned wall has no
-    //  cut cell and keeps the stock stencil.
+    //  replaced by the gas cell at the wall, q_P, as in a mirror (a velocity too, so
+    //  that side of the face is first order): what leaves that cell is its own gas.  Where the gas has a profile at the wall, viscous
+    //  and conducting, the wall fit gives the face values (below).  The profile's
+    //  linear continuation, 2 q_P - q_N, stood here for that: the limiter sees r = 1
+    //  whatever the two cells hold, and at a shock front the cell behind it sent on
+    //  the average of shocked and fresh gas: the front ran ahead along a tilted wall
+    //  by .9 mm, the same on three grids.  A grid-aligned wall has no cut cell and
+    //  keeps the stock stencil.
     T qm1 = qSpec[Pm1Safe];
     T qp2 = qSpec[Np1Safe];
     if( d_solidFrac ){
@@ -409,10 +592,10 @@ void CentralUpwindAdvector::advectQ_massSpecific( const CCVariable<T>&      q_CC
         return s[X] > 0.5 && ( cut( X ) || cut( R ) );
       };
       if( !firstOrderOwn && wallSide( Pm1, P ) ){
-        qm1 = qSpec[P]*2.0 - qSpec[N];
+        qm1 = qSpec[P];
       }
       if( !firstOrderNei && wallSide( Np1, N ) ){
-        qp2 = qSpec[N]*2.0 - qSpec[P];
+        qp2 = qSpec[N];
       }
     }
 
@@ -432,9 +615,19 @@ void CentralUpwindAdvector::advectQ_massSpecific( const CCVariable<T>&      q_CC
                 (dir==1) ? (*d_reconFaceY)[N] :
                            (*d_reconFaceZ)[N];
       }
-      if( marker >= 0.0 && !( recon > 0.5 ) ){
+      if( recon > 1.5 && d_fitQuantity != FitQuantity::none ){
+        fitFace( qSpec, mass, P, N, dir, qOwn, qNei );         // the quadratic wall fit
+      } else if( marker >= 0.0 && !( recon > 0.5 && recon != 2.0 ) ){
         qOwn = qSpec[P];
         qNei = qSpec[N];
+      }
+    }
+
+    if( d_keepSpeciesInRange && d_solidFrac ){
+      const CCVariable<double> & s = *d_solidFrac;
+      if( s[Pm1Safe] > 0.0 || s[P] > 0.0 || s[N] > 0.0 || s[Np1Safe] > 0.0 ){
+        keepInRange( P, qOwn );
+        keepInRange( N, qNei );
       }
     }
 

@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test ringUncoversCells.ups
+ Checks: What the open neighbours of a cell the surface uncovers cannot give comes from
+   all the gas around it, at one density.
+ Without it: A cell beside one that was itself just uncovered got a tenth of its gas;
+   its heat fell below zero and the run stopped at step 21 (1.4 us).
+ Look at: that it runs to the end; density in the cells behind the arms.
+ Case: Steel cross with arms of 8 mm turning at 25000 rad/s (200 m/s at the tips) in still
+   air, 88 x 88 cells of 0.25 mm.
+ Numbers of 2026-12-24; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title> FSPICE: a rotor whose arms uncover cells </title>
+  </Meta>
+  <SimulationComponent type="fspice"/>
+  <Time>
+    <maxTime> 1.8e-06 </maxTime>
+    <initTime> 0.0 </initTime>
+    <delt_min> 0.0 </delt_min>
+    <delt_max> 1.79611e-07 </delt_max>
+    <delt_init> 1e-10 </delt_init>
+    <max_delt_increase> 1.2 </max_delt_increase>
+    <timestep_multiplier> 0.5 </timestep_multiplier>
+    <max_wall_time> 7200 </max_wall_time>
+  </Time>
+  <Grid>
+    <BoundaryConditions>
+      <Face side="x-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="x+">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="y-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="y+">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="z-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="z+">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+    </BoundaryConditions>
+    <Level>
+      <Box label="domain">
+        <lower> [-0.011, -0.011, -0.000125] </lower>
+        <upper> [0.011, 0.011, 0.000125] </upper>
+        <extraCells> [1,1,1] </extraCells>
+        <patches> [1,1,1] </patches>
+        <resolution> [88,88,1] </resolution>
+      </Box>
+    </Level>
+  </Grid>
+  <DataArchiver>
+    <filebase> ringUncoversCells.uda </filebase>
+    <outputInterval> 9e-07 </outputInterval>
+    <save label="press_CC"/>
+    <save label="temp_CC"/>
+    <save label="rho_CC"/>
+    <save label="vel_CC"/>
+    <save label="vol_frac_CC"/>
+    <save label="sp_vol_CC"/>
+    <save label="solidVolFracP_CC"/>
+    <save label="cutRoomNext_CC"/>
+    <save label="cutRedistClass_CC"/>
+    <save label="p.x"/>
+    <save label="p.volume"/>
+    <save label="p.mass"/>
+    <save label="p.velocity"/>
+    <save label="p.temperature"/>
+    <save label="p.particleID"/>
+    <save label="p.stress"/>
+    <checkpoint cycle="2" timestepInterval="200"/>
+  </DataArchiver>
+  <CFD>
+    <cfl> 0.5 </cfl>
+    <SPICE>
+      <advection type="CentralUpwind" limiter="vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport> donorAcceptor </interfaceTransport>
+      </CentralUpwind>
+      <PITCH>
+        <nOuterCorrectors> 2 </nOuterCorrectors>
+      </PITCH>
+    </SPICE>
+  </CFD>
+  <MPM>
+    <time_integrator> explicit </time_integrator>
+    <interpolator> gimp </interpolator>
+    <testForNegTemps_mpm> false </testForNegTemps_mpm>
+  </MPM>
+  <PhysicalConstants>
+    <gravity> [0, 0, 0] </gravity>
+    <reference_pressure> 101325 </reference_pressure>
+  </PhysicalConstants>
+  <MaterialProperties>
+    <MPM>
+      <material name="rotor">
+        <density> 7850 </density>
+        <constitutive_model type="comp_neo_hook">
+          <useModifiedEOS> true </useModifiedEOS>
+          <bulk_modulus> 1.5e+09 </bulk_modulus>
+          <shear_modulus> 7e+08 </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity> 40 </thermal_conductivity>
+        <specific_heat> 480 </specific_heat>
+        <geom_object>
+          <union>
+            <box>
+              <min> [-0.008, -0.001, -10] </min>
+              <max> [0.008, 0.001, 10] </max>
+            </box>
+            <box>
+              <min> [-0.001, -0.008, -10] </min>
+              <max> [0.001, 0.008, 10] </max>
+            </box>
+          </union>
+          <res> [2, 2, 1] </res>
+          <velocity> [0, 0, 0] </velocity>
+          <temperature> 300 </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type> specified </type>
+        <filename> inputs/FSPICE/ringUncoversCells.txt </filename>
+        <master_material> 0 </master_material>
+        <materials> [0] </materials>
+        <include_rotation> true </include_rotation>
+        <direction> [1,1,1] </direction>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name="gas">
+        <EOS type="ideal_gas"/>
+        <dynamic_viscosity> 0 </dynamic_viscosity>
+        <thermal_conductivity> 0 </thermal_conductivity>
+        <specific_heat> 717.5 </specific_heat>
+        <gamma> 1.4 </gamma>
+        <geom_object>
+          <union>
+            <box>
+              <min> [-0.008, -0.001, -10] </min>
+              <max> [0.008, 0.001, 10] </max>
+            </box>
+            <box>
+              <min> [-0.001, -0.008, -10] </min>
+              <max> [0.001, 0.008, 10] </max>
+            </box>
+          </union>
+          <res> [2, 2, 1] </res>
+          <velocity> [0, 0, 0] </velocity>
+          <temperature> 300 </temperature>
+          <density> 1.17682926829 </density>
+          <pressure> 101325 </pressure>
+          <volumeFraction> 0.0 </volumeFraction>
+        </geom_object>
+        <geom_object>
+          <difference>
+            <box>
+              <min> [-10, -10, -10] </min>
+              <max> [10, 10, 10] </max>
+            </box>
+            <union>
+              <box>
+                <min> [-0.008, -0.001, -10] </min>
+                <max> [0.008, 0.001, 10] </max>
+              </box>
+              <box>
+                <min> [-0.001, -0.008, -10] </min>
+                <max> [0.001, 0.008, 10] </max>
+              </box>
+            </union>
+          </difference>
+          <res> [2, 2, 1] </res>
+          <velocity> [0, 0, 0] </velocity>
+          <temperature> 300 </temperature>
+          <density> 1.17682926829 </density>
+          <pressure> 101325 </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum> [1e15] </momentum>
+        <heat> [1e15] </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>

@@ -96,6 +96,7 @@ namespace Uintah {
     const VarLabel* solidVolFracP_CCLabel;
     // 1 where all 8 nodes of the cell carry MPM mass (inside the solid)
     const VarLabel* solidInteriorP_CCLabel;
+    const VarLabel* heldGas_CCLabel;           // the gases' vol_frac_CC at time n, frozen in PITCH's outer loop
     // t = 0 only: the particle volume each cell's particles give its 8 corner
     // nodes (FSPICE::initializeCutCellGas); corner (i,j,k) has index
     // L = 4i + 2j + k, entry (L/3, L%3)
@@ -116,16 +117,37 @@ namespace Uintah {
     const VarLabel* cutDeltaMom_CCLabel;
     const VarLabel* cutDeltaEng_CCLabel;
     const VarLabel* cutDeltaSpVol_CCLabel;
-    // FSPICE step D: the gas's own pressure work in a cut cell this step
-    // (SPICE::accumulateEnergySourceSinks), which SPICE::redistributeCutCells
-    // shares out with the cell's momentum source (its Lagrangian part)
-    const VarLabel* cutGasWork_CCLabel;
     // FSPICE step D: the cut-cell classes of SPICE::computeCentralFluxes, so the
     // redistribution uses the same ones: the room at the end of the step, and
     // 2 = redistributed (cut, real gas, not closing), 1 = takes part as a
-    // neighbour (real gas, not closing), 0 = neither
+    // neighbour (real gas, not closing), 0.5 = being filled and 0.25 = closing
+    // (both count in the flux part's neighbourhood average only), 0 = none of these
     const VarLabel* cutRoomNext_CCLabel;
+    // FSPICE: the room of each cell at the end of the step as the surface's motion
+    // predicts it (SPICE::predictCutRoom)
+    const VarLabel* cutRoomEnd_CCLabel;
+    // FSPICE: the particles' positions at the end of the step, before they change patch
+    // (pX_preReloc as a Vector; FSPICE::computeSolidVolumeNext)
+    const VarLabel* pXNextLabel;
     const VarLabel* cutRedistClass_CCLabel;
+    // FSPICE: which faces of a cell are open to gas: 1, 2 the low and high x face, 4, 8 y, 16, 32 z, added up.
+    // A cell value, because redistributeCutCells needs it deeper into the ghost layers than face data reach
+    // (a periodic domain 4 cells wide)
+    const VarLabel* cutOpenFaces_CCLabel;
+    // FSPICE: a sliver (SPICE::computeCentralFluxes, passes) hands the gas that flows
+    // into it on: the shares of its low (0,k) and high (1,k) neighbours, by the gas
+    // volume that flows out through its open faces; (2,0) = 1 in a sliver
+    const VarLabel* sliverOut_CCLabel;
+    // FSPICE: the solid fraction at the END of the step, from the particles where
+    // MPM has moved them (FSPICE::computeSolidVolFracNext) = the next step's
+    // solidVolFracP_CC, and the nodal particle volume it is sampled from
+    const VarLabel* solidVolFracNext_CCLabel;
+    const VarLabel* solidVolumeNext_NCLabel;
+    const VarLabel* cornerVolumeNext_CCLabel;
+    // FSPICE: the part of a nearly closed cut cell's momentum and heat sources that
+    // redistributeCutCells applies to it and its neighbours together (SPICE::sharedPart)
+    const VarLabel* cutDeferredMom_CCLabel;
+    const VarLabel* cutDeferredHeat_CCLabel;
     // FSPICE cut-cell surface geometry (FSPICE::computeSolidVolFracP), used by
     // the surface shear and heat (SPICE::interfaceShear, interfaceConduction):
     //   surfaceAreaN_CC   [m^2] area times unit normal (into the solid) of the
@@ -138,6 +160,19 @@ namespace Uintah {
     const VarLabel* surfacePlane_CCLabel;
     const VarLabel* gasCentroid_CCLabel;
     const VarLabel* solidCentroid_CCLabel;
+    // FSPICE: the wall a gas cell in or next to a cut cell sees (SPICE::cutWallPlanes),
+    // for the face values of CutWallFit.h:
+    //   cutWallNormal_CC   unit normal into the solid; 0 where no surface is near
+    //   cutWallPlane_CC    [m] the wall's plane n.(x - x_cell) = c (c stored)
+    //   cutWallVel_CC, cutWallTemp_CC   the solid's velocity and temperature there
+    const VarLabel* cutWallNormal_CCLabel;
+    const VarLabel* cutWallPlane_CCLabel;
+    const VarLabel* cutWallVel_CCLabel;
+    const VarLabel* cutWallTemp_CCLabel;
+    //   cutWallHeat_CC, cutWallSpVol_CC   the internal energy per mass and the specific
+    //                      volume of c's gas at the wall's temperature (SPICE::cutWallGas)
+    const VarLabel* cutWallHeat_CCLabel;
+    const VarLabel* cutWallSpVol_CCLabel;
     // gas/solid interface diagnostics (FSPICE), stored with the ICE matl in
     // the gas cell of each interface pair; the wall flux over a wall area A
     // is the sum over the gas cells that share A, divided by A:

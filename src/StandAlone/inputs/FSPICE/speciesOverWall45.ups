@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test speciesOverWall45.ups
+ Checks: What a small cell sends out of a species may not leave the rest outside the
+   range of its neighbours.
+ Without it: Along a 45 degree wall the O2 fraction left the range it starts in,
+   0.050 to 0.233, and reached 0.033 and 0.250.
+ Look at: scalar-YO2 in the cut cells. T, p and velocity are uniform and should stay
+   so. Known error: with the later, bounded redistribution the range is 0.046 to
+   0.241, better than without any limit but not zero.
+ Case: Two mixtures of air at the same T and p pass at 300 m/s along a 45 degree
+   band of steel, periodic in x and y, 24 x 24 cells of 0.1 mm.
+ Numbers of 2026-12-23; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: air of two compositions passing along a 45 degree wall   </title>
+  </Meta>
+
+  <SimulationComponent type = "rfspice"/>
+
+  <!--==================== TIME ====================-->
+  <Time>
+    <maxTime>              4e-06  </maxTime>
+    <initTime>             0.0    </initTime>
+    <delt_min>             0.0    </delt_min>
+    <delt_max>             1e-05  </delt_max>
+    <delt_init>            1.0e-10  </delt_init>
+    <timestep_multiplier>  1    </timestep_multiplier>
+  </Time>
+
+  <!--==================== GRID ====================-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+
+    <Level>
+      <Box label = "domain">
+        <lower>       [0, 0, 0]  </lower>
+        <upper>       [0.0024, 0.0024, 0.0001]  </upper>
+        <extraCells>  [0, 0, 1]  </extraCells>
+        <patches>     [1, 1, 1]  </patches>
+        <resolution>  [24, 24, 1]  </resolution>
+      </Box>
+      <periodic>   [1, 1, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <!--==================== OUTPUT ====================-->
+  <DataArchiver>
+    <filebase>        speciesOverWall45.uda  </filebase>
+    <outputInterval>  2e-06  </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "press_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "vol_frac_CC"/>
+    <save label = "scalar-YO2"/>
+    <checkpoint cycle = "2" interval = "2e-06"/>
+  </DataArchiver>
+
+  <!--==================== ICE / MPM SETUP ====================-->
+  <CFD>
+    <cfl>   0.4   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <!--==================== MATERIALS ====================-->
+  <MaterialProperties>
+    <MPM>
+      <material name = "wall">
+        <density>   7600   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true  </useModifiedEOS>
+          <bulk_modulus>    1.67e+11  </bulk_modulus>
+          <shear_modulus>   8.6e+10  </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  26  </thermal_conductivity>
+        <specific_heat>         460  </specific_heat>
+        <geom_object>
+          <union>
+            <parallelepiped label = "band0"> <p1> [-0.0048, -0.004375735931, -1] </p1> <p2> [0.0072, 0.007624264069, -1] </p2> <p3> [-0.004375735931, -0.0048, -1] </p3> <p4> [-0.0048, -0.004375735931, 1] </p4> </parallelepiped>
+            <parallelepiped label = "band1"> <p1> [-0.0024, -0.004375735931, -1] </p1> <p2> [0.0096, 0.007624264069, -1] </p2> <p3> [-0.001975735931, -0.0048, -1] </p3> <p4> [-0.0024, -0.004375735931, 1] </p4> </parallelepiped>
+            <parallelepiped label = "band2"> <p1> [-0.0072, -0.004375735931, -1] </p1> <p2> [0.0048, 0.007624264069, -1] </p2> <p3> [-0.006775735931, -0.0048, -1] </p3> <p4> [-0.0072, -0.004375735931, 1] </p4> </parallelepiped>
+          </union>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [0, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name = "gas">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0  </dynamic_viscosity>
+        <thermal_conductivity>  0  </thermal_conductivity>
+        <specific_heat>         717  </specific_heat>
+        <gamma>                 1.4  </gamma>
+        <geom_object>
+          <difference>
+            <box label = "all"> <min> [-1, -1, -1] </min> <max> [1, 1, 1] </max> </box>
+            <union>
+              <parallelepiped label = "band0"/>
+              <parallelepiped label = "band1"/>
+              <parallelepiped label = "band2"/>
+              <box label = "slab"> <min> [0.0006, -1, -1] </min> <max> [0.0014, 1, 1] </max> </box>
+            </union>
+          </difference>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [212.1320344, 212.1320344, 0]  </velocity>
+          <temperature>  300  </temperature>
+          <density>      1.17194472  </density>
+          <pressure>     101325  </pressure>
+        </geom_object>
+        <geom_object>
+          <difference>
+            <box label = "slab"/>
+            <union>
+              <parallelepiped label = "band0"/>
+              <parallelepiped label = "band1"/>
+              <parallelepiped label = "band2"/>
+            </union>
+          </difference>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [212.1320344, 212.1320344, 0]  </velocity>
+          <temperature>  300  </temperature>
+          <density>      1.14554042  </density>
+          <pressure>     101325  </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [0.0]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+
+  <!--==================== MODELS ====================-->
+  <Models>
+    <Model type = "gasCombustion">
+      <gasCombustion>
+        <!-- air: [O2, AR], closure N2 -->
+        <Y_init>          [0.23299972, 0.0]  </Y_init>
+        <geom_object>
+          <box label = "slab"/>
+          <Y>  [0.05, 0.0]  </Y>
+        </geom_object>
+        <material>        gas                </material>
+        <closureSpecies>  N2                 </closureSpecies>
+        <mechanism>       idealAir           </mechanism>
+        <doChemistry>     false              </doChemistry>
+        <doDiffusion>     false              </doDiffusion>
+      </gasCombustion>
+    </Model>
+  </Models>
+</Uintah_specification>

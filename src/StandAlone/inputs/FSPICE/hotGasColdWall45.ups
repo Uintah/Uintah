@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test hotGasColdWall45.ups
+ Checks: Gas that leaves a cell next to a cold wall may not carry a density that
+   leaves the rest lighter or denser than its neighbours and the wall allow.
+ Without it: Its heat was limited but its density was not. Cells lost too much gas,
+   their neighbours squeezed in, and the gas reached 2470 K and 531 m/s from a start
+   of 2400 K and 472 m/s.
+ Look at: the hottest gas, which must stay at 2400 K, and the fastest, which must
+   stay at 472 to 473 m/s.
+ Case: Viscous, conducting air at 2400 K and 472 m/s along a 300 K wall at 45
+   degrees, periodic, 24 x 24 cells.
+ Numbers of 2026-12-23; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: hot gas starting along a cold 45 degree wall   </title>
+  </Meta>
+
+  <SimulationComponent type = "rfspice"/>
+
+  <!--==================== TIME ====================-->
+  <Time>
+    <maxTime>              2e-06  </maxTime>
+    <initTime>             0.0    </initTime>
+    <delt_min>             0.0    </delt_min>
+    <delt_max>             1e-05  </delt_max>
+    <delt_init>            1.0e-10  </delt_init>
+    <timestep_multiplier>  1    </timestep_multiplier>
+  </Time>
+
+  <!--==================== GRID ====================-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+
+    <Level>
+      <Box label = "domain">
+        <lower>       [0, 0, 0]  </lower>
+        <upper>       [0.002479964393, 0.002479964393, 0.0001033318497]  </upper>
+        <extraCells>  [0, 0, 1]  </extraCells>
+        <patches>     [1, 1, 1]  </patches>
+        <resolution>  [24, 24, 1]  </resolution>
+      </Box>
+      <periodic>   [1, 1, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <!--==================== OUTPUT ====================-->
+  <DataArchiver>
+    <filebase>        hotGasColdWall45.uda  </filebase>
+    <outputInterval>  1e-06  </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "press_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "vol_frac_CC"/>
+    <checkpoint cycle = "2" interval = "1e-06"/>
+  </DataArchiver>
+
+  <!--==================== ICE / MPM SETUP ====================-->
+  <CFD>
+    <cfl>   0.4   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <!--==================== MATERIALS ====================-->
+  <MaterialProperties>
+    <MPM>
+      <material name = "wall">
+        <density>   7600   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true  </useModifiedEOS>
+          <bulk_modulus>    1.67e+11  </bulk_modulus>
+          <shear_modulus>   8.6e+10  </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  26  </thermal_conductivity>
+        <specific_heat>         460  </specific_heat>
+        <geom_object>
+          <union>
+            <parallelepiped label = "band0"> <p1> [-0.004959928787, -0.004521528877, -1] </p1> <p2> [0.00743989318, 0.00787829309, -1] </p2> <p3> [-0.004521528877, -0.004959928787, -1] </p3> <p4> [-0.004959928787, -0.004521528877, 1] </p4> </parallelepiped>
+            <parallelepiped label = "band1"> <p1> [-0.002479964393, -0.004521528877, -1] </p1> <p2> [0.009919857574, 0.00787829309, -1] </p2> <p3> [-0.002041564484, -0.004959928787, -1] </p3> <p4> [-0.002479964393, -0.004521528877, 1] </p4> </parallelepiped>
+            <parallelepiped label = "band2"> <p1> [-0.00743989318, -0.004521528877, -1] </p1> <p2> [0.004959928787, 0.00787829309, -1] </p2> <p3> [-0.00700149327, -0.004959928787, -1] </p3> <p4> [-0.00743989318, -0.004521528877, 1] </p4> </parallelepiped>
+          </union>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [0, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name = "gas">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     7.85e-05  </dynamic_viscosity>
+        <thermal_conductivity>  0.1126  </thermal_conductivity>
+        <specific_heat>         717  </specific_heat>
+        <gamma>                 1.4  </gamma>
+        <geom_object>
+          <difference>
+            <box label = "all"> <min> [-1, -1, -1] </min> <max> [1, 1, 1] </max> </box>
+            <union>
+              <parallelepiped label = "band0"/>
+              <parallelepiped label = "band1"/>
+              <parallelepiped label = "band2"/>
+            </union>
+          </difference>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [334.0372434, 334.0372434, 0]  </velocity>
+          <temperature>  2400  </temperature>
+          <density>      0.147154932  </density>
+          <pressure>     101325  </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [1e15]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+
+  <!--==================== MODELS ====================-->
+  <Models>
+    <Model type = "gasCombustion">
+      <gasCombustion>
+        <!-- air: [O2, AR], closure N2 -->
+        <Y_init>          [0.23299972, 0.0]  </Y_init>
+        <material>        gas                </material>
+        <closureSpecies>  N2                 </closureSpecies>
+        <mechanism>       idealAir           </mechanism>
+        <doChemistry>     false              </doChemistry>
+        <doDiffusion>     true               </doDiffusion>
+      </gasCombustion>
+    </Model>
+  </Models>
+</Uintah_specification>

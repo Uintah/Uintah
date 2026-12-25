@@ -37,6 +37,7 @@
 //  ICE/Advection/SecondOrderBase.h #defines d_SMALL_NUM, which would clobber
 //  the d_SMALL_NUM members declared in ICE.h and ExchangeModel.h below
 #undef d_SMALL_NUM
+#include <CCA/Components/SPICE/Core/CutWallFit.h>
 #include <CCA/Components/SPICE/Core/SPICELabel.h>
 #include <sci_defs/uintah_defs.h>
 #ifndef NO_MPM
@@ -84,7 +85,9 @@
 #include <Core/Util/DOUT.hpp>
 
 #include <cfloat>
+#include <functional>
 #include <cmath>
+#include <limits>
 #include <iostream>
 #include <map>
 #include <sstream>
@@ -718,6 +721,10 @@ SPICE::scheduleFluidChain( SchedulerP   & sched,
   d_ice->scheduleUpdateVolumeFraction(           sched, level,   press_matl,
                                                                  all_matls);
 
+  scheduleCutWallPlanes(                         sched, patches, ice_mss,
+                                                                 mpm_mss,
+                                                                 all_matls);
+
   scheduleComputeVel_FC(                         sched, patches, ice_mss,
                                                                  mpm_mss,
                                                                  press_matl,
@@ -866,6 +873,22 @@ void SPICE::scheduleComputeVel_FC(SchedulerP            & sched,
     }
   }
 
+  //  the quadratic wall fit (CutWallFit.h)
+  if( cutWallFitOn() ){
+    t->requiresVar( Task::NewDW, Slb->cutWallNormal_CCLabel, ice_mss, m_gac,1 );
+    t->requiresVar( Task::NewDW, Slb->cutWallPlane_CCLabel, ice_mss, m_gac,1 );
+    t->requiresVar( Task::NewDW, Slb->cutWallVel_CCLabel, ice_mss, m_gac,1 );
+    t->requiresVar( Task::NewDW, Slb->cutWallTemp_CCLabel, ice_mss, m_gac,1 );
+    t->requiresVar( Task::NewDW, Slb->gasCentroid_CCLabel, ice_mss, m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCXLabel, ice_mss, m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCYLabel, ice_mss, m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCZLabel, ice_mss, m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->solidVolFracP_CCLabel, ice_mss, m_gac,2 );
+    t->requiresVar( Task::NewDW, lb->vol_frac_CCLabel, ice_mss, m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->gasAperture_FCXLabel, ice_mss, m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->gasAperture_FCYLabel, ice_mss, m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->gasAperture_FCZLabel, ice_mss, m_gac,2 );
+  }
   if( mpm_mss ){
     t->requiresVar( Task::NewDW,lb->vel_CCLabel,       mpm_mss,  m_gac,1 );
   }
@@ -943,6 +966,20 @@ void SPICE::scheduleComputeCentralFluxes(SchedulerP        & sched,
 
   printSchedule( patches, m_spice_tasks, " SPICE::scheduleComputeCentralFluxes" );
 
+  if( d_ktInterfaceDA ){
+    Task* r = scinew Task( "SPICE::predictCutRoom", this, &SPICE::predictCutRoom );
+    const MaterialSubset* solids = m_materialManager->allMaterials( "MPM" )->getUnion();
+    r->requiresVar( Task::OldDW, lb->delTLabel, getLevel(patches) );
+    r->requiresVar( Task::NewDW, Slb->solidVolFracP_CCLabel, m_gac, 2 );
+    r->requiresVar( Task::NewDW, Slb->gasAperture_FCXLabel,  m_gac, 2 );
+    r->requiresVar( Task::NewDW, Slb->gasAperture_FCYLabel,  m_gac, 2 );
+    r->requiresVar( Task::NewDW, Slb->gasAperture_FCZLabel,  m_gac, 2 );
+    r->requiresVar( Task::NewDW, lb->vel_CCLabel,      solids, Task::OutOfDomain, m_gac, 1 );
+    r->requiresVar( Task::NewDW, lb->vol_frac_CCLabel, solids, Task::OutOfDomain, m_gac, 1 );
+    r->computesVar( Slb->cutRoomEnd_CCLabel );
+    sched->addTask( r, patches, ice_matls );
+  }
+
   Task* t = scinew Task("SPICE::computeCentralFluxes",
                   this, &SPICE::computeCentralFluxes);
 
@@ -951,13 +988,14 @@ void SPICE::scheduleComputeCentralFluxes(SchedulerP        & sched,
   // cut-cell classes (small, target, dead, room) reach 4 cells out of the
   // patch: a ghost donor's mixing share (mixedOut) -> its target's fill demand
   // (fillDemand) -> that target's small neighbours -> their open area
-  // (openArea(target)) -> target -> roomNext.  Their inputs come with
+  // (feedArea) -> target -> roomNext.  Their inputs come with
   // m_nCutGhost layers (review.md item 1: they were read past a 2-layer window).
   if( d_ktInterfaceDA ){
     t->requiresVar( Task::OldDW, lb->delTLabel, getLevel(patches) );
     t->requiresVar( Task::NewDW, lb->uvel_FCMELabel,     m_gac,2 );
     t->requiresVar( Task::NewDW, lb->vvel_FCMELabel,     m_gac,2 );
     t->requiresVar( Task::NewDW, lb->wvel_FCMELabel,     m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->cutRoomEnd_CCLabel,     m_gac,m_nCutGhost );
     t->requiresVar( Task::NewDW, Slb->ktOpen_FCXLabel,    m_gn,0 );
     t->requiresVar( Task::NewDW, Slb->ktOpen_FCYLabel,    m_gn,0 );
     t->requiresVar( Task::NewDW, Slb->ktOpen_FCZLabel,    m_gn,0 );
@@ -967,10 +1005,21 @@ void SPICE::scheduleComputeCentralFluxes(SchedulerP        & sched,
     t->requiresVar( Task::NewDW, Slb->gasAperture_FCYLabel,   m_gac,m_nCutGhost );
     t->requiresVar( Task::NewDW, Slb->gasAperture_FCZLabel,   m_gac,m_nCutGhost );
     t->requiresVar( Task::OldDW, lb->rho_CCLabel,             m_gac,m_nCutGhost );   // transfers: time-n mass
-    //  the solids' velocity: is a surface advancing into the gas or receding
-    const MaterialSubset* mpm_mss = m_materialManager->allMaterials( "MPM" )->getUnion();
-    t->requiresVar( Task::NewDW, lb->vel_CCLabel,      mpm_mss, Task::OutOfDomain, m_gac,m_nCutGhost );
-    t->requiresVar( Task::NewDW, lb->vol_frac_CCLabel, mpm_mss, Task::OutOfDomain, m_gac,m_nCutGhost );
+    //  the gas's pressure and sound speed: the face velocity's answer to a pressure jump
+    t->requiresVar( Task::NewDW, lb->press_equil_CCLabel, d_ice->d_press_matl, Task::OutOfDomain, m_gac,2 );
+    t->requiresVar( Task::NewDW, lb->speedSound_CCLabel,      m_gac,2 );
+    //  the quadratic wall fit (CutWallFit.h)
+    if( cutWallFitOn() ){
+      t->requiresVar( Task::NewDW, Slb->cutWallNormal_CCLabel, m_gac,1 );
+      t->requiresVar( Task::NewDW, Slb->cutWallPlane_CCLabel, m_gac,1 );
+      t->requiresVar( Task::NewDW, Slb->cutWallVel_CCLabel, m_gac,1 );
+      t->requiresVar( Task::NewDW, Slb->cutWallTemp_CCLabel, m_gac,1 );
+      t->requiresVar( Task::NewDW, Slb->gasCentroid_CCLabel, m_gac,2 );
+      t->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCXLabel, m_gac,2 );
+      t->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCYLabel, m_gac,2 );
+      t->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCZLabel, m_gac,2 );
+      t->requiresVar( Task::OldDW, lb->temp_CCLabel,         m_gac,2 );
+    }
   } else {
     t->requiresVar( Task::NewDW, lb->uvel_FCMELabel,     m_gn,0 );
     t->requiresVar( Task::NewDW, lb->vvel_FCMELabel,     m_gn,0 );
@@ -1009,6 +1058,9 @@ void SPICE::scheduleComputeCentralFluxes(SchedulerP        & sched,
     if( d_cutRedistribute ){                     // step D: the classes redistributeCutCells reads
       t->computesVar( Slb->cutRoomNext_CCLabel );
       t->computesVar( Slb->cutRedistClass_CCLabel );
+      t->computesVar( Slb->cutOpenFaces_CCLabel );
+      t->computesVar( Slb->sliverOut_CCLabel );
+      t->requiresVar( Task::OldDW, lb->vel_CCLabel, m_gac, 2 );        // the gas's speed at a sliver's open faces
     }
   }
 
@@ -1066,8 +1118,12 @@ void SPICE::scheduleComputeDelPressAndUpdatePressCC(SchedulerP            & sche
     // no-penetration gas share of each interface face flux; gac 2 (as for
     // uvel_FCME) so the high face of the patch's last cell is fetched
     task->requiresVar( Task::NewDW, Slb->gasFaceFrac_FCXLabel, ice_matls, m_gac,2 );
+    if( d_cutRedistribute ){
+      task->requiresVar( Task::NewDW, Slb->sliverOut_CCLabel, ice_matls, m_gn,0 );
+    }
     task->requiresVar( Task::NewDW, Slb->gasFaceFrac_FCYLabel, ice_matls, m_gac,2 );
     task->requiresVar( Task::NewDW, Slb->gasFaceFrac_FCZLabel, ice_matls, m_gac,2 );
+    task->requiresVar( Task::NewDW, Slb->solidVolFracP_CCLabel, ice_matls, m_gn );
   }
 
   task->requiresVar( Task::NewDW, lb->sp_vol_CCLabel,     m_gn );
@@ -1147,14 +1203,26 @@ void SPICE::scheduleComputePressFC( SchedulerP          & sched,
       task->requiresVar( Task::NewDW, Slb->ktOpen_FCZLabel, d_ktICE_matl, oims, m_gn,0 );
     }
     //  FSPICE cut cells (step A): the gas's face pressure at the open parts
+    //  (a face variable "around cells, 1" is only the patch's own faces; the parallel
+    //  faces beside them, which cutFacePressure reads, need 2: with 1 they were missing at
+    //  every patch edge and the face pressure stayed that of the face's centre there)
     if( d_ice->d_with_mpm && d_ktInterfaceDA ){
       task->requiresVar( Task::NewDW, lb->vol_frac_CCLabel,          d_ktICE_matl, oims, m_gac,1 );
-      task->requiresVar( Task::NewDW, Slb->gasAperture_FCXLabel,     d_ktICE_matl, oims, m_gac,1 );
-      task->requiresVar( Task::NewDW, Slb->gasAperture_FCYLabel,     d_ktICE_matl, oims, m_gac,1 );
-      task->requiresVar( Task::NewDW, Slb->gasAperture_FCZLabel,     d_ktICE_matl, oims, m_gac,1 );
+      task->requiresVar( Task::NewDW, Slb->gasAperture_FCXLabel,     d_ktICE_matl, oims, m_gac,2 );
+      task->requiresVar( Task::NewDW, Slb->gasAperture_FCYLabel,     d_ktICE_matl, oims, m_gac,2 );
+      task->requiresVar( Task::NewDW, Slb->gasAperture_FCZLabel,     d_ktICE_matl, oims, m_gac,2 );
       task->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCXLabel, d_ktICE_matl, oims, m_gn,0 );
       task->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCYLabel, d_ktICE_matl, oims, m_gn,0 );
       task->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCZLabel, d_ktICE_matl, oims, m_gn,0 );
+      //  ... and the wall's pressure on a covered face
+      const MaterialSubset* mpm_mss = m_materialManager->allMaterials( "MPM" )->getUnion();
+      task->requiresVar( Task::OldDW, lb->delTLabel, getLevel( patches ) );
+      task->requiresVar( Task::OldDW, lb->vel_CCLabel,               d_ktICE_matl, oims, m_gac,1 );
+      task->requiresVar( Task::NewDW, lb->rho_CCLabel,               d_ktICE_matl, oims, m_gac,1 );
+      task->requiresVar( Task::NewDW, lb->speedSound_CCLabel,        d_ktICE_matl, oims, m_gac,1 );
+      task->requiresVar( Task::NewDW, Slb->solidVolFracP_CCLabel,    d_ktICE_matl, oims, m_gac,1 );
+      task->requiresVar( Task::NewDW, lb->vel_CCLabel,               mpm_mss,      oims, m_gac,1 );
+      task->requiresVar( Task::NewDW, lb->vol_frac_CCLabel,          mpm_mss,      oims, m_gac,1 );
     }
   }
 
@@ -1280,6 +1348,10 @@ SPICE::scheduleAccumulateMomentumSourceSinks(SchedulerP           & sched,
   }
 
   t->computesVar( lb->mom_source_CCLabel );
+  if( d_cutRedistribute ){
+    t->computesVar( Slb->cutDeferredMom_CCLabel, ice_mss );
+    t->requiresVar( Task::NewDW, Slb->solidVolFracP_CCLabel, ice_mss, m_gn, 0 );
+  }
   if( shear ){
     t->computesVar( Slb->interfaceShearForce_CCLabel, ice_mss );
   }
@@ -1406,8 +1478,8 @@ void SPICE::scheduleAccumulateEnergySourceSinks(SchedulerP          & sched,
   if( cond ){
     t->computesVar( Slb->interfaceHeatRate_CCLabel, ice_mss );
   }
-  if( d_cutRedistribute ){                     // step D: the cut-cell work redistributeCutCells shares
-    t->computesVar( Slb->cutGasWork_CCLabel, ice_mss );
+  if( d_cutRedistribute ){                     // a nearly closed cell's heat, taken with its neighbours (sharedPart)
+    t->computesVar( Slb->cutDeferredHeat_CCLabel, ice_mss );
   }
   sched->addTask(t, patches, matls);
 }
@@ -1648,6 +1720,9 @@ void SPICE::schedulePitchResidual(SchedulerP        & sched,
   if( d_ice->d_with_mpm ){
     // solid cells are skipped in the residual
     t->requiresVar( Task::ParentNewDW, lb->vol_frac_CCLabel, m_gn,0 );
+    if( d_ktInterfaceDA ){
+      t->requiresVar( Task::ParentNewDW, Slb->cutRoomEnd_CCLabel, m_gn,0 );
+    }
   }
 
   t->computesVar( Slb->pitchResidualLabel );
@@ -1710,6 +1785,8 @@ void SPICE::schedulePitchOuterLoop( SchedulerP & sched, const LevelP & level )
     t->requiresVar( Task::NewDW, Slb->gasAperture_FCXLabel, ice_mss, m_gn,0 );
     t->requiresVar( Task::NewDW, Slb->gasAperture_FCYLabel, ice_mss, m_gn,0 );
     t->requiresVar( Task::NewDW, Slb->gasAperture_FCZLabel, ice_mss, m_gn,0 );
+    // the cells the surface enters in this step (pitchLeastGas)
+    t->requiresVar( Task::NewDW, Slb->cutRoomEnd_CCLabel,   ice_mss, m_gn,0 );
   }
 
   // X_adv0 (k=0 captured advected state), read inside the sub-graph via
@@ -1777,6 +1854,115 @@ void SPICE::schedulePitchOuterLoop( SchedulerP & sched, const LevelP & level )
 }
 
 /* _____________________________________________________________________
+ Task:      SPICE::cutWallGas
+ Purpose:   The heat and the specific volume the wall fit takes at the wall
+            (CutWallFit.h): those of the cell's own gas, at its pressure and
+            composition, at the wall's temperature.  Where a model owns the
+            caloric EOS the energy the advection carries is e_s(T,Y), counted
+            from the mechanism's reference temperature, so the wall's is the
+            model's too: with cv*T_wall a 300 K wall stood for gas at 590 K.
+ _____________________________________________________________________  */
+void SPICE::scheduleCutWallGas( SchedulerP        & sched,
+                                const PatchSet    * patches,
+                                const MaterialSet * ice_matls )
+{
+  if( !cutWallFitOn() ){
+    return;
+  }
+  printSchedule( patches, m_spice_tasks, " SPICE::scheduleCutWallGas" );
+  Task* t = scinew Task( "SPICE::cutWallGas", this, &SPICE::cutWallGas );
+  t->requiresVar( Task::OldDW, lb->delTLabel, getLevel( patches ) );
+  t->requiresVar( Task::OldDW, lb->temp_CCLabel,           m_gn, 0 );
+  t->requiresVar( Task::NewDW, lb->Tdot_CCLabel,           m_gn, 0 );
+  t->requiresVar( Task::NewDW, Slb->cutWallNormal_CCLabel, m_gn, 0 );
+  t->requiresVar( Task::NewDW, Slb->cutWallTemp_CCLabel,   m_gn, 0 );
+  t->requiresVar( Task::NewDW, lb->mass_L_CCLabel,         m_gn, 0 );
+  t->requiresVar( Task::NewDW, lb->eng_L_ME_CCLabel,       m_gn, 0 );
+  t->requiresVar( Task::NewDW, lb->sp_vol_L_CCLabel,       m_gn, 0 );
+  t->requiresVar( Task::NewDW, lb->specific_heatLabel,     m_gn, 0 );
+  for( auto& model : d_ice->d_models ){
+    FluidsBasedModel* fb_model = dynamic_cast<FluidsBasedModel*>( model );
+    if( fb_model ){
+      for( auto& tvar : fb_model->d_transVars ){
+        t->requiresVar( Task::NewDW, tvar->var_Lagrangian, tvar->matls, m_gn, 0 );
+      }
+    }
+  }
+  t->computesVar( Slb->cutWallHeat_CCLabel );
+  t->computesVar( Slb->cutWallSpVol_CCLabel );
+  sched->addTask( t, patches, ice_matls );
+}
+
+void SPICE::cutWallGas( const ProcessorGroup *,
+                        const PatchSubset    * patches,
+                        const MaterialSubset * /*matls*/,
+                        DataWarehouse        * old_dw,
+                        DataWarehouse        * new_dw )
+{
+  delt_vartype delT;
+  old_dw->get( delT, lb->delTLabel, getLevel( patches ) );
+  const int indx = m_materialManager->getMaterial( "ICE", 0 )->getDWIndex();
+
+  FluidsBasedModel* eosOwner = nullptr;
+  for( auto& model : d_ice->d_models ){
+    FluidsBasedModel* fb_model = dynamic_cast<FluidsBasedModel*>( model );
+    if( fb_model && fb_model->ownsCaloricEOS( indx ) ){
+      eosOwner = fb_model;
+    }
+  }
+
+  for( int p = 0; p < patches->size(); p++ ){
+    const Patch* patch = patches->get( p );
+    printTask( patches, patch, m_spice_tasks, "SPICE::cutWallGas" );
+
+    constCCVariable<double> tempOld, Tdot, wallTemp, mass_L, int_eng_L_ME, sp_vol_L, cv;
+    constCCVariable<Vector> wallN;
+    old_dw->get( tempOld,      lb->temp_CCLabel,           indx, patch, m_gn, 0 );
+    new_dw->get( Tdot,         lb->Tdot_CCLabel,           indx, patch, m_gn, 0 );
+    new_dw->get( wallN,        Slb->cutWallNormal_CCLabel, indx, patch, m_gn, 0 );
+    new_dw->get( wallTemp,     Slb->cutWallTemp_CCLabel,   indx, patch, m_gn, 0 );
+    new_dw->get( mass_L,       lb->mass_L_CCLabel,         indx, patch, m_gn, 0 );
+    new_dw->get( int_eng_L_ME, lb->eng_L_ME_CCLabel,       indx, patch, m_gn, 0 );
+    new_dw->get( sp_vol_L,     lb->sp_vol_L_CCLabel,       indx, patch, m_gn, 0 );
+    new_dw->get( cv,           lb->specific_heatLabel,     indx, patch, m_gn, 0 );
+
+    CCVariable<double> heatWall, spVolWall;
+    new_dw->allocateAndPut( heatWall,  Slb->cutWallHeat_CCLabel,  indx, patch );
+    new_dw->allocateAndPut( spVolWall, Slb->cutWallSpVol_CCLabel, indx, patch );
+    heatWall.initialize( 0.0 );
+    spVolWall.initialize( 0.0 );
+
+    CCVariable<double> es;
+    if( eosOwner ){
+      //  where no surface is near, the gas's own temperature: nothing reads it there
+      CCVariable<double> tempAt;
+      new_dw->allocateTemporary( tempAt, patch );
+      new_dw->allocateTemporary( es,     patch );
+      for( CellIterator iter = patch->getCellIterator(); !iter.done(); iter++ ){
+        const IntVector c = *iter;
+        tempAt[c] = ( wallN[c].length2() > 0.0 ) ? wallTemp[c] : tempOld[c];
+      }
+      eosOwner->computeSensibleEnergy( es, tempAt, patch->getCellIterator(), patch, new_dw,
+                                       FluidsBasedModel::YForm::Lagrangian, indx );
+    }
+
+    for( CellIterator iter = patch->getCellIterator(); !iter.done(); iter++ ){
+      const IntVector c = *iter;
+      if( !( wallN[c].length2() > 0.0 && mass_L[c] > 0.0 ) ){
+        continue;
+      }
+      if( eosOwner ){
+        heatWall[c]  = es[c];
+        spVolWall[c] = sp_vol_L[c]/mass_L[c]*wallTemp[c]/( tempOld[c] + Tdot[c]*delT );
+      } else {
+        heatWall[c]  = cv[c]*wallTemp[c];
+        spVolWall[c] = sp_vol_L[c]*heatWall[c]/int_eng_L_ME[c];
+      }
+    }
+  }
+}
+
+/* _____________________________________________________________________
   Task:     scheduleAdvectAndAdvanceInTime--
   Purpose:  Advect the conserved quantities, mass, momentum, energy
             specific volume and any passive scalar variables.
@@ -1788,6 +1974,8 @@ void SPICE::scheduleAdvectAndAdvanceInTime(SchedulerP     & sched,
                                     const MaterialSubset* ice_matlsub,
                                     const MaterialSet   * ice_matls)
 {
+  scheduleCutWallGas( sched, patches, ice_matls );              // the wall fit's gas at the wall
+
   printSchedule( patches, m_spice_tasks, " SPICE::scheduleAdvectAndAdvanceInTime" );
 
   Task* t = scinew Task("SPICE::advectAndAdvanceInTime",this,
@@ -1798,9 +1986,11 @@ void SPICE::scheduleAdvectAndAdvanceInTime(SchedulerP     & sched,
   t->requiresVar( Task::NewDW, lb->uvel_FCMELabel,   m_gac,2 );
   t->requiresVar( Task::NewDW, lb->vvel_FCMELabel,   m_gac,2 );
   t->requiresVar( Task::NewDW, lb->wvel_FCMELabel,   m_gac,2 );
-  t->requiresVar( Task::NewDW, lb->mom_L_ME_CCLabel, m_gac,2 );
-  t->requiresVar( Task::NewDW, lb->mass_L_CCLabel,   m_gac,2 );
-  t->requiresVar( Task::NewDW, lb->eng_L_ME_CCLabel, m_gac,2 );
+  //  the wall fit's share (setWallFit) needs both sides of a ghost cell's faces: 3
+  const int nFit = cutWallFitOn() ? 3 : 2;
+  t->requiresVar( Task::NewDW, lb->mom_L_ME_CCLabel, m_gac,nFit );
+  t->requiresVar( Task::NewDW, lb->mass_L_CCLabel,   m_gac,nFit );
+  t->requiresVar( Task::NewDW, lb->eng_L_ME_CCLabel, m_gac,nFit );
   t->requiresVar( Task::NewDW, lb->sp_vol_L_CCLabel, m_gac,2 );
 
   if( d_useCentralUpwind ){
@@ -1821,7 +2011,7 @@ void SPICE::scheduleAdvectAndAdvanceInTime(SchedulerP     & sched,
       t->requiresVar( Task::NewDW, Slb->daReconFace_FCXLabel, m_gac,2 );
       t->requiresVar( Task::NewDW, Slb->daReconFace_FCYLabel, m_gac,2 );
       t->requiresVar( Task::NewDW, Slb->daReconFace_FCZLabel, m_gac,2 );
-      t->requiresVar( Task::NewDW, Slb->solidVolFracP_CCLabel, m_gac,2 );
+      t->requiresVar( Task::NewDW, Slb->solidVolFracP_CCLabel, m_gac,nFit );
       // small-cell merging faces (cause H); ghost 2: a target's other small
       // neighbours set its cap
       t->requiresVar( Task::NewDW, Slb->daMergeFace_FCXLabel, m_gac,2 );
@@ -1830,6 +2020,19 @@ void SPICE::scheduleAdvectAndAdvanceInTime(SchedulerP     & sched,
     }
   }
 
+  //  the quadratic wall fit (CutWallFit.h)
+  if( cutWallFitOn() ){
+    t->requiresVar( Task::NewDW, Slb->cutWallNormal_CCLabel, m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->cutWallPlane_CCLabel, m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->cutWallVel_CCLabel, m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->cutWallHeat_CCLabel, m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->cutWallSpVol_CCLabel, m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->gasCentroid_CCLabel, m_gac,nFit );
+    t->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCXLabel, m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCYLabel, m_gac,2 );
+    t->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCZLabel, m_gac,2 );
+    t->requiresVar( Task::NewDW, lb->vol_frac_CCLabel,     m_gac,nFit );
+  }
   if(d_ice->d_doRefluxing){
     d_ice->computesRequires_AMR_Refluxing(t, ice_matls);
   }
@@ -2032,6 +2235,150 @@ void SPICE::computeCentralWeights(const ProcessorGroup  *,
 }
 
 /* _____________________________________________________________________
+ Task:      SPICE::predictCutRoom
+ Purpose:   FSPICE: the gas room of each cell at the end of the step, by the
+            motion of the surface.
+
+ The solid's volume in c changes at
+     dV_s/dt = u_s . sum_f alpha_f A_f n_f      (outward face normals),
+ the surface's area vector by the apertures' closure.  A surface that sweeps past
+ the end of its cell goes on in the next one: the room a cell cannot lose any more
+ (it has none left) is lost by the cell the solid moves into, and the room it cannot
+ gain (it is all gas) is gained by the cell the solid leaves, shared by what the
+ surface sweeps along x, y and z (not by the solid's velocity: a wall that slides
+ along itself sweeps nothing that way).
+   Several solids in a cell count as one, at their mean velocity: what two that close
+ on each other inside a cell sweep is not seen here, but by the particles' own room at the
+ end of the step (redistributeCutCells, gain).
+   Clipped at the cell instead, the gas next to a piston lost the swept room twice in
+ the step its face crossed into the cell, by flowing away and by finding less room:
+ 14 % under in pressure and 26 K of heat each time, on any grid (200 m/s, 8 % of a cell
+ a step, 2026-12-23).
+ _____________________________________________________________________  */
+void SPICE::predictCutRoom( const ProcessorGroup *,
+                            const PatchSubset    * patches,
+                            const MaterialSubset * /*matls*/,
+                            DataWarehouse        * old_dw,
+                            DataWarehouse        * new_dw )
+{
+  const Level* level = getLevel( patches );
+  IntVector loI, hiI;
+  level->findInteriorCellIndexRange( loI, hiI );
+  const IntVector periodic = level->getPeriodicBoundaries();
+  const IntVector unit[3]  = { IntVector(1,0,0), IntVector(0,1,0), IntVector(0,0,1) };
+  auto interiorCell = [&]( const IntVector & c ) -> bool {
+    for( int k = 0; k < 3; k++ ){
+      if( periodic[k] == 0 && ( c[k] < loI[k] || c[k] >= hiI[k] ) ){
+        return false;
+      }
+    }
+    return true;
+  };
+  delt_vartype delT;
+  old_dw->get( delT, lb->delTLabel, level );
+
+  for( int p = 0; p < patches->size(); p++ ){
+    const Patch* patch = patches->get( p );
+    printTask( patches, patch, m_spice_tasks, "SPICE::predictCutRoom" );
+    const Vector dx      = patch->dCell();
+    const double cellVol = dx.x()*dx.y()*dx.z();
+    const double area[3] = { dx.y()*dx.z(), dx.x()*dx.z(), dx.x()*dx.y() };
+
+    const unsigned int numMPM = m_materialManager->getNumMatls( "MPM" );
+    std::vector< constCCVariable<Vector> > velS( numMPM );
+    std::vector< constCCVariable<double> > vfS( numMPM );
+    for( unsigned int i = 0; i < numMPM; i++ ){
+      const int mi = m_materialManager->getMaterial( "MPM", i )->getDWIndex();
+      new_dw->get( velS[i], lb->vel_CCLabel,      mi, patch, m_gac, 1 );
+      new_dw->get( vfS[i],  lb->vol_frac_CCLabel, mi, patch, m_gac, 1 );
+    }
+
+    for( unsigned int m = 0; m < m_materialManager->getNumMatls( "ICE" ); m++ ){
+      const int indx = m_materialManager->getMaterial( "ICE", m )->getDWIndex();
+      constCCVariable<double> solidP;
+      constSFCXVariable<double> aperX;
+      constSFCYVariable<double> aperY;
+      constSFCZVariable<double> aperZ;
+      new_dw->get( solidP, Slb->solidVolFracP_CCLabel, indx, patch, m_gac, 2 );
+      new_dw->get( aperX,  Slb->gasAperture_FCXLabel,  indx, patch, m_gac, 2 );
+      new_dw->get( aperY,  Slb->gasAperture_FCYLabel,  indx, patch, m_gac, 2 );
+      new_dw->get( aperZ,  Slb->gasAperture_FCZLabel,  indx, patch, m_gac, 2 );
+      auto aperture = [&]( const int k, const IntVector & f ) -> double {
+        return ( k == 0 ) ? aperX[f] : ( k == 1 ) ? aperY[f] : aperZ[f];
+      };
+      CCVariable<double> roomEnd;
+      new_dw->allocateAndPut( roomEnd, Slb->cutRoomEnd_CCLabel, indx, patch );
+      for( CellIterator it( roomEnd.getLowIndex(), roomEnd.getHighIndex() ); !it.done(); it++ ){
+        roomEnd[*it] = 1.0 - solidP[*it];
+      }
+      //  the room at the end of the step, not clipped; u the solid's velocity
+      //  sweeps: the part of the cell the surface's motion along x, y and z covers, > 0, or bares
+      auto moved = [&]( const IntVector & c, Vector & u, Vector & sweeps ) -> double {
+        const double r = 1.0 - solidP[c];
+        double vf = 0.0;
+        u = Vector( 0.0, 0.0, 0.0 );
+        sweeps = Vector( 0.0, 0.0, 0.0 );
+        if( !( solidP[c] > 0.0 ) ){
+          return r;
+        }
+        for( unsigned int i = 0; i < numMPM; i++ ){
+          vf += vfS[i][c];
+          u  += velS[i][c]*vfS[i][c];
+        }
+        if( !( vf > 0.0 ) ){
+          return r;
+        }
+        u /= vf;
+        for( int k = 0; k < 3; k++ ){
+          sweeps[k] = delT*u[k]*area[k]*( aperture( k, c + unit[k] ) - aperture( k, c ) )/cellVol;
+        }
+        return r - ( sweeps[0] + sweeps[1] + sweeps[2] );
+      };
+      //  what a neighbour's surface sweeps beyond the neighbour, > 0: room, < 0: solid
+      CCVariable<double> fromNext;
+      new_dw->allocateTemporary( fromNext, patch );
+      fromNext.initialize( 0.0 );
+      for( CellIterator it( patch->getCellLowIndex() - IntVector(1,1,1), patch->getCellHighIndex() + IntVector(1,1,1) ); !it.done(); it++ ){
+        const IntVector b = *it;
+        if( !interiorCell( b ) ){
+          continue;
+        }
+        Vector u, sweeps;
+        const double r = moved( b, u, sweeps );
+        if( patch->containsCell( b ) ){
+          roomEnd[b] = std::min( 1.0, std::max( 0.0, r ) );
+        }
+        if( r >= 0.0 && r <= 1.0 ){
+          continue;
+        }
+        const double rest = ( r < 0.0 ) ? r : r - 1.0;
+        double w[3] = { 0.0, 0.0, 0.0 };
+        double sum  = 0.0;
+        for( int k = 0; k < 3; k++ ){
+          const IntVector n = ( u[k] > 0.0 ) ? b + unit[k] : b - unit[k];
+          if( sweeps[k]*rest < 0.0 && interiorCell( n ) && ( ( rest < 0.0 ) ? solidP[n] < 1.0 : solidP[n] > 0.0 ) ){
+            w[k] = std::fabs( sweeps[k] );
+            sum += w[k];
+          }
+        }
+        for( int k = 0; k < 3; k++ ){
+          const IntVector n = ( u[k] > 0.0 ) ? b + unit[k] : b - unit[k];
+          if( w[k] > 0.0 && patch->containsCell( n ) ){
+            fromNext[n] += rest*w[k]/sum;
+          }
+        }
+      }
+      for( CellIterator it = patch->getCellIterator(); !it.done(); it++ ){
+        const IntVector c = *it;
+        if( fromNext[c] != 0.0 ){
+          roomEnd[c] = std::min( 1.0, std::max( 0.0, roomEnd[c] + fromNext[c] ) );
+        }
+      }
+    }
+  }
+}
+
+/* _____________________________________________________________________
  Task:      SPICE::computeCentralFluxes
  Purpose:   Per-face KT mass fluxes (phiOwn, phiNei) and the KT face
             velocity ktUvol_FC.  PIMPLE_KT_method.pdf Section 5.
@@ -2120,10 +2467,11 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
       constSFCYVariable<double> openY;
       constSFCZVariable<double> openZ;
       constCCVariable<double>   volFrac;        // gas (the single ICE matl), from EqPress
+      constCCVariable<Vector>   gasVel;         // the gas's velocity at the start of the step
+      constCCVariable<double>   pressEq;        // the cell's pressure, from EqPress
+      constCCVariable<double>   gasSound;       // the gas's sound speed
       constCCVariable<double>   solidP;         // solid fraction from the particles (sharp)
       constCCVariable<double>   rhoN;           // time-n gas density: the mass the advection moves
-      std::vector< constCCVariable<Vector> > velS;   // the solids' velocity and volume fraction
-      std::vector< constCCVariable<double> > vfS;
       constSFCXVariable<double> aperX;          // gas fraction of each face's area (the particles' level set)
       constSFCYVariable<double> aperY;
       constSFCZVariable<double> aperZ;
@@ -2151,14 +2499,11 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
         new_dw->get( volFrac, lb->vol_frac_CCLabel, indx,patch,m_gac,m_nCutGhost );
         new_dw->get( solidP,    Slb->solidVolFracP_CCLabel,  indx,patch,m_gac,m_nCutGhost );
         old_dw->get( rhoN,      lb->rho_CCLabel,             indx,patch,m_gac,m_nCutGhost );
-        const unsigned int numMPM = m_materialManager->getNumMatls( "MPM" );
-        velS.resize( numMPM );
-        vfS.resize( numMPM );
-        for( unsigned int i = 0; i < numMPM; i++ ){
-          const int mi = m_materialManager->getMaterial( "MPM", i )->getDWIndex();
-          new_dw->get( velS[i], lb->vel_CCLabel,      mi, patch, m_gac,m_nCutGhost );
-          new_dw->get( vfS[i],  lb->vol_frac_CCLabel, mi, patch, m_gac,m_nCutGhost );
+        new_dw->get( pressEq,   lb->press_equil_CCLabel,     0,   patch,m_gac,2 );
+        if( d_cutRedistribute ){
+          old_dw->get( gasVel,  lb->vel_CCLabel,             indx,patch,m_gac,2 );
         }
+        new_dw->get( gasSound,  lb->speedSound_CCLabel,      indx,patch,m_gac,2 );
         new_dw->get( aperX,     Slb->gasAperture_FCXLabel,   indx,patch,m_gac,m_nCutGhost );
         new_dw->get( aperY,     Slb->gasAperture_FCYLabel,   indx,patch,m_gac,m_nCutGhost );
         new_dw->get( aperZ,     Slb->gasAperture_FCZLabel,   indx,patch,m_gac,m_nCutGhost );
@@ -2196,15 +2541,6 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
         return inside( wvel_FC.getLowIndex(), wvel_FC.getHighIndex() ) ? wvel_FC[f] : 0.0;
       };
 
-      //  gas outflux volume of cell c over the step (all 6 faces)
-      auto outfluxVol = [&]( const IntVector & c ) -> double {
-        double v = 0.0;
-        for( int k = 0; k < 3; k++ ){
-          v += area[k]*( std::max( 0.0, -faceVel( k, c ) ) + std::max( 0.0, faceVel( k, c + unit[k] ) ) );
-        }
-        return delT*v;
-      };
-
       //__________________________________
       //  Gas transport at a solid (FSPICE): the cut-cell finite-volume form.
       //  The particles' level set gives each face the part of its area outside
@@ -2229,8 +2565,8 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
       //  into or stretched over the last part of a cell (a one-shot transfer at
       //  10% room left the fresh cell behind a receding piston empty until then,
       //  and the solid's EOS expanded into it: gas behind it 70 K cold).
-      //  Dead cells (room below phiMin = 1 - coveredSolid, being covered, or a
-      //  static sliver below phiMin/2) take no gas; one
+      //  Dead cells (room below phiMin = 1 - coveredSolid or below what the
+      //  surface sweeps in a step; a static sliver only below phiMin/2) take no gas; one
       //  that still holds real gas sends it, in one step, to its open
       //  neighbours, by open area, or by their room once its faces are shut.
       //  (Not the nodes' solid flag solidInteriorP_CC: with GIMP it is set in
@@ -2262,37 +2598,21 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
         return ( dir == 0 ) ? aperX[f] : ( dir == 1 ) ? aperY[f] : aperZ[f];
       };
       auto gasReal = [&]( const IntVector & c ) -> bool { return volFrac[c] >= 10.0*traceVolFrac; };
-      //  the gas room at the end of the step: the surface moves with the
-      //  solid, and the solid's volume in c changes at
-      //      dV_s/dt = u_s . sum_f alpha_f A_f n_f      (outward face normals),
-      //  (the surface's area vector, by the apertures' closure).  Mixing and
-      //  closing aim at this room, so a cell the surface sweeps (0.08-0.23 of
-      //  its room per step in T1 and C6) is not compressed, and is empty
-      //  before its last face closes (alpha = 0 cuts it off for good: 8% of
-      //  the gas was left inside the riding piston).
-      auto roomNext = [&]( const IntVector & c ) -> double {
-        const double r = 1.0 - solidP[c];
-        if( !( solidP[c] > 0.0 ) ){
-          return r;
-        }
-        double vf = 0.0;
-        Vector u( 0.0, 0.0, 0.0 );
-        for( size_t i = 0; i < velS.size(); i++ ){
-          vf += vfS[i][c];
-          u  += velS[i][c]*vfS[i][c];
-        }
-        if( !( vf > 0.0 ) ){
-          return r;
-        }
-        u /= vf;
-        Vector aN( 0.0, 0.0, 0.0 );
-        for( int k = 0; k < 3; k++ ){
-          aN[k] = area[k]*( aperture( k, c + unit[k] ) - aperture( k, c ) );
-        }
-        return std::min( 1.0, std::max( 0.0, r - delT*Dot( u, aN )/cellVol ) );
-      };
-      //  dead: the surface (nearly) covers c by the end of the step
-      //  dead: the surface (nearly) covers c by the end of the step.  A cell
+      //  the gas room at the end of the step (predictCutRoom).  Mixing and closing aim at
+      //  this room, so a cell the surface sweeps (0.08-0.23 of its room per step in T1 and
+      //  C6) is not compressed, and is empty before its last face closes (alpha = 0 cuts it
+      //  off for good: 8% of the gas was left inside the riding piston).
+      constCCVariable<double> roomEnd;                  // SPICE::predictCutRoom
+      if( d_ktInterfaceDA ){
+        new_dw->get( roomEnd, Slb->cutRoomEnd_CCLabel, indx,patch,m_gac,m_nCutGhost );
+      }
+      auto roomNext = [&]( const IntVector & c ) -> double { return roomEnd[c]; };
+      //  dead: the surface (nearly) covers c by the end of the step.  What it sweeps beyond
+      //  the cell goes on into the next one (predictCutRoom), so nothing is squeezed in the
+      //  last of a cell, at any speed.  (Closed a step ahead instead, where less room was left
+      //  than a step sweeps, a cell gave its gas to a neighbour that had no room for it yet:
+      //  7 % too much in the cell in front of a piston, in every cell it crossed.)
+      //  A cell
       //  whose room is not changing (a static surface) is dead only below
       //  phiMin/2, where the equilibration and the exchange treat it as the
       //  solid's mixture anyway: a static sliver of room phiMin/2..phiMin is a
@@ -2306,12 +2626,13 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
         if( !( interiorCell( c ) && solidP[c] > 0.0 ) ){
           return false;
         }
+        const double r  = 1.0 - solidP[c];
         const double rN = roomNext( c );
+        const double swept = std::fabs( rN - r );
         if( !( rN < phiMin ) ){
           return false;
         }
-        const double r = 1.0 - solidP[c];
-        const bool staticRoom = std::fabs( rN - r ) <= 1.0e-6;
+        const bool staticRoom = swept <= 1.0e-6;
         return !( staticRoom && r >= 0.5*phiMin );
       };
       auto closing = [&]( const IntVector & c ) -> bool { return dead( c ) && gasReal( c ); };
@@ -2323,25 +2644,32 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
       auto redistributed = [&]( const IntVector & c ) -> bool {
         return d_cutRedistribute && interiorCell( c ) && solidP[c] > 0.0 && gasReal( c ) && !dead( c );
       };
+      //  A cell without real gas is one of three.  It is filled (small, below) if by the end
+      //  of the step it has room for real gas; if not, it passes on what flows into it
+      //  (sliver, passes); and if no open face joins it to real gas, it is left alone.
+      //  A sliver: some room, but under the limit of real gas (10 traceVolFrac), or soon
+      //  covered (dead): it can hold none
+      auto sliver  = [&]( const IntVector & c ) -> bool {
+        if( !( interiorCell( c ) && solidP[c] > 0.0 && solidP[c] < 1.0 ) || gasReal( c ) ){
+          return false;
+        }
+        const double rN = roomNext( c );
+        return rN > 0.0 && ( rN < 10.0*traceVolFrac || dead( c ) );
+      };
+      //  (with step D a cell is small whatever its room.  Limited to rooms under phiMix, a cell
+      //  that opened where no neighbour had phiMix yet was not filled then, and not later, once
+      //  it was past phiMix itself: a void inside a crushed block at 99.6 % room, beside gas
+      //  at 36 bar, until its trace of gas ran out of heat; S5/q2, 2026-12-23)
       auto small   = [&]( const IntVector & c ) -> bool {
-        return interiorCell( c ) && solidP[c] > 0.0 && roomNext( c ) < phiMix && !dead( c ) &&
-               !redistributed( c );
+        if( d_cutRedistribute ){
+          return interiorCell( c ) && !gasReal( c ) && !dead( c ) && !sliver( c );
+        }
+        return interiorCell( c ) && solidP[c] > 0.0 && roomNext( c ) < phiMix && !dead( c );
       };
       auto target  = [&]( const IntVector & c ) -> bool {
         return interiorCell( c ) && openC( c ) && roomNext( c ) >= phiMix;
       };
-      if( d_cutRedistribute ){
-        CCVariable<double> roomNextCC, redistClass;
-        new_dw->allocateAndPut( roomNextCC,  Slb->cutRoomNext_CCLabel,    indx, patch );
-        new_dw->allocateAndPut( redistClass, Slb->cutRedistClass_CCLabel, indx, patch );
-        roomNextCC.initialize( 1.0 );
-        redistClass.initialize( 0.0 );
-        for( CellIterator it = patch->getCellIterator(); !it.done(); it++ ){
-          const IntVector c = *it;
-          roomNextCC[c]  = roomNext( c );
-          redistClass[c] = redistributed( c ) ? 2.0 : ( ( interiorCell( c ) && openC( c ) ) ? 1.0 : 0.0 );
-        }
-      }
+      auto openNb = [&]( const IntVector & c ) -> bool { return interiorCell( c ) && openC( c ); };
       //  c's open area toward the cells pick() selects
       auto openArea = [&]( const IntVector & c, auto && pick ) -> double {
         double a = 0.0;
@@ -2357,7 +2685,76 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
         }
         return a;
       };
-      auto openNb = [&]( const IntVector & c ) -> bool { return interiorCell( c ) && openC( c ); };
+      //  a small cell S mixes with its targets, and with step D, where it has none, with
+      //  every neighbour that holds real gas.  feedArea: its open area toward them
+      auto feedArea = [&]( const IntVector & S ) -> double {
+        const double a = openArea( S, target );
+        return ( a > tiny || !d_cutRedistribute ) ? a : openArea( S, openNb );
+      };
+      auto feeds = [&]( const IntVector & T, const IntVector & S ) -> bool {
+        return target( T ) || ( d_cutRedistribute && openNb( T ) && !( openArea( S, target ) > tiny ) );
+      };
+      //  Gas passes through a sliver: what flows into its open faces it hands on to the
+      //  gas around it in the same step (redistributeCutCells: a cell with no room for
+      //  real gas empties).  A 1 % sliver at a wall of slope 1:3 leaves 8 % of a face
+      //  open; closed to the gas, but not to the volume flux of the pressure equation, it
+      //  stood in the flow along the wall as a step: 2.2 kPa over before it, 1.8 kPa
+      //  under behind it, and a drag of half the wall shear (18.4 deg, where the wall
+      //  cuts the cells to .58, .25, .01 and .91 room, 2026-12-23).
+      auto passes  = [&]( const IntVector & c ) -> bool {
+        return d_cutRedistribute && sliver( c ) && openArea( c, openNb ) > tiny;
+      };
+      if( d_cutRedistribute ){
+        CCVariable<double> roomNextCC, redistClass;
+        new_dw->allocateAndPut( roomNextCC,  Slb->cutRoomNext_CCLabel,    indx, patch );
+        new_dw->allocateAndPut( redistClass, Slb->cutRedistClass_CCLabel, indx, patch );
+        CCVariable<int> openFaces;
+        new_dw->allocateAndPut( openFaces, Slb->cutOpenFaces_CCLabel, indx, patch );
+        openFaces.initialize( 0 );
+        roomNextCC.initialize( 1.0 );
+        redistClass.initialize( 0.0 );
+        CCVariable<Matrix3> sliverOut;
+        new_dw->allocateAndPut( sliverOut, Slb->sliverOut_CCLabel, indx, patch );
+        sliverOut.initialize( Matrix3( 0.0 ) );
+        for( CellIterator it = patch->getCellIterator(); !it.done(); it++ ){
+          const IntVector c = *it;
+          roomNextCC[c]  = roomNext( c );
+          for( int k = 0; k < 3; k++ ){
+            openFaces[c] += ( ( aperture( k, c ) > 0.0 ) ? 1 << ( 2*k ) : 0 ) +
+                            ( ( aperture( k, c + unit[k] ) > 0.0 ) ? 2 << ( 2*k ) : 0 );
+          }
+          if( redistributed( c ) ){
+            redistClass[c] = 2.0;
+          } else if( interiorCell( c ) && openC( c ) ){
+            redistClass[c] = 1.0;
+          } else if( small( c ) && feedArea( c ) > tiny ){
+            redistClass[c] = 0.5;                // uncovered: the mixing fills it this step
+          } else if( passes( c ) ){
+            redistClass[c] = 0.5;                // a sliver: hands on what flows into it
+            Matrix3 out( 0.0 );
+            double sum = 0.0;
+            for( int k = 0; k < 3; k++ ){
+              const IntVector lo_nb = c - unit[k];
+              const IntVector hi_nb = c + unit[k];
+              if( interiorCell( lo_nb ) && openC( lo_nb ) ){
+                out(0,k) = aperture( k, c )*area[k]*std::max( 0.0, -gasVel[lo_nb][k] );
+              }
+              if( interiorCell( hi_nb ) && openC( hi_nb ) ){
+                out(1,k) = aperture( k, hi_nb )*area[k]*std::max( 0.0, gasVel[hi_nb][k] );
+              }
+              sum += out(0,k) + out(1,k);
+            }
+            for( int k = 0; k < 3; k++ ){
+              out(0,k) = ( sum > 0.0 ) ? out(0,k)/sum : 0.0;
+              out(1,k) = ( sum > 0.0 ) ? out(1,k)/sum : 0.0;
+            }
+            out(2,0)     = 1.0;
+            sliverOut[c] = out;
+          } else if( closing( c ) ){
+            redistClass[c] = 0.25;               // covered: it empties into its neighbours this step
+          }
+        }
+      }
       //  a domain-boundary face the gas leaves by (its boundary velocity points
       //  out: an outflow; 0 at a wall or symmetry plane)
       auto outflowFace = [&]( const IntVector & c, int k, bool high ) -> bool {
@@ -2393,7 +2790,7 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
       //  mixing mass from small cell S to target T across this face (signed),
       //  before the target's limit
       auto mixMassRaw = [&]( const IntVector & S, const IntVector & T, double alphaA ) -> double {
-        const double w   = alphaA/std::max( openArea( S, target ), tiny );
+        const double w   = alphaA/std::max( feedArea( S ), tiny );
         const double mS  = rhoN[S]*cellVol;
         const double mT  = rhoN[T]*cellVol;
         const double pS  = roomNext( S );
@@ -2408,10 +2805,10 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
         for( int k = 0; k < 3; k++ ){
           const IntVector lo_nb = T - unit[k];
           const IntVector hi_nb = T + unit[k];
-          if( interiorCell( lo_nb ) && small( lo_nb ) ){
+          if( interiorCell( lo_nb ) && small( lo_nb ) && feeds( T, lo_nb ) ){
             d += std::max( 0.0, -mixMassRaw( lo_nb, T, aperture( k, T )*area[k] ) );
           }
-          if( interiorCell( hi_nb ) && small( hi_nb ) ){
+          if( interiorCell( hi_nb ) && small( hi_nb ) && feeds( T, hi_nb ) ){
             d += std::max( 0.0, -mixMassRaw( hi_nb, T, aperture( k, hi_nb )*area[k] ) );
           }
         }
@@ -2443,10 +2840,10 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
         for( int k = 0; k < 3; k++ ){
           const IntVector lo_nb = c - unit[k];
           const IntVector hi_nb = c + unit[k];
-          if( target( lo_nb ) && aperture( k, c ) > 0.0 ){
+          if( feeds( lo_nb, c ) && aperture( k, c ) > 0.0 ){
             out += std::max( 0.0, mixMass( c, lo_nb, aperture( k, c )*area[k] ) );
           }
-          if( target( hi_nb ) && aperture( k, hi_nb ) > 0.0 ){
+          if( feeds( hi_nb, c ) && aperture( k, hi_nb ) > 0.0 ){
             out += std::max( 0.0, mixMass( c, hi_nb, aperture( k, hi_nb )*area[k] ) );
           }
         }
@@ -2471,10 +2868,103 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
         return ( a > 0.0 ) ? area[dir]/a : 0.0;
       };
 
+      //  The velocity a pressure jump drives through the open part between two
+      //  cells of real gas: the Riemann solution's
+      //      -( p_N - p_P )/( Z_P + Z_N )
+      //  Z is the gas's impedance: rho c for sound and, on the side of the lower pressure,
+      //  the mass flux through the shock that takes it to the higher one ( waveImpedance ).
+      //  With rho c there the gas crossed too fast behind a detonation, which runs into the
+      //  fresh gas at four times its sound speed.
+      //  The jump is the one at the end of the step (backward Euler: the flow it drives
+      //  closes it, the faster the less gas room the cells have and the more faces
+      //  they lose it through), so a small cell is not overshot at any time step.
+      //  Gas flowing along a wall has no jump across these faces, so nothing is mixed
+      //  into its profile (KT's flux, with its density and velocity jumps, moved the
+      //  n4 wall shear by +17 and +22 points at 5.7 and 9.5 deg).
+      //  KT is off at every face of a cut cell (ktOpen: trace gas must not move), and
+      //  u_f alone is the heavier side's velocity: slivers behind a closed cell drained
+      //  along the wall at 1.7 km/s and were not refilled from the gas above, 127 kPa
+      //  over 17 kPa across an open face that carried gas away from them (the channel,
+      //  4903 K at step 30049; the star G3/d48, 2026-12-22).
+      auto jumpFace = [&]( const IntVector & a, const IntVector & b ) -> bool {
+        return interiorCell( a ) && interiorCell( b ) && ( solidP[a] > 0.0 || solidP[b] > 0.0 ) && openC( a ) && openC( b );
+      };
+      //  the open area per volume through which c's pressure answers its neighbours'
+      auto jumpWidth = [&]( const IntVector & c ) -> double {
+        double w = 0.0;
+        for( int k = 0; k < 3; k++ ){
+          if( jumpFace( c - unit[k], c ) ){ w += aperture( k, c )/dx[k]; }
+          if( jumpFace( c, c + unit[k] ) ){ w += aperture( k, c + unit[k] )/dx[k]; }
+        }
+        return w;
+      };
+      //  a wave that takes c's gas from its pressure p to pStar:
+      //      Z = rho c sqrt( 1 + ( gamma + 1 )/( 2 gamma ) ( pStar/p - 1 ) ),   pStar > p
+      //  (the shock relations of a gas with gamma = rho c^2/p); rho c otherwise
+      auto acousticImpedance = [&]( const IntVector & c ) -> double {
+        return rho_CC[c]/std::max( std::min( 1.0, volFrac[c] ), tiny )*gasSound[c];
+      };
+      auto waveImpedance = [&]( const IntVector & c, const double pStar ) -> double {
+        const double z = acousticImpedance( c );
+        if( !( pStar > pressEq[c] ) || !( pressEq[c] > 0.0 ) ){
+          return z;
+        }
+        const double gamma = std::max( z*gasSound[c]/pressEq[c], 1.0 );
+        return z*std::sqrt( 1.0 + 0.5*( gamma + 1.0 )/gamma*( pStar/pressEq[c] - 1.0 ) );
+      };
+      //  added to the face velocity u_f: the pressure jump's part above, and what weighting
+      //  the two cells' velocities by impedance instead of by density changes, as in
+      //      ( Z_P u_P + Z_N u_N - ( p_N - p_P ) )/( Z_P + Z_N )
+      //  ( in smooth gas a product of two jumps ).  The two cells' rooms keep their part in
+      //  u_f's weights: a cell with little gas counts for little.  u_f also holds the push of the pressure
+      //  over the step ( computeVelFace ), and keeps it: in a small cell the jump's part is
+      //  damped to a fraction, and with the push taken out the pressure along a wall with 1 %
+      //  slivers was three times as uneven and dragged on it by 9 % of its friction
+      auto jumpVel = [&]( int k, const IntVector & P, const IntVector & N ) -> double {
+        const double pStar = std::max( pressEq[P], pressEq[N] );
+        const double zP    = waveImpedance( P, pStar );
+        const double zN    = waveImpedance( N, pStar );
+        const double zSum  = std::max( zP + zN, tiny );
+        const double dP    = pressEq[N] - pressEq[P];
+        const double rP    = rho_CC[P]/std::max( std::min( 1.0, volFrac[P] ), tiny );
+        const double rN    = rho_CC[N]/std::max( std::min( 1.0, volFrac[N] ), tiny );
+        const double shift = ( zP/zSum - rP/std::max( rP + rN, tiny ) )*( gasVel[P][k] - gasVel[N][k] );
+        const double closes = delT*( acousticImpedance( P )*gasSound[P]*jumpWidth( P )/std::max( 1.0 - solidP[P], 10.0*traceVolFrac ) +
+                                     acousticImpedance( N )*gasSound[N]*jumpWidth( N )/std::max( 1.0 - solidP[N], 10.0*traceVolFrac ) )/zSum;
+        return shift - dP/( zSum*( 1.0 + closes ) );
+      };
+      //  the velocity the gas crosses face f with: the pressure jump's part included, and
+      //  into a sliver its own cell's (as cutCellFlux: the shares of a cell's outflow must
+      //  count what flows there, or together they pass what the cell holds)
+      auto gasFaceVel = [&]( int k, const IntVector & f ) -> double {
+        const IntVector P = f - unit[k];
+        if( interiorCell( P ) && interiorCell( f ) ){
+          if( openC( P ) && passes( f ) ){
+            return gasVel[P][k];
+          }
+          if( openC( f ) && passes( P ) ){
+            return gasVel[f][k];
+          }
+        }
+        const double u = faceVel( k, f );
+        return jumpFace( P, f ) ? u + jumpVel( k, P, f ) : u;
+      };
+      //  gas outflux volume of cell c over the step (all 6 faces)
+      auto outfluxVol = [&]( const IntVector & c ) -> double {
+        double v = 0.0;
+        for( int k = 0; k < 3; k++ ){
+          v += area[k]*( std::max( 0.0, -gasFaceVel( k, c ) ) + std::max( 0.0, gasFaceVel( k, c + unit[k] ) ) );
+        }
+        return delT*v;
+      };
+
       //  phi: the gas mass flux (kg/m^2/s, + from P to N); returns the gas's
-      //  share of the face volume flux for the pressure equation
+      //  share of the face volume flux for the pressure equation.  u_f: the face
+      //  velocity; out, with the pressure jump's part between two cells of real gas
+      //  rhoP, rhoN: the gas's density at the face from either side (the wall fit); 0: the
+      //  donor cell's own
       auto cutCellFlux = [&]( const IntVector & P, const IntVector & N, int dir,
-                              double u_f, double & phi ) -> double {
+                              double & u_f, double rhoP, double rhoN_f, double & phi ) -> double {
         phi = 0.0;
         const double alpha = aperture( dir, N );
         const double A     = area[dir];
@@ -2511,6 +3001,14 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
         if( !( alpha > 0.0 ) ){
           return 0.0;
         }
+        //  nor does a domain-boundary face whose cell the surface holds closed: its
+        //  velocity can be a prescribed inflow's, and no gas goes into a closed cell
+        //  (inside the domain the openC test below does this).  The channel's inlet cell
+        //  [0,59], just opened to 0.4 % room, took a full cell's inflow: 1.8e8 Pa, and
+        //  5041 K in the cell above it (dc2MPM15mm, step 16186; as step 21434 before).
+        if( !inner && ( dead( P ) || dead( N ) ) ){
+          return 0.0;
+        }
 
         //  a small cell with no target inside the domain but an outflow face
         //  (a surface sweeping the domain's last cells: the wedge base reaching
@@ -2518,12 +3016,12 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
         //  the gas the surface displaces leaves at the cell's density,
         //      dm = m ( 1 - roomNext/room )
         if( interiorCell( P ) && !interiorCell( N ) && small( P ) && outflowFace( P, dir, true ) &&
-            !( openArea( P, target ) > tiny ) ){
+            !( feedArea( P ) > tiny ) ){
           phi =  expelMass( P )*outflowShare( P, dir )/( A*delT );
           return alpha;
         }
         if( interiorCell( N ) && !interiorCell( P ) && small( N ) && outflowFace( N, dir, false ) &&
-            !( openArea( N, target ) > tiny ) ){
+            !( feedArea( N ) > tiny ) ){
           phi = -expelMass( N )*outflowShare( N, dir )/( A*delT );
           return alpha;
         }
@@ -2534,11 +3032,11 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
         //  it overfilled the cell behind the receding piston by rho u dt A,
         //  7-17% over its neighbour's pressure: its gas lagged the surface by
         //  50 m/s and the neighbour was compressed against it, +2 K a step)
-        if( inner && small( P ) && target( N ) ){
+        if( inner && small( P ) && feeds( N, P ) ){
           phi =  mixMass( P, N, alpha*A )/( A*delT );
           return alpha;
         }
-        if( inner && small( N ) && target( P ) ){
+        if( inner && small( N ) && feeds( P, N ) ){
           phi = -mixMass( N, P, alpha*A )/( A*delT );
           return alpha;
         }
@@ -2546,8 +3044,21 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
         //  transport through the open part: two cells with real gas, or a
         //  domain-boundary face (its boundary condition's flux: 0 at a wall or
         //  symmetry plane, the inflow at an inlet)
-        if( inner && !( openC( P ) && openC( N ) ) ){
+        //  (or into a sliver, which hands the gas on.  The face velocity there is the
+        //  solid's (InterfaceScalarExch: the sliver holds the solid and no gas); the gas
+        //  crosses the open part at its own cell's, without the sliver's pressure, which
+        //  is the solid's)
+        if( inner && openC( P ) && passes( N ) ){
+          u_f = gasVel[P][dir];
+        } else if( inner && openC( N ) && passes( P ) ){
+          u_f = gasVel[N][dir];
+        }
+        const bool into = ( u_f > 0.0 ) ? openC( P ) && passes( N ) : ( u_f < 0.0 ) ? openC( N ) && passes( P ) : false;
+        if( inner && !( openC( P ) && openC( N ) ) && !into ){
           return alpha;
+        }
+        if( jumpFace( P, N ) ){
+          u_f += jumpVel( dir, P, N );
         }
         const IntVector D = ( u_f >= 0.0 ) ? P : N;
         const double fgD = std::min( 1.0, std::max( 0.0, volFrac[D] ) );
@@ -2556,14 +3067,78 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
           return alpha;
         }
         double Vg = alpha*Vf;
+        const double rhoD = rho_CC[D]/std::max( fgD, tiny );
+        const double rhoFit = ( D == P ) ? rhoP : rhoN_f;
+        const double rhoF   = ( rhoFit > 0.0 ) ? rhoFit : rhoD;
         if( solidP[D] > 0.0 ){
           const double outShare   = Vf/std::max( outfluxVol( D ), Vf );
           const double aboveFloor = std::max( 0.0, 1.0 - tinyRho/std::max( rho_CC[D], tiny ) );
-          Vg = std::min( Vg, drainMax*aboveFloor*fgD*cellVol*outShare*( 1.0 - mixedOut( D ) ) );
+          const double denser     = std::min( 1.0, rhoD/std::max( rhoF, tiny ) );   // the cap is on the mass
+          //  (at most half its gas; where the surface takes room from the cell, all but
+          //  half of what the room left holds: held to half, the gas a fast piston
+          //  swept out of its face cell stayed, was squeezed and heated there)
+          const double left       = std::min( 1.0, roomNext( D )/std::max( 1.0 - solidP[D], tiny ) );
+          const double drain      = 1.0 - ( 1.0 - drainMax )*left;
+          Vg = std::min( Vg, drain*aboveFloor*fgD*cellVol*outShare*( 1.0 - mixedOut( D ) )*denser );
         }
         const double gasFrac = Vg/Vf;
-        phi = u_f*( rho_CC[D]/std::max( fgD, tiny ) )*gasFrac;
+        phi = u_f*rhoF*gasFrac;
         return gasFrac;
+      };
+
+      //__________________________________
+      //  FSPICE: beside a cut wall the gas's density at the open part of a face comes
+      //  from the quadratic wall fit of its temperature, at its own cell's pressure
+      //  (CutWallFit.h).  Only where gas flows from one cell of real gas to another:
+      //  filling and closing move a cell's gas as it is.
+      const bool wallFitOn = d_ktInterfaceDA && cutWallFitOn();
+      constCCVariable<double> tempG;
+      constCCVariable<double> fitSolid, fitGas, wallPlane, wallTemp;
+      constCCVariable<Vector> fitCentroid, wallN, wallVel;
+      constSFCXVariable<Vector> faceCenX;
+      constSFCYVariable<Vector> faceCenY;
+      constSFCZVariable<Vector> faceCenZ;
+      if( wallFitOn ){
+        new_dw->get( fitSolid, Slb->solidVolFracP_CCLabel, indx,patch,m_gac,2 );
+        new_dw->get( fitGas, lb->vol_frac_CCLabel, indx,patch,m_gac,2 );
+        new_dw->get( fitCentroid, Slb->gasCentroid_CCLabel, indx,patch,m_gac,2 );
+        new_dw->get( wallN, Slb->cutWallNormal_CCLabel, indx,patch,m_gac,1 );
+        new_dw->get( wallPlane, Slb->cutWallPlane_CCLabel, indx,patch,m_gac,1 );
+        new_dw->get( wallVel, Slb->cutWallVel_CCLabel, indx,patch,m_gac,1 );
+        new_dw->get( wallTemp, Slb->cutWallTemp_CCLabel, indx,patch,m_gac,1 );
+        new_dw->get( faceCenX, Slb->gasFaceCentroid_FCXLabel, indx,patch,m_gac,2 );
+        new_dw->get( faceCenY, Slb->gasFaceCentroid_FCYLabel, indx,patch,m_gac,2 );
+        new_dw->get( faceCenZ, Slb->gasFaceCentroid_FCZLabel, indx,patch,m_gac,2 );
+        old_dw->get( tempG, lb->temp_CCLabel, indx,patch,m_gac,2 );
+      }
+      const CutWallFit fit{ fitSolid, fitGas, fitCentroid, wallN, wallPlane, dx, 10.0*traceVolFrac, loI, hiI, periodic };
+      auto faceOffset = [&]( const int dir, const IntVector & f, const double side ) -> Vector {
+        Vector off = ( dir == 0 ) ? faceCenX[f] : ( dir == 1 ) ? faceCenY[f] : faceCenZ[f];
+        off[dir] += side*0.5*dx[dir];
+        return off;
+      };
+      //  The density goes out with the same limit as the velocity and the heat it carries
+      //  (limitToRest): what stays in the cell is, at the cell's pressure, no lighter and
+      //  no denser than the gas around it and gas at the wall's temperature.  With the heat
+      //  limited and the density not, a full cell beside a cold wall sent out dense gas at
+      //  too much energy, its pressure fell and its neighbours pressed it hot: 2600 K in gas
+      //  that starts at 2400 K (rayleighColdWall_45deg, 2026-12-22).
+      auto volumeLeaving = [&]( const IntVector & c ) -> double {      // the share of c's gas volume
+        double v = 0.0;
+        for( int k = 0; k < 3; k++ ){
+          v += area[k]*( aperture( k, c )*std::max( 0.0, -gasFaceVel( k, c ) ) +
+                         aperture( k, c + unit[k] )*std::max( 0.0, gasFaceVel( k, c + unit[k] ) ) );
+        }
+        return std::min( 1.0, v*delT/( std::min( 1.0, volFrac[c] )*cellVol ) );
+      };
+      auto fitDensity = [&]( const IntVector & c, const IntVector & other, const int dir, const IntVector & f, const double side ) -> double {
+        const IntVector w = fit.planeCell( c, other );
+        const double T = fit.faceValue( tempG, wallTemp, c, other, faceOffset( dir, f, side ) );
+        double tMin, tMax;
+        fit.range( tempG, wallTemp[w], c, tMin, tMax );
+        double denser = tempG[c]/T;                    // over the cell's own density, at its pressure
+        limitToRest( denser, 1.0, tempG[c]/tMax, tempG[c]/tMin, volumeLeaving( c ) );
+        return rho_CC[c]/std::min( 1.0, volFrac[c] )*denser;
       };
 
       for( int dir = 0; dir < 3; dir++ ){
@@ -2587,6 +3162,30 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
           double rhoOwn, rhoNei;
           ownNei( rho_CC[Pm1Safe], rho_CC[P], rho_CC[N], rho_CC[Np1Safe],
                  d_ktLimiter, firstOrderOwn, firstOrderNei, rhoOwn, rhoNei );
+
+          const bool fitFace = wallFitOn && fit.applies( P, N, aperture( dir, N ) ) && openC( P ) && openC( N );
+          if( fitFace ){
+            rhoOwn = fitDensity( P, N, dir, N,  1.0 );
+            rhoNei = fitDensity( N, P, dir, N, -1.0 );
+            //  2, 3: the advection takes the fit too (the species: 2 the donor's own
+            //  value, 3 the reconstructed one, as 0 and 1)
+            const double fitted = ( target( P ) && target( N ) ) ? 3.0 : 2.0;
+            if( dir == 0 ){ reconX[N] = fitted; } else if( dir == 1 ){ reconY[N] = fitted; } else { reconZ[N] = fitted; }
+          }
+          //  what passes into a sliver is the gas next to the wall, slow and at the wall's
+          //  temperature: the open cell's fit there too (with the cell's mean speed and
+          //  heat the friction of a 18.4 deg wall came out 11 % high at n16)
+          const bool intoSliver = wallFitOn && aperture( dir, N ) > 0.0 &&
+                                  ( ( openC( P ) && passes( N ) && fit.nearWall( P ) ) ||
+                                    ( openC( N ) && passes( P ) && fit.nearWall( N ) ) );
+          if( intoSliver ){
+            if( openC( P ) ){
+              rhoOwn = fitDensity( P, N, dir, N,  1.0 );
+            } else {
+              rhoNei = fitDensity( N, P, dir, N, -1.0 );
+            }
+            if( dir == 0 ){ reconX[N] = 2.0; } else if( dir == 1 ){ reconY[N] = 2.0; } else { reconZ[N] = 2.0; }
+          }
 
           double alphaOwn = (dir==0)? alphaOwnX[N] : (dir==1)? alphaOwnY[N] : alphaOwnZ[N];
           double aSf      = (dir==0)? aSfX[N]      : (dir==1)? aSfY[N]      : aSfZ[N];
@@ -2639,10 +3238,11 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
               //  no measurable gain at n8 and, with 2d, a late C6 crash; the
               //  open-part centroids stay, for the face pressures of step A)
               double phiDA = 0.0;
-              const double gasFrac = cutCellFlux( P, N, dir, u_f, phiDA );
+              double uGas  = u_f;
+              const double gasFrac = cutCellFlux( P, N, dir, uGas, ( fitFace || intoSliver ) ? rhoOwn : 0.0, ( fitFace || intoSliver ) ? rhoNei : 0.0, phiDA );
               phiOwn = phiDA;
               phiNei = 0.0;
-              uVol   = u_f;
+              uVol   = uGas;
               if( dir == 0 ){ gasFracX[N] = gasFrac; } else if( dir == 1 ){ gasFracY[N] = gasFrac; } else { gasFracZ[N] = gasFrac; }
               //  Cause F (2026-12-07): plain transport between two regular gas
               //  cells (open, room >= phiMix: cutCellFlux's last branch, at most
@@ -2654,16 +3254,18 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
               //  ~ |u| h, 10-20x the gas's at cell Reynolds numbers 25-37: the
               //  near-wall rows flattened and wall shear/heat came out 1.5x.
               const double recon = ( target( P ) && target( N ) ) ? 1.0 : 0.0;
-              if( dir == 0 ){ reconX[N] = recon; } else if( dir == 1 ){ reconY[N] = recon; } else { reconZ[N] = recon; }
+              if( !fitFace && !intoSliver ){
+                if( dir == 0 ){ reconX[N] = recon; } else if( dir == 1 ){ reconY[N] = recon; } else { reconZ[N] = recon; }
+              }
               //  Cause H (2026-12-08): a small cell's gas is merged with its
               //  targets' (SPICE::advectAndAdvanceInTime), by the open-area share
               //  its mass mixing uses (mixMassRaw).  + : P is the small cell
               double merge = 0.0;
               if( interiorCell( P ) && interiorCell( N ) && aperture( dir, N ) > 0.0 ){
-                if( small( P ) && target( N ) ){
-                  merge =  aperture( dir, N )*area[dir]/std::max( openArea( P, target ), tiny );
-                } else if( small( N ) && target( P ) ){
-                  merge = -aperture( dir, N )*area[dir]/std::max( openArea( N, target ), tiny );
+                if( small( P ) && feeds( N, P ) ){
+                  merge =  aperture( dir, N )*area[dir]/std::max( feedArea( P ), tiny );
+                } else if( small( N ) && feeds( P, N ) ){
+                  merge = -aperture( dir, N )*area[dir]/std::max( feedArea( N ), tiny );
                 }
               }
               if( dir == 0 ){ mergeX[N] = merge; } else if( dir == 1 ){ mergeY[N] = merge; } else { mergeZ[N] = merge; }
@@ -2759,6 +3361,9 @@ template<class T, class AT> void SPICE::computeVelFace(int dir,
                                rho_CC[R] * vel_CC[R][dir] )/rho_FC;
           term1 = w*term1 + (1.0 - w)*term1_ICE;
         }
+      }
+      if( kt->wallFit ){
+        (*kt->wallFit)( R, term1 );          // FSPICE: beside a cut wall
       }
     }
     else {
@@ -2906,13 +3511,66 @@ void SPICE::computeVel_FC(const ProcessorGroup  *,
       }
 
       //__________________________________
+      //  FSPICE: beside a cut wall the gas's velocity at the open part of a face
+      //  comes from the quadratic wall fit, the mean of its two sides (CutWallFit.h)
+      const bool wallFitOn = useKT && cutWallFitOn();
+      constCCVariable<double> fitSolid, fitGas, wallPlane, wallTemp;
+      constCCVariable<Vector> fitCentroid, wallN, wallVel;
+      constSFCXVariable<Vector> faceCenX;
+      constSFCYVariable<Vector> faceCenY;
+      constSFCZVariable<Vector> faceCenZ;
+      constSFCXVariable<double> fitAperX;
+      constSFCYVariable<double> fitAperY;
+      constSFCZVariable<double> fitAperZ;
+      if( wallFitOn ){
+        new_dw->get( fitSolid, Slb->solidVolFracP_CCLabel, indx,patch,m_gac,2 );
+        new_dw->get( fitGas, lb->vol_frac_CCLabel, indx,patch,m_gac,2 );
+        new_dw->get( fitCentroid, Slb->gasCentroid_CCLabel, indx,patch,m_gac,2 );
+        new_dw->get( wallN, Slb->cutWallNormal_CCLabel, indx,patch,m_gac,1 );
+        new_dw->get( wallPlane, Slb->cutWallPlane_CCLabel, indx,patch,m_gac,1 );
+        new_dw->get( wallVel, Slb->cutWallVel_CCLabel, indx,patch,m_gac,1 );
+        new_dw->get( wallTemp, Slb->cutWallTemp_CCLabel, indx,patch,m_gac,1 );
+        new_dw->get( faceCenX, Slb->gasFaceCentroid_FCXLabel, indx,patch,m_gac,2 );
+        new_dw->get( faceCenY, Slb->gasFaceCentroid_FCYLabel, indx,patch,m_gac,2 );
+        new_dw->get( faceCenZ, Slb->gasFaceCentroid_FCZLabel, indx,patch,m_gac,2 );
+        new_dw->get( fitAperX, Slb->gasAperture_FCXLabel, indx,patch,m_gac,2 );
+        new_dw->get( fitAperY, Slb->gasAperture_FCYLabel, indx,patch,m_gac,2 );
+        new_dw->get( fitAperZ, Slb->gasAperture_FCZLabel, indx,patch,m_gac,2 );
+      }
+      const double traceVolFrac = 1.0e-3;     // as in LODI2.cc, gasCombustion, FSPICE EqPress
+      IntVector fitLo, fitHi;
+      level->findInteriorCellIndexRange( fitLo, fitHi );
+      const CutWallFit fit{ fitSolid, fitGas, fitCentroid, wallN, wallPlane, dx, 10.0*traceVolFrac, fitLo, fitHi, ktPeriodic };
+      auto faceOffset = [&]( const int dir, const IntVector & f, const double side ) -> Vector {
+        Vector off = ( dir == 0 ) ? faceCenX[f] : ( dir == 1 ) ? faceCenY[f] : faceCenZ[f];
+        off[dir] += side*0.5*dx[dir];
+        return off;
+      };
+      auto fitVelocity = [&]( const int dir, const IntVector & R, double & u ) -> bool {
+        const IntVector L = R + adj_offset[dir];
+        const double alpha = ( dir == 0 ) ? fitAperX[R] : ( dir == 1 ) ? fitAperY[R] : fitAperZ[R];
+        if( !fit.applies( L, R, alpha ) ){
+          return false;
+        }
+        u = 0.5*( fit.faceValue( vel_CC, wallVel, L, R, faceOffset( dir, R,  1.0 ) )[dir] +
+                  fit.faceValue( vel_CC, wallVel, R, L, faceOffset( dir, R, -1.0 ) )[dir] );
+        return true;
+      };
+      const std::function<bool(const IntVector &, double &)> fitX = [&]( const IntVector & R, double & u ){ return fitVelocity( 0, R, u ); };
+      const std::function<bool(const IntVector &, double &)> fitY = [&]( const IntVector & R, double & u ){ return fitVelocity( 1, R, u ); };
+      const std::function<bool(const IntVector &, double &)> fitZ = [&]( const IntVector & R, double & u ){ return fitVelocity( 2, R, u ); };
+
+      //__________________________________
       //  Compute vel_FC for each face
       KTFaceVelInfo<constSFCXVariable<double> > ktInfoX{ &ktAlphaOwnX, ktLo, ktHi, ktPeriodic,
-                                                         d_ice->d_with_mpm ? &ktOpenX : nullptr };
+                                                         d_ice->d_with_mpm ? &ktOpenX : nullptr,
+                                                         wallFitOn ? &fitX : nullptr };
       KTFaceVelInfo<constSFCYVariable<double> > ktInfoY{ &ktAlphaOwnY, ktLo, ktHi, ktPeriodic,
-                                                         d_ice->d_with_mpm ? &ktOpenY : nullptr };
+                                                         d_ice->d_with_mpm ? &ktOpenY : nullptr,
+                                                         wallFitOn ? &fitY : nullptr };
       KTFaceVelInfo<constSFCZVariable<double> > ktInfoZ{ &ktAlphaOwnZ, ktLo, ktHi, ktPeriodic,
-                                                         d_ice->d_with_mpm ? &ktOpenZ : nullptr };
+                                                         d_ice->d_with_mpm ? &ktOpenZ : nullptr,
+                                                         wallFitOn ? &fitZ : nullptr };
 
       computeVelFace<SFCXVariable<double>, constSFCXVariable<double> >(0, XFC_iterator,
                                        adj_offset[0],dx[0],delT,gravity[0],
@@ -3042,6 +3700,21 @@ void SPICE::computeDelPressAndUpdatePressCC(const ProcessorGroup  *,
       new_dw->get( iceVolFrac, lb->vol_frac_CCLabel,     iceIndx,patch,m_gac,2 );
     }
 
+    //  the MPM materials' volume fractions together
+    CCVariable<double> solidVolFrac;
+    if( d_ktInterfaceDA ){
+      new_dw->allocateTemporary( solidVolFrac, patch, m_gac, 2 );
+      solidVolFrac.initialize( 0.0 );
+      for( unsigned int m = 0; m < m_materialManager->getNumMatls( "MPM" ); m++ ){
+        constCCVariable<double> vf;
+        new_dw->get( vf, lb->vol_frac_CCLabel, m_materialManager->getMaterial( "MPM", m )->getDWIndex(), patch, m_gac, 2 );
+        for( CellIterator it( solidVolFrac.getLowIndex(), solidVolFrac.getHighIndex() ); !it.done(); it++ ){
+          solidVolFrac[*it] += vf[*it];
+        }
+      }
+    }
+    const double solidTiny = 1.0e-9;               // as InterfaceScalarExch: below this no solid
+
     //  per-material face override: the gas share for the ICE matl, this
     //  matl's part of the rest for an MPM matl, -1 off the interface faces
     auto faceOverride = [&]( auto & ovr, const auto & gasFrac, const auto & vel_FC,
@@ -3060,9 +3733,17 @@ void SPICE::computeDelPressAndUpdatePressCC(const ProcessorGroup  *,
           ovr[f] = g;
           continue;
         }
-        const IntVector D = ( vel_FC[f] >= 0.0 ) ? f - offset : f;      // this matl's donor
-        const double solid = 1.0 - iceVolFrac[D];
-        const double part  = ( solid > 1.0e-100 ) ? matlVolFrac[D]/solid : 0.0;
+        //  this matl's part of the solid: in its donor cell, or, where that is a gas cell
+        //  (the solid leaves it), in the face's other cell.  (It was vol_frac/(1 - the
+        //  gas's vol_frac) in the donor whatever it held: round-off over round-off in a
+        //  gas cell, .34 on one patch layout and .51 on another where the one solid's part
+        //  is 1, and 8 Pa in the cut cell of a disk that moves at 1 m/s)
+        IntVector D = ( vel_FC[f] >= 0.0 ) ? f - offset : f;
+        if( !( solidVolFrac[D] > solidTiny ) ){
+          D = ( vel_FC[f] >= 0.0 ) ? f : f - offset;
+        }
+        const double solid = solidVolFrac[D];
+        const double part  = ( solid > solidTiny ) ? matlVolFrac[D]/solid : 0.0;
         ovr[f] = std::min( 1.0, std::max( 0.0, (1.0 - g)*part ) );
       }
     };
@@ -3179,8 +3860,32 @@ void SPICE::computeDelPressAndUpdatePressCC(const ProcessorGroup  *,
 
       delete varBasket;
 
+      //  (FSPICE: the gas that passes through a sliver is not in it and does not press
+      //  on the solid there: for the sliver's own dilatation the open parts of its faces
+      //  move with the solid, as its face velocities (InterfaceScalarExch) say)
+      constCCVariable<Matrix3> sliverOut;
+      constSFCXVariable<double> uFace;
+      constSFCYVariable<double> vFace;
+      constSFCZVariable<double> wFace;
+      const bool slivers = ice_matl && d_cutRedistribute;
+      if( slivers ){
+        new_dw->get( sliverOut, Slb->sliverOut_CCLabel, indx, patch, m_gn, 0 );
+        new_dw->get( uFace, lb->uvel_FCMELabel, indx, patch, m_gac, 1 );
+        new_dw->get( vFace, lb->vvel_FCMELabel, indx, patch, m_gac, 1 );
+        new_dw->get( wFace, lb->wvel_FCMELabel, indx, patch, m_gac, 1 );
+      }
       for(CellIterator iter=patch->getCellIterator(); !iter.done();iter++) {
         IntVector c = *iter;
+        if( slivers && sliverOut[c](2,0) > 0.0 ){
+          const IntVector x = c + IntVector( 1, 0, 0 );
+          const IntVector y = c + IntVector( 0, 1, 0 );
+          const IntVector z = c + IntVector( 0, 0, 1 );
+          auto g = [&]( const double frac ) -> double { return std::max( 0.0, frac ); };
+          term2[c] += delT*( ( g( gasFracX[x] )*uFace[x] - g( gasFracX[c] )*uFace[c] )/dx.x() +
+                             ( g( gasFracY[y] )*vFace[y] - g( gasFracY[c] )*vFace[c] )/dx.y() +
+                             ( g( gasFracZ[z] )*wFace[z] - g( gasFracZ[c] )*wFace[c] )/dx.z() );
+          continue;
+        }
         term2[c] -= q_advected[c];
       }
 
@@ -3215,9 +3920,19 @@ void SPICE::computeDelPressAndUpdatePressCC(const ProcessorGroup  *,
       press_CC[c] = press_equil[c];
     }
 
+    //  FSPICE: a nearly closed cut cell keeps its neighbours' pressure (sharedPart:
+    //  redistributeCutCells gives it their gas each step); its own faces' flows over
+    //  a few percent of a cell say nothing about it
+    constCCVariable<double> solidPD;
+    if( d_ktInterfaceDA ){
+      new_dw->get( solidPD, Slb->solidVolFracP_CCLabel, m_materialManager->getMaterial( "ICE", 0 )->getDWIndex(), patch, m_gn, 0 );
+    }
     for(CellIterator iter = patch->getCellIterator(); !iter.done(); iter++) {
       IntVector c = *iter;
       double inv_sumKappa = 1.0/sumKappa[c];
+      if( d_ktInterfaceDA && solidPD[c] < 1.0 && iceVolFrac[c] >= 1.0e-2 ){
+        inv_sumKappa *= 1.0 - sharedPart( 1.0 - solidPD[c] );
+      }
       delP_MassX[c]    =  term1[c] * inv_sumKappa;
       delP_Dilatate[c] = -term2[c] * inv_sumKappa;
       press_CC[c]      =  press_equil[c] + delP_MassX[c] + delP_Dilatate[c];
@@ -3266,6 +3981,19 @@ namespace {
     }
     const double wMixed = ( s - ( 1.0 - 0.5*phiMin ) )/( 0.25*phiMin );
     return std::min( 1.0, std::max( traceWeight( vf ), std::max( 0.0, wMixed ) ) );
+  }
+
+  //  The part of face R through which the gas of one of its cells feels the
+  //  pressure beyond: the open part, as far as the cell beyond it (other) holds
+  //  gas.  A sliver the surface holds closed has an open face but no gas: its
+  //  pressure is the solid's placeholder, and to the gas in front of it that face
+  //  is a wall, which pushes back with the gas's own pressure (the surface piece's
+  //  p_B).  Taken as open, a closed sliver's 3.9 MPa drove the 46 kPa gas beside it
+  //  by 130 m/s a step (dc2MPM15mm, [5,180]: 8300 m/s, then 5009 K).
+  template<class AV, class VF>
+  double gasAperture( const AV & aper, const IntVector & R, const VF & gasVF, const IntVector & other )
+  {
+    return aper[R]*( 1.0 - traceWeight( gasVF[other] ) );
   }
 
   template<class V>
@@ -3539,7 +4267,7 @@ template <class T, class AT> void SPICE::computePressFace(CellIterator iter,
 void SPICE::computePressFC(const ProcessorGroup *,
                          const PatchSubset    * patches,
                          const MaterialSubset * /*matls*/,
-                         DataWarehouse        *,
+                         DataWarehouse        * old_dw,
                          DataWarehouse        * new_dw)
 {
   for(int p=0;p<patches->size();p++){
@@ -3628,9 +4356,9 @@ void SPICE::computePressFC(const ProcessorGroup *,
     if( useKT && d_ice->d_with_mpm && d_ktInterfaceDA ){
       const int iceIndx = m_materialManager->getMaterial( "ICE", 0 )->getDWIndex();
       new_dw->get( gasVF, lb->vol_frac_CCLabel,           iceIndx, patch, m_gac, 1 );
-      new_dw->get( aperX, Slb->gasAperture_FCXLabel,      iceIndx, patch, m_gac, 1 );
-      new_dw->get( aperY, Slb->gasAperture_FCYLabel,      iceIndx, patch, m_gac, 1 );
-      new_dw->get( aperZ, Slb->gasAperture_FCZLabel,      iceIndx, patch, m_gac, 1 );
+      new_dw->get( aperX, Slb->gasAperture_FCXLabel,      iceIndx, patch, m_gac, 2 );
+      new_dw->get( aperY, Slb->gasAperture_FCYLabel,      iceIndx, patch, m_gac, 2 );
+      new_dw->get( aperZ, Slb->gasAperture_FCZLabel,      iceIndx, patch, m_gac, 2 );
       new_dw->get( cenX,  Slb->gasFaceCentroid_FCXLabel,  iceIndx, patch, m_gn,  0 );
       new_dw->get( cenY,  Slb->gasFaceCentroid_FCYLabel,  iceIndx, patch, m_gn,  0 );
       new_dw->get( cenZ,  Slb->gasFaceCentroid_FCZLabel,  iceIndx, patch, m_gn,  0 );
@@ -3662,6 +4390,79 @@ void SPICE::computePressFC(const ProcessorGroup *,
     computePressFace<SFCZVariable<double>, constSFCZVariable<double> >(patch->getSFCZIterator(), 2,
                                        adj_offset[2], sum_rho_CC, press_CC,
                                        pressZ_FC, useKT ? &ktInfoZ : nullptr);
+
+    //__________________________________
+    //  A wall that lies on a grid face: the gas cell in front of it holds no piece of the
+    //  surface (accumulateMomentumSourceSinks' p_B), and with the cell's own pressure on
+    //  that face nothing held gas that left the wall: behind the flat base of a cone put
+    //  into a Mach 3 flow it kept its 1042 m/s until the cell was empty (.7 Pa; G7/d16).
+    //  So the face has p_B's form, p + Z u with u the gas's velocity into the solid and
+    //  Z = rho c/( 1 + c dt/dx ), as while the same wall cuts the cell; but never less than
+    //  the pressure an expansion leaves at a wall, p ( 1 + (gamma-1)/2 u/c )^( 2 gamma/(gamma-1) ),
+    //  gamma = rho c^2/p: p + Z u is negative from about Mach .9 on.
+    if( useKT && d_ice->d_with_mpm && d_ktInterfaceDA ){
+      const int iceIndx = m_materialManager->getMaterial( "ICE", 0 )->getDWIndex();
+      const Vector dx   = patch->dCell();
+      const double cutGasMin = 1.0e-2;                   // 10 traceVolFrac: real gas
+      delt_vartype delT;
+      old_dw->get( delT, lb->delTLabel, getLevel( patches ) );
+      constCCVariable<double> rhoGas, sound, solidP;
+      constCCVariable<Vector> velGas;
+      old_dw->get( velGas, lb->vel_CCLabel,            iceIndx, patch, m_gac, 1 );
+      new_dw->get( rhoGas, lb->rho_CCLabel,            iceIndx, patch, m_gac, 1 );
+      new_dw->get( sound,  lb->speedSound_CCLabel,     iceIndx, patch, m_gac, 1 );
+      new_dw->get( solidP, Slb->solidVolFracP_CCLabel, iceIndx, patch, m_gac, 1 );
+      const unsigned int numMPM = m_materialManager->getNumMatls( "MPM" );
+      std::vector<constCCVariable<Vector> > velS( numMPM );
+      std::vector<constCCVariable<double> > vfS( numMPM );
+      for( unsigned int i = 0; i < numMPM; i++ ){
+        const int mi = m_materialManager->getMaterial( "MPM", i )->getDWIndex();
+        new_dw->get( velS[i], lb->vel_CCLabel,      mi, patch, m_gac, 1 );
+        new_dw->get( vfS[i],  lb->vol_frac_CCLabel, mi, patch, m_gac, 1 );
+      }
+      IntVector loI, hiI;
+      getLevel( patches )->findInteriorCellIndexRange( loI, hiI );
+      const IntVector periodicBC = getLevel( patches )->getPeriodicBoundaries();
+
+      auto wallFaces = [&]( int dir, CellIterator it, auto & press_FC ){
+        IntVector e( 0, 0, 0 );
+        e[dir] = 1;
+        for( ; !it.done(); it++ ){
+          const IntVector R = *it;
+          const IntVector L = R - e;
+          if( periodicBC[dir] == 0 && ( L[dir] < loI[dir] || R[dir] >= hiI[dir] ) ){
+            continue;                                    // a face of the domain
+          }
+          const bool gasL = gasVF[L] >= cutGasMin && !( solidP[L] > 0.0 );
+          const bool gasR = gasVF[R] >= cutGasMin && !( solidP[R] > 0.0 );
+          const bool wallL = gasVF[L] < cutGasMin && !( solidP[L] < 1.0 );
+          const bool wallR = gasVF[R] < cutGasMin && !( solidP[R] < 1.0 );
+          if( !( ( gasL && wallR ) || ( gasR && wallL ) ) ){
+            continue;
+          }
+          const IntVector g = gasL ? L : R;
+          const IntVector s = gasL ? R : L;
+          double vf = 0.0;
+          double uS = 0.0;
+          for( unsigned int i = 0; i < numMPM; i++ ){
+            vf += vfS[i][s];
+            uS += vfS[i][s]*velS[i][s][dir];
+          }
+          uS = ( vf > 0.0 ) ? uS/vf : 0.0;
+          const double into = ( gasL ? 1.0 : -1.0 )*( velGas[g][dir] - uS );
+          const double p    = press_CC[g];
+          const double rho  = rhoGas[g]/gasVF[g];
+          const double Z    = rho*sound[g]/( 1.0 + sound[g]*(double)delT/dx[dir] );
+          const double gam  = rho*sound[g]*sound[g]/p;
+          const double b    = std::max( 0.0, 1.0 + 0.5*( gam - 1.0 )*into/sound[g] );
+          press_FC[R] = ( into < 0.0 ) ? std::max( p + Z*into, p*std::pow( b, 2.0*gam/( gam - 1.0 ) ) )
+                                       : p + Z*into;
+        }
+      };
+      wallFaces( 0, patch->getSFCXIterator(), pressX_FC );
+      wallFaces( 1, patch->getSFCYIterator(), pressY_FC );
+      wallFaces( 2, patch->getSFCZIterator(), pressZ_FC );
+    }
   }  // patch loop
 }
 
@@ -4157,8 +4958,13 @@ void SPICE::accumulateMomentumSourceSinks(const ProcessorGroup  *,
             for( int k = 0; k < 3; k++ ){
               IntVector e( 0, 0, 0 );
               e[k] = 1;
-              const bool up = gasFracG[c + e] >= cutGasMin;
-              const bool dn = gasFracG[c - e] >= cutGasMin;
+              //  (gas this cell's gas is joined to, by an open face: what lies beyond the solid
+              //  is another gas.  55 bar on the far side of a thin wall made p_B 9 bar in gas at
+              //  .03 bar: S7/q2, 2026-12-24)
+              const double aUp = ( k == 0 ) ? aperX[c + e] : ( k == 1 ) ? aperY[c + e] : aperZ[c + e];
+              const double aDn = ( k == 0 ) ? aperX[c]     : ( k == 1 ) ? aperY[c]     : aperZ[c];
+              const bool up = aUp > 0.0 && gasFracG[c + e] >= cutGasMin;
+              const bool dn = aDn > 0.0 && gasFracG[c - e] >= cutGasMin;
               if( up && dn ){
                 grad[k] = ( pressCC[c + e] - pressCC[c - e] )/( 2.0*dx[k] );
               } else if( up ){
@@ -4179,10 +4985,13 @@ void SPICE::accumulateMomentumSourceSinks(const ProcessorGroup  *,
           }
         }
         cutWallPress[c] = pB;
+        const IntVector l = c - IntVector(1,0,0);
+        const IntVector b = c - IntVector(0,1,0);
+        const IntVector k = c - IntVector(0,0,1);
         cutGasForce[c] = Vector(
-          -areaX*( aperX[r]*( pressX_FC[r] - pB ) - aperX[c]*( pressX_FC[c] - pB ) ),
-          -areaY*( aperY[t]*( pressY_FC[t] - pB ) - aperY[c]*( pressY_FC[c] - pB ) ),
-          -areaZ*( aperZ[f]*( pressZ_FC[f] - pB ) - aperZ[c]*( pressZ_FC[c] - pB ) ) );
+          -areaX*( gasAperture( aperX, r, gasFracG, r )*( pressX_FC[r] - pB ) - gasAperture( aperX, c, gasFracG, l )*( pressX_FC[c] - pB ) ),
+          -areaY*( gasAperture( aperY, t, gasFracG, t )*( pressY_FC[t] - pB ) - gasAperture( aperY, c, gasFracG, b )*( pressY_FC[c] - pB ) ),
+          -areaZ*( gasAperture( aperZ, f, gasFracG, f )*( pressZ_FC[f] - pB ) - gasAperture( aperZ, c, gasFracG, k )*( pressZ_FC[c] - pB ) ) );
       }
     }
 
@@ -4331,6 +5140,24 @@ void SPICE::accumulateMomentumSourceSinks(const ProcessorGroup  *,
           for(CellIterator iter = patch->getCellIterator(); !iter.done();iter++){
             const IntVector c = *iter;
             mom_source[c] += (*src)[c];
+          }
+        }
+      }
+
+      //__________________________________
+      //  a nearly closed cut cell: its gas takes the forces together with its
+      //  neighbours' (sharedPart, redistributeCutCells)
+      if( ice_matl && d_cutRedistribute ){
+        constCCVariable<double> solidP;
+        new_dw->get( solidP, Slb->solidVolFracP_CCLabel, indx, patch, m_gn, 0 );
+        CCVariable<Vector> deferred;
+        new_dw->allocateAndPut( deferred, Slb->cutDeferredMom_CCLabel, indx, patch );
+        deferred.initialize( Vector( 0.0, 0.0, 0.0 ) );
+        for(CellIterator iter = patch->getCellIterator(); !iter.done();iter++){
+          const IntVector c = *iter;
+          if( cutGasFrac[c] > 0.0 ){
+            deferred[c]    = mom_source[c]*sharedPart( 1.0 - solidP[c] );
+            mom_source[c] -= deferred[c];
           }
         }
       }
@@ -4839,8 +5666,10 @@ void SPICE::accumulateEnergySourceSinks(const ProcessorGroup  *,
       constCCVariable<double> cutWallPress;     // p_B (step A, accumulateMomentumSourceSinks)
       new_dw->get( cutWallPress, Slb->cutWallPress_CCLabel, iceIndx0, patch, m_gn, 0 );
 
-      CCVariable<double> solidFracE, gasMass;
+      CCVariable<double> solidFracE, gasMass, gasFracG;
       CCVariable<Vector> uGasMom, uSolidSum;
+      new_dw->allocateTemporary( gasFracG,   patch, m_gac, 1 );
+      gasFracG.initialize( 0.0 );
       new_dw->allocateTemporary( solidFracE, patch );
       new_dw->allocateTemporary( gasMass,    patch );
       new_dw->allocateTemporary( uGasMom,    patch );
@@ -4855,9 +5684,12 @@ void SPICE::accumulateEnergySourceSinks(const ProcessorGroup  *,
         const bool isICE = ( dynamic_cast<ICEMaterial*>( matl ) != nullptr );
         constCCVariable<double> vf, rhoM;
         constCCVariable<Vector> velM;
-        new_dw->get( vf,   lb->vol_frac_CCLabel, mi, patch, m_gn, 0 );
+        new_dw->get( vf,   lb->vol_frac_CCLabel, mi, patch, m_gac, 1 );
         new_dw->get( rhoM, lb->rho_CCLabel,      mi, patch, m_gn, 0 );
         if( isICE ){
+          for(CellIterator iter = patch->getExtraCellIterator( 1 ); !iter.done(); iter++){
+            gasFracG[*iter] += vf[*iter];
+          }
           old_dw->get( velM, lb->vel_CCLabel,    mi, patch, m_gn, 0 );
         } else {
           new_dw->get( velM, lb->vel_CCLabel,    mi, patch, m_gn, 0 );
@@ -4889,23 +5721,27 @@ void SPICE::accumulateEnergySourceSinks(const ProcessorGroup  *,
         double fluxFace = 0.0;
         Vector force( 0.0, 0.0, 0.0 );
         Vector openAN( 0.0, 0.0, 0.0 );            // sum_f nu alpha_f A_f e_k = -(surface area vector)
+        Vector gasAN( 0.0, 0.0, 0.0 );             // ... with the gas's apertures (gasAperture)
         //  one face: nu = +1 high face, -1 low face
-        auto face = [&]( int k, double nu, double alpha, double gf, double uf, double pf, double A ){
+        //  (a face with no gas behind it, gasAperture < alpha, pushes like a wall,
+        //  but it is the grid's and sweeps no volume: only the surface moves with u_s)
+        auto face = [&]( int k, double nu, double alpha, double alphaGas, double gf, double uf, double pf, double A ){
           const double g = ( gf >= 0.0 ) ? gf : alpha;
           fluxIso  += nu*A*pc*( g*uf - alpha*uS[k] );
-          fluxFace += nu*A*( pf - pc )*( g*uf - alpha*uG[k] );
-          force[k] -= nu*A*alpha*( pf - pc );
+          fluxFace += nu*A*( pf - pc )*( g*uf - alphaGas*uG[k] );
+          force[k] -= nu*A*alphaGas*( pf - pc );
           openAN[k] += nu*A*alpha;
+          gasAN[k]  += nu*A*alphaGas;
         };
         const IntVector r = c + IntVector(1,0,0);
         const IntVector t = c + IntVector(0,1,0);
         const IntVector f = c + IntVector(0,0,1);
-        face( 0, -1.0, aperX[c], gfX[c], ufX[c], pressX_FC[c], areaX );
-        face( 0, +1.0, aperX[r], gfX[r], ufX[r], pressX_FC[r], areaX );
-        face( 1, -1.0, aperY[c], gfY[c], ufY[c], pressY_FC[c], areaY );
-        face( 1, +1.0, aperY[t], gfY[t], ufY[t], pressY_FC[t], areaY );
-        face( 2, -1.0, aperZ[c], gfZ[c], ufZ[c], pressZ_FC[c], areaZ );
-        face( 2, +1.0, aperZ[f], gfZ[f], ufZ[f], pressZ_FC[f], areaZ );
+        face( 0, -1.0, aperX[c], gasAperture( aperX, c, gasFracG, c - IntVector(1,0,0) ), gfX[c], ufX[c], pressX_FC[c], areaX );
+        face( 0, +1.0, aperX[r], gasAperture( aperX, r, gasFracG, r ), gfX[r], ufX[r], pressX_FC[r], areaX );
+        face( 1, -1.0, aperY[c], gasAperture( aperY, c, gasFracG, c - IntVector(0,1,0) ), gfY[c], ufY[c], pressY_FC[c], areaY );
+        face( 1, +1.0, aperY[t], gasAperture( aperY, t, gasFracG, t ), gfY[t], ufY[t], pressY_FC[t], areaY );
+        face( 2, -1.0, aperZ[c], gasAperture( aperZ, c, gasFracG, c - IntVector(0,0,1) ), gfZ[c], ufZ[c], pressZ_FC[c], areaZ );
+        face( 2, +1.0, aperZ[f], gasAperture( aperZ, f, gasFracG, f ), gfZ[f], ufZ[f], pressZ_FC[f], areaZ );
         //  Cause G (2026-12-08): the second part is the work of the face-to-cell
         //  pressure differences on the face-to-cell velocity differences, second
         //  order where the flow is resolved.  It may heat the gas (kinetic energy
@@ -4922,8 +5758,8 @@ void SPICE::accumulateEnergySourceSinks(const ProcessorGroup  *,
         //  part (its Riemann share heats: rho c ((u_g - u_s).n)^2 A_B dt) and
         //  (p_B - p_c) times the open area vector to the force.
         const double dpB      = cutWallPress[c] - pc;
-        const double fluxWall = dpB*Dot( openAN, uG - uS );
-        force += openAN*dpB;
+        const double fluxWall = dpB*( Dot( gasAN, uG ) - Dot( openAN, uS ) );
+        force += gasAN*dpB;
         const double isoWork  = -delT*fluxIso;
         const double faceWork = std::max( -delT*( fluxFace + fluxWall ), 0.0 );
         cutGasWork[c] = isoWork + faceWork - delT*delT*force.length2()/( 2.0*gasMass[c] );
@@ -4949,13 +5785,6 @@ void SPICE::accumulateEnergySourceSinks(const ProcessorGroup  *,
                                lb->heatCond_src_CCLabel,  indx,patch);
       int_eng_source.initialize(0.0);
       heatCond_src.initialize(0.0);
-
-      //  step D: this material's share of the cut-cell work, for redistributeCutCells
-      CCVariable<double> cutGasWorkM;
-      if( ice_matl && d_cutRedistribute ){
-        new_dw->allocateAndPut( cutGasWorkM, Slb->cutGasWork_CCLabel, indx, patch );
-        cutGasWorkM.initialize( 0.0 );
-      }
 
       //__________________________________
       //  Source due to conduction ICE only
@@ -5031,16 +5860,14 @@ void SPICE::accumulateEnergySourceSinks(const ProcessorGroup  *,
         if( ice_matl->getIncludeFlowWork() ){
           for(CellIterator iter = patch->getCellIterator(); !iter.done(); iter++){
             IntVector c = *iter;
+            double pressWork = 0.0;
             //  placeholder: trace gas in a cell holding solid (a cut cell the
             //  surface closed, SPICE::computeCentralFluxes, or the solid's
             //  interior) books no flow work: with ~1e-13 of the cell's energy
             //  its f_theta share of the solid's p dV is meaningless
             if( cutWork && cutGasFracE[c] > 0.0 ){
               //  cut cell: the gas's own work (above), shared by volume
-              int_eng_source[c] += cutGasWork[c]*( vol_frac[c]/cutGasFracE[c] ) + heatCond_src[c];
-              if( d_cutRedistribute ){
-                cutGasWorkM[c] = cutGasWork[c]*( vol_frac[c]/cutGasFracE[c] );
-              }
+              pressWork = cutGasWork[c]*( vol_frac[c]/cutGasFracE[c] );
             }
             else if( placeholderWork && ( interiorP[c] > 0.5 || solidFracP[c] > 0.0 ) &&
                 ( vol_frac[c] < 10.0*traceVolFrac || solidFracP[c] > 1.0 - 0.5*( 1.0 - d_ktCoveredSolid ) ) ){
@@ -5055,10 +5882,11 @@ void SPICE::accumulateEnergySourceSinks(const ProcessorGroup  *,
               const double placeMixed = ( solidFracP[c] - ( 1.0 - 0.5*phiMin ) )/( 0.25*phiMin );
               const double place =
                 std::min( 1.0, std::max( 0.0, std::max( placeTrace, placeMixed ) ) );
-              int_eng_source[c] += ( 1.0 - place )*f_theta[c]*netPressWork[c] + heatCond_src[c];
+              pressWork = ( 1.0 - place )*f_theta[c]*netPressWork[c];
             } else {
-              int_eng_source[c] += f_theta[c] * netPressWork[c] + heatCond_src[c];
+              pressWork = f_theta[c] * netPressWork[c];
             }
+            int_eng_source[c] += pressWork + heatCond_src[c];
           }
         }
       }
@@ -5124,6 +5952,22 @@ void SPICE::accumulateEnergySourceSinks(const ProcessorGroup  *,
         }
       }  // if add heat
 
+      //__________________________________
+      //  a nearly closed cut cell: its gas takes the heat together with its
+      //  neighbours' (sharedPart, redistributeCutCells)
+      if( ice_matl && d_cutRedistribute ){
+        CCVariable<double> deferred;
+        new_dw->allocateAndPut( deferred, Slb->cutDeferredHeat_CCLabel, indx, patch );
+        deferred.initialize( 0.0 );
+        for(CellIterator iter = patch->getCellIterator(); !iter.done(); iter++){
+          const IntVector c = *iter;
+          if( cutGasFracE[c] > 0.0 ){
+            deferred[c]        = int_eng_source[c]*sharedPart( 1.0 - solidFracP[c] );
+            int_eng_source[c] -= deferred[c];
+          }
+        }
+      }
+
     }  // matl loop
   }  // patch loop
 }
@@ -5154,15 +5998,29 @@ namespace {
   //      phi_eff = ( d2^2 phi(P1) - d1^2 phi(P2) )/( d2^2 - d1^2 ),
   //  exact for a quadratic profile.  phi_eff is stored as weights c_i on up
   //  to 8 cells.  Every weighted cell must be pure gas (s = 0: its value is at
-  //  its centre): the planes k = 1, 2 first, else 2, 3 (a cut cell next to the
-  //  piece); only where neither has pure gas (a gas gap under two cells) does
-  //  the pair's own two-point form stay.  The same stencil serves every
+  //  its centre): the planes k = 1, 2 first, then 2, 3 and 3, 4 (a cut cell next
+  //  to the piece); only where no pair has pure gas (a gas gap under two cells)
+  //  does the pair's own two-point form stay.  The same stencil serves every
   //  orientation, a face-aligned surface included.
+  //
+  //  Which cells count changes smoothly with where the surface cuts the grid.  A cell
+  //  whose centre stands n from the surface holds no solid from half = 1/2 sum_i |n_i| dx_i
+  //  on; the cells of one plane differ in n by up to tilt = sum_(i != d) |n_i| dx_i.  Each
+  //  counts with
+  //      beta = ( n - half )/tilt,  0 <= beta <= 1,
+  //  a plane's point is the mean of its cells (interpolation weight x beta) at their
+  //  mean distance, and the pair (k, k+1) takes the share B_k = sum w beta of its first
+  //  plane, the next pair the rest.  A switch instead, from one pair to the next as soon
+  //  as a cell held 1 % of solid, moved the points out a whole row: the gas beside a
+  //  tilted wall is nearly uniform, so its friction goes as 1/d1 + 1/d2, and walls of one
+  //  slope 1:3 had 32 to 40 % too little of it (n4) by how they cut the grid, 9 points
+  //  apart at n8 and 7 at n16 (2026-12-23).  With one weight for every wall of a slope it
+  //  varies by 2 %.  Along a grid axis tilt = 0: the first pair alone.
   struct EBStencil {
     bool      ok{ false };
     int       n{ 0 };
-    IntVector cell[8];
-    double    c[8];
+    IntVector cell[16];
+    double    c[16];
     double    deltaEff{ 0.0 };
   };
 
@@ -5186,63 +6044,109 @@ namespace {
     const int    sg = ( nd > 0.0 ) ? 1 : -1;
     const int    t1 = ( ds + 1 )%3;
     const int    t2 = ( ds + 2 )%3;
-    for( int k0 = 1; k0 <= 2; k0++ ){
-      double d[2];
-      double w[2][4];
-      IntVector cl[2][4];
-      bool valid = true;
-      for( int p = 0; p < 2 && valid; p++ ){
-        const int k = k0 + p;
-        d[p] = ( xB[ds] + k*sg*dx[ds] )/nd;          // > 0: into the gas
-        const Vector P = xB - n*d[p];
-        const double q1 = P[t1]/dx[t1];
-        const double q2 = P[t2]/dx[t2];
-        const double f1 = q1 - std::floor( q1 );
-        const double f2 = q2 - std::floor( q2 );
-        const int    b1 = (int)std::floor( q1 );
-        const int    b2 = (int)std::floor( q2 );
-        int m = 0;
-        for( int a1 = 0; a1 < 2; a1++ ){
-          for( int a2 = 0; a2 < 2; a2++ ){
-            const double wt = ( a1 ? f1 : 1.0 - f1 )*( a2 ? f2 : 1.0 - f2 );
-            IntVector o( 0, 0, 0 );
-            o[ds] = -k*sg;
-            o[t1] = b1 + a1;
-            o[t2] = b2 + a2;
-            cl[p][m] = b + o;
-            w[p][m]  = wt;
-            //  (at most 4 cells from the owner in any direction: the
-            //  callers' ghost layers, so the choice never depends on the
-            //  patch layout)
-            if( wt > 1.0e-12 ){
-              if( std::abs( o[0] ) > 4 || std::abs( o[1] ) > 4 || std::abs( o[2] ) > 4 ||
-                  !inDomain( cl[p][m] ) || !inWindow( s, cl[p][m] ) || !( s[cl[p][m]] <= 1.0e-9 ) ){
-                valid = false;
-              }
-            }
-            m++;
+    //  a weight that is only the round-off of a point standing on the next cell's
+    //  centre line does not count: 4e-12 of a cut cell moved the points of a 45 deg
+    //  wall out a layer (deltaEff 0.85 -> 1.61 dx, its friction 0.61 of itself)
+    const double roundOff = 1.0e-6;
+    double half = 0.0;
+    double tilt = 0.0;
+    for( int k = 0; k < 3; k++ ){
+      half += 0.5*std::fabs( n[k] )*dx[k];
+      if( k != ds ){
+        tilt += std::fabs( n[k] )*dx[k];
+      }
+    }
+    //  the points: plane k = 1 .. 4, d[k-1] its distance, share[k-1] = B_k (0: no point)
+    const int nP = 4;
+    double    d[nP], share[nP], w[nP][4];
+    IntVector cl[nP][4];
+    for( int p = 0; p < nP; p++ ){
+      const int k = p + 1;
+      const double dP = ( xB[ds] + k*sg*dx[ds] )/nd;   // > 0: into the gas
+      const Vector P  = xB - n*dP;
+      const double q1 = P[t1]/dx[t1];
+      const double q2 = P[t2]/dx[t2];
+      const double f1 = q1 - std::floor( q1 );
+      const double f2 = q2 - std::floor( q2 );
+      const int    b1 = (int)std::floor( q1 );
+      const int    b2 = (int)std::floor( q2 );
+      double off = 0.0;                                // the mean distance less dP
+      share[p] = 0.0;
+      int m = 0;
+      for( int a1 = 0; a1 < 2; a1++ ){
+        for( int a2 = 0; a2 < 2; a2++ ){
+          const double wt = ( a1 ? f1 : 1.0 - f1 )*( a2 ? f2 : 1.0 - f2 );
+          IntVector o( 0, 0, 0 );
+          o[ds] = -k*sg;
+          o[t1] = b1 + a1;
+          o[t2] = b2 + a2;
+          cl[p][m] = b + o;
+          w[p][m]  = 0.0;
+          //  (at most 4 cells from the owner in any direction: the callers' ghost
+          //  layers, so the choice never depends on the patch layout)
+          if( wt > roundOff && std::abs( o[0] ) <= 4 && std::abs( o[1] ) <= 4 && std::abs( o[2] ) <= 4 &&
+              inDomain( cl[p][m] ) && inWindow( s, cl[p][m] ) && s[cl[p][m]] <= 1.0e-9 ){
+            const double more = -( n[t1]*( o[t1]*dx[t1] - P[t1] ) + n[t2]*( o[t2]*dx[t2] - P[t2] ) );
+            const double beta = ( tilt > roundOff*half ) ? std::min( 1.0, std::max( 0.0, ( dP + more - half )/tilt ) ) : 1.0;
+            w[p][m]   = wt*beta;
+            share[p] += w[p][m];
+            off      += w[p][m]*more;
           }
+          m++;
         }
       }
-      if( !valid || !( d[0] > 0.0 && d[1] > d[0] ) ){
+      d[p] = ( share[p] > roundOff ) ? dP + off/share[p] : 0.0;
+      if( !( d[p] > 0.0 ) ){
+        share[p] = 0.0;
+      }
+    }
+    //  the pairs (k, k+1), nearest first: the wall gradient is
+    //      sum_pairs part ( phi_eff - phi_wall )/delta,   delta = d1 d2/(d1 + d2)
+    double coef[nP] = { 0.0, 0.0, 0.0, 0.0 };
+    double left = 1.0, sumG = 0.0;
+    int    only = -1;                                  // the pair, where one takes all
+    for( int p = 0; p < nP - 1 && left > roundOff; p++ ){
+      if( !( share[p] > 0.0 && share[p+1] > 0.0 && d[p+1] > d[p] ) ){
         continue;
       }
-      eb.n = 0;
-      const double den = d[1]*d[1] - d[0]*d[0];
-      for( int p = 0; p < 2; p++ ){
-        const double cp = ( p == 0 ) ? d[1]*d[1]/den : -d[0]*d[0]/den;
-        for( int m = 0; m < 4; m++ ){
-          if( w[p][m] > 1.0e-12 ){
-            eb.cell[eb.n] = cl[p][m];
-            eb.c[eb.n]    = cp*w[p][m];
-            eb.n++;
-          }
-        }
+      double part = ( share[p] > 1.0 - roundOff ) ? left : left*share[p];
+      if( part == 1.0 ){
+        only = p;
       }
-      eb.deltaEff = d[0]*d[1]/( d[0] + d[1] );
-      eb.ok = true;
+      left -= part;
+      const double den = d[p+1]*d[p+1] - d[p]*d[p];
+      const double g   = part*( d[p] + d[p+1] )/( d[p]*d[p+1] );
+      coef[p]   += g*d[p+1]*d[p+1]/den;
+      coef[p+1] -= g*d[p]*d[p]/den;
+      sumG      += g;
+    }
+    if( !( sumG > 0.0 ) ){
       return;
     }
+    if( only >= 0 ){
+      const double den = d[only+1]*d[only+1] - d[only]*d[only];
+      coef[only]   =  d[only+1]*d[only+1]/den;
+      coef[only+1] = -d[only]*d[only]/den;
+      eb.deltaEff  =  d[only]*d[only+1]/( d[only] + d[only+1] );
+    } else {
+      for( int p = 0; p < nP; p++ ){
+        coef[p] /= sumG;
+      }
+      eb.deltaEff = ( 1.0 - left )/sumG;               // (left > 0: no gas for the rest of the pairs)
+    }
+    for( int p = 0; p < nP; p++ ){
+      if( coef[p] == 0.0 ){
+        continue;
+      }
+      for( int m = 0; m < 4; m++ ){
+        if( w[p][m] > 0.0 ){
+          eb.cell[eb.n] = cl[p][m];
+          eb.c[eb.n]    = ( share[p] > 1.0 - roundOff && w[p][m] > 1.0 - roundOff ) ? coef[p] : coef[p]*w[p][m]/share[p];
+          eb.n++;
+        }
+      }
+    }
+    eb.ok = true;
   }
 
   //______________________________________________________________________
@@ -5273,6 +6177,16 @@ namespace {
   //                   45 deg the 71%-solid cells' gas, 0.17 dx from the wall, moved
   //                   at 283 m/s like the gas 0.55 dx out, and its pair's gradient
   //                   was ~3x too steep.
+  //  Only a cell holding real gas can be a gas node (gasReal, gas vol_frac >= 10
+  //  traceVolFrac, the test of computeCentralFluxes).  The heat and the shear are
+  //  the flowing gas's (the stencil eb), so the cell they are charged to must hold
+  //  that gas: a direction whose gas side has none is dropped and its share of the
+  //  area goes to the others.  Picked by direction alone, a nearly solid cell the
+  //  surface had closed, with 1e-6 of its gas left, paid for heat and shear drawn
+  //  at the 426 K, 1630 m/s of the gas above: -30 to -100 kJ/kg a step, colder than
+  //  the 300 K steel, 81 K (dc2MPM15mm, [118,59] at step 1929; 2026-12-19).  (The
+  //  solid's own placeholder gas was charged the same; ICE's min_int_eng floor, all
+  //  the energy its mass holds, hid it.)
   //  The shares add up to the piece's area, and the distances are measured
   //  along n from the piece's plane, so a tilted surface gets its true area
   //  and its true normal gradients; at a face-aligned surface this is the
@@ -5281,15 +6195,18 @@ namespace {
   //  A n then cancels, computeSurfaceGeometry stores 0) keeps the per-direction
   //  form from s alone: n = grad s/|grad s|, the surface along each d at
   //  xi = 1 - s_b from the gas-side face, the face area normal to d.
-  template< class InDomain, class Fn >
+  template< class InDomain, class GasReal, class Fn >
   void forInterfacePairs( const IntVector & b, const constCCVariable<double> & s,
-                          const SurfaceGeometry & geo, const InDomain & inDomain, Fn && fn )
+                          const SurfaceGeometry & geo, const InDomain & inDomain,
+                          const GasReal & gasReal, Fn && fn )
   {
     const IntVector unit[3] = { IntVector(1,0,0), IntVector(0,1,0), IntVector(0,0,1) };
     const Vector & dx = geo.dx;
     const double sb = s[b];
     const Vector aN  = geo.areaN[b];
     const double aLen = aN.length();
+    //  b's own gas can be a gas node (below half solid; the pairs say where)
+    const bool ownGas = gasReal( b );
 
     //__________________________________
     //  the surface piece from the cut-cell geometry
@@ -5308,6 +6225,9 @@ namespace {
         const IntVector a = ( n[d] > 0.0 ) ? b - unit[d] : b + unit[d];
         if( !inDomain( a ) ){
           continue;
+        }
+        if( !gasReal( a ) && !( sb < 0.5 && ownGas ) ){
+          continue;                                    // no gas to exchange on this side
         }
         use[d] = true;
         wSum  += n[d]*n[d];
@@ -5365,7 +6285,13 @@ namespace {
           const double phi = 2.0*std::max( sb, 0.0 );
           //  gas node: b's own gas below s_b = 1/4, a above 1/2, blended
           //  between (continuous as a moving surface crosses the cell)
-          const double lam = std::min( 1.0, std::max( 0.0, ( sb - 0.25 )/0.25 ) );
+          //  (all from the one that holds real gas, where only one does)
+          double lam = std::min( 1.0, std::max( 0.0, ( sb - 0.25 )/0.25 ) );
+          if( !ownGas ){
+            lam = 1.0;
+          } else if( !gasReal( a ) ){
+            lam = 0.0;
+          }
           pair( b, b, wd*phi*( 1.0 - lam ) );
           pair( a, b, wd*phi*lam );
           pair( b, c, wd*( 1.0 - phi )*( 1.0 - lam ) );
@@ -5405,12 +6331,16 @@ namespace {
       if( !inDomain( a ) ){
         continue;
       }
+      const bool gasA = gasReal( a );
+      if( sb >= 0.5 ? !( gasA || ownGas ) : !ownGas ){
+        continue;                                      // no gas to exchange on this side
+      }
       const double wd = gs[d]*gs[d]/gs2;
       const double xi = 1.0 - sb;
       const double h  = dx[d];
       const double A  = faceA[d];
       if( sb >= 0.5 ){
-        const double theta = 2.0*( 1.0 - sb );
+        const double theta = !ownGas ? 0.0 : ( !gasA ? 1.0 : 2.0*( 1.0 - sb ) );
         //  gas a (full cell, at xi + 1/2), solid b (partial, centroid at sb/2)
         fn( a, b, b, wd*( 1.0 - theta )*A, n, ( xi + 0.5 )*h, 0.5*sb*h, noEB );
         //  gas b (sliver, centroid at xi/2), solid b
@@ -5505,6 +6435,10 @@ void SPICE::interfaceConduction( const Patch                       * patch,
   new_dw->get( gasCentroid,   Slb->gasCentroid_CCLabel,   gasIndx, patch, m_gac, 3 );
   new_dw->get( solidCentroid, Slb->solidCentroid_CCLabel, gasIndx, patch, m_gac, 3 );
   const SurfaceGeometry geo{ surfAreaN, surfPlane, gasCentroid, solidCentroid, patch->dCell() };
+  constCCVariable<double> vfG;                  // which cells hold real gas (forInterfacePairs)
+  new_dw->get( vfG,  lb->vol_frac_CCLabel,      gasIndx, patch, m_gac, 3 );
+  const double realGas = 10.0*1.0e-3;           // 10 traceVolFrac, as computeCentralFluxes
+  auto gasReal = [&]( const IntVector & c ) -> bool { return vfG[c] >= realGas; };
   old_dw->get( Tg,   lb->temp_CCLabel,          gasIndx, patch, m_gac, 5 );
   new_dw->get( kg,   lb->thermalCondLabel,      gasIndx, patch, m_gac, 5 );
   old_dw->get( rhoG, lb->rho_CCLabel,           gasIndx, patch, m_gac, 2 );
@@ -5566,7 +6500,7 @@ void SPICE::interfaceConduction( const Patch                       * patch,
   //  flux: step C, the wall-normal stencil's gas side (deltaEff, phi_eff = Tw)
   //  where the piece has one, else the gas node's own (Gw = G, Tw = T_g)
   auto forPairs = [&]( const IntVector & b, auto && need, auto && fn ){
-    forInterfacePairs( b, s, geo, inDomain,
+    forInterfacePairs( b, s, geo, inDomain, gasReal,
       [&]( const IntVector & g, const IntVector & sc, const IntVector & wc, double A,
            const Vector & /*n*/, double deltaG, double deltaS, const EBStencil & eb ){
         if( !( A > 0.0 ) || !inDomain( sc ) || !need( g, sc ) ){
@@ -5734,6 +6668,10 @@ void SPICE::interfaceShear( const Patch                       * patch,
   new_dw->get( gasCentroid,   Slb->gasCentroid_CCLabel,   gasIndx, patch, m_gac, 3 );
   new_dw->get( solidCentroid, Slb->solidCentroid_CCLabel, gasIndx, patch, m_gac, 3 );
   const SurfaceGeometry geo{ surfAreaN, surfPlane, gasCentroid, solidCentroid, patch->dCell() };
+  constCCVariable<double> vfG;                  // which cells hold real gas (forInterfacePairs)
+  new_dw->get( vfG,  lb->vol_frac_CCLabel,      gasIndx, patch, m_gac, 3 );
+  const double realGas = 10.0*1.0e-3;           // 10 traceVolFrac, as computeCentralFluxes
+  auto gasReal = [&]( const IntVector & c ) -> bool { return vfG[c] >= realGas; };
   old_dw->get( velG, lb->vel_CCLabel,           gasIndx, patch, m_gac, 5 );
   new_dw->get( mu,   lb->viscosityLabel,        gasIndx, patch, m_gac, 5 );
   old_dw->get( rhoG, lb->rho_CCLabel,           gasIndx, patch, m_gac, 2 );
@@ -5792,7 +6730,7 @@ void SPICE::interfaceShear( const Patch                       * patch,
   //  gas node's own (Gw = G); rel = the gas node's velocity relative to the
   //  solid's (the dissipated energy's)
   auto forPairs = [&]( const IntVector & b, auto && need, auto && fn ){
-    forInterfacePairs( b, s, geo, inDomain,
+    forInterfacePairs( b, s, geo, inDomain, gasReal,
       [&]( const IntVector & g, const IntVector & sc, const IntVector & wc, double A,
            const Vector & n, double deltaG, double /*deltaS*/, const EBStencil & eb ){
         if( !( A > 0.0 ) || !inDomain( sc ) || !need( g, sc ) ){
@@ -5924,6 +6862,7 @@ void SPICE::computeLagrangianSpecificVolume(const ProcessorGroup  *,
 
     unsigned int numALLMatls = m_materialManager->getNumMatls();
     Vector  dx = patch->dCell();
+    const double traceVolFrac = 1.0e-3;     // as in FSPICE EqPress, LODI2.cc, gasCombustion
     double vol = dx.x()*dx.y()*dx.z();
 
     std::vector<constCCVariable<double> > Tdot(numALLMatls);
@@ -6069,6 +7008,14 @@ void SPICE::computeLagrangianSpecificVolume(const ProcessorGroup  *,
 
         // This is actually mass * sp_vol
         double src    = term1 + if_mpm_matl_ignore[m] * term2;
+        //  FSPICE, the trace of gas a cell of solid keeps: the change is linear in delP and Tdot,
+        //  and beside a solid whose pressure jumps it can take more than the trace's whole volume
+        //  (a few 1e-12 to 1e-9 of the cell; 83 rejected steps in the crushed block S5/q1).  A
+        //  loss is taken implicitly, V -> V/( 1 + |src|/V ): the same to first order, never below zero.
+        if( ice_matl && d_ice->d_with_mpm && d_cutRedistribute && vol_frac[m][c] < 10.0*traceVolFrac &&
+            src < 0.0 && sp_vol_L[c] > 0.0 ){
+          src *= sp_vol_L[c]/( sp_vol_L[c] - src );
+        }
         sp_vol_L[c]  += src;
         sp_vol_src[c] = src/(rho_CC[c] * vol);
       }
@@ -6090,10 +7037,15 @@ void SPICE::computeLagrangianSpecificVolume(const ProcessorGroup  *,
 
       //____ B U L L E T   P R O O F I N G----
       // ignore BP if recompute time step has already been requested
+      //  Only the gas: it is what the advection carries on.  A solid's volume comes from
+      //  its particles, and nothing reads its sp_vol_L.  Where the solid is absent that is
+      //  a placeholder (mass*sp_vol 1e-27) whose compression can exceed it many times at
+      //  any time step, so the step was rejected and halved for ever (a 4-cell film burst
+      //  by a detonation, edge case R4/t4: 12 000 rejections, delT 1e-11 s).
       IntVector neg_cell;
       bool rts = new_dw->recomputeTimeStep();
 
-      if (!areAllValuesPositive(sp_vol_L, neg_cell) && !rts) {
+      if (ice_matl && !areAllValuesPositive(sp_vol_L, neg_cell) && !rts) {
         cout << "\nICE:WARNING......Negative specific Volume"<< endl;
         cout << "cell              "<< neg_cell << " level " <<  level->getIndex() << endl;
         cout << "matl              "<< indx << endl;
@@ -6179,10 +7131,11 @@ void SPICE::advectAndAdvanceInTime(const ProcessorGroup * /*pg*/,
       new_dw->get( vvel_FC,     lb->vvel_FCMELabel,   indx,patch,m_gac,2 );
       new_dw->get( wvel_FC,     lb->wvel_FCMELabel,   indx,patch,m_gac,2 );
 
-      new_dw->get( mass_L,      lb->mass_L_CCLabel,   indx,patch,m_gac,2 );
-      new_dw->get( mom_L_ME,    lb->mom_L_ME_CCLabel, indx,patch,m_gac,2 );
+      const int nFit = cutWallFitOn() ? 3 : 2;        // see scheduleAdvectAndAdvanceInTime
+      new_dw->get( mass_L,      lb->mass_L_CCLabel,   indx,patch,m_gac,nFit );
+      new_dw->get( mom_L_ME,    lb->mom_L_ME_CCLabel, indx,patch,m_gac,nFit );
       new_dw->get( sp_vol_L,    lb->sp_vol_L_CCLabel, indx,patch,m_gac,2 );
-      new_dw->get( int_eng_L_ME,lb->eng_L_ME_CCLabel, indx,patch,m_gac,2 );
+      new_dw->get( int_eng_L_ME,lb->eng_L_ME_CCLabel, indx,patch,m_gac,nFit );
 
       constSFCXVariable<double> ktPhiOwnX, ktPhiNeiX;
       constSFCYVariable<double> ktPhiOwnY, ktPhiNeiY;
@@ -6368,6 +7321,38 @@ void SPICE::advectAndAdvanceInTime(const ProcessorGroup * /*pg*/,
                                     bulletProof_test, new_dw, varBasket);
 
       //__________________________________
+      //  FSPICE: the quadratic wall fit of the carried velocity, heat and specific
+      //  volume (CutWallFit.h), with the wall's values: its velocity, the gas's heat
+      //  and volume at its temperature.  The species have none.
+      CentralUpwindAdvector* fitAdvector = cutWallFitOn() ? dynamic_cast<CentralUpwindAdvector*>( advector ) : nullptr;
+      constCCVariable<double> fitSolid, fitGas, wallPlane, heatWall, spVolWall;
+      constCCVariable<Vector> fitCentroid, wallN, wallVel;
+      constSFCXVariable<Vector> faceCenX;
+      constSFCYVariable<Vector> faceCenY;
+      constSFCZVariable<Vector> faceCenZ;
+      const double traceVolFrac = 1.0e-3;     // as in LODI2.cc, gasCombustion, FSPICE EqPress
+      IntVector fitLo, fitHi;
+      level->findInteriorCellIndexRange( fitLo, fitHi );
+      const CutWallFit fit{ fitSolid, fitGas, fitCentroid, wallN, wallPlane, dx, 10.0*traceVolFrac, fitLo, fitHi, level->getPeriodicBoundaries() };
+      if( fitAdvector ){
+        new_dw->get( fitSolid, Slb->solidVolFracP_CCLabel, indx,patch,m_gac,nFit );
+        new_dw->get( fitGas, lb->vol_frac_CCLabel, indx,patch,m_gac,nFit );
+        new_dw->get( fitCentroid, Slb->gasCentroid_CCLabel, indx,patch,m_gac,nFit );
+        new_dw->get( wallN, Slb->cutWallNormal_CCLabel, indx,patch,m_gac,2 );
+        new_dw->get( wallPlane, Slb->cutWallPlane_CCLabel, indx,patch,m_gac,2 );
+        new_dw->get( wallVel, Slb->cutWallVel_CCLabel, indx,patch,m_gac,2 );
+        new_dw->get( heatWall, Slb->cutWallHeat_CCLabel, indx,patch,m_gac,2 );
+        new_dw->get( spVolWall, Slb->cutWallSpVol_CCLabel, indx,patch,m_gac,2 );
+        new_dw->get( faceCenX, Slb->gasFaceCentroid_FCXLabel, indx,patch,m_gac,2 );
+        new_dw->get( faceCenY, Slb->gasFaceCentroid_FCYLabel, indx,patch,m_gac,2 );
+        new_dw->get( faceCenZ, Slb->gasFaceCentroid_FCZLabel, indx,patch,m_gac,2 );
+        const CCVariable<Vector> & velAtWall  = wallVel;
+        const CCVariable<double> & heatAtWall = heatWall;
+        fitAdvector->setWallFit( &fit, &faceCenX, &faceCenY, &faceCenZ, int_eng_L_ME, mom_L_ME, mass_L,
+                                 &velAtWall, &heatAtWall, new_dw, patch );
+      }
+
+      //__________________________________
       // mass
       advector->advectMass(mass_L, q_advected,  varBasket);
 
@@ -6380,6 +7365,9 @@ void SPICE::advectAndAdvanceInTime(const ProcessorGroup * /*pg*/,
       // momentum
       varBasket->is_Q_massSpecific   = true;
       varBasket->desc = "mom";
+      if( fitAdvector ){
+        fitAdvector->setFitQuantity( CentralUpwindAdvector::FitQuantity::velocity );
+      }
       advector->advectQ(mom_L_ME,mass_L,qV_advected, varBasket);
       mergeSmallCells( qV_advected, mom_L_ME );
 
@@ -6422,6 +7410,9 @@ void SPICE::advectAndAdvanceInTime(const ProcessorGroup * /*pg*/,
 
         varBasket->is_Q_massSpecific = true;
         varBasket->desc = "int_eng";
+        if( fitAdvector ){
+          fitAdvector->setFitQuantity( CentralUpwindAdvector::FitQuantity::totalEnergy );
+        }
         advector->advectQ( E_L, mass_L, q_advected, varBasket );
         mergeSmallCells( q_advected, E_L );
 
@@ -6436,7 +7427,14 @@ void SPICE::advectAndAdvanceInTime(const ProcessorGroup * /*pg*/,
       // sp_vol[m] * mass
       varBasket->is_Q_massSpecific = true;
       varBasket->desc = "sp_vol";
+      if( fitAdvector ){
+        const CCVariable<double> & spVolAtWall = spVolWall;
+        fitAdvector->setFitQuantity( CentralUpwindAdvector::FitQuantity::scalar, &spVolAtWall );
+      }
       advector->advectQ(sp_vol_L,mass_L, q_advected, varBasket);
+      if( fitAdvector ){
+        fitAdvector->setFitQuantity( CentralUpwindAdvector::FitQuantity::none );   // the species, below
+      }
       mergeSmallCells( q_advected, sp_vol_L );
 
       for(CellIterator iter = patch->getCellIterator(); !iter.done();  iter++){
@@ -6473,6 +7471,9 @@ void SPICE::advectAndAdvanceInTime(const ProcessorGroup * /*pg*/,
 
       //__________________________________
       // Model with transported variables.
+      if( CentralUpwindAdvector* ktAdvector = dynamic_cast<CentralUpwindAdvector*>( advector ) ){
+        ktAdvector->setKeepSpeciesInRange( true );
+      }
       int cutIdx = 0;
       if(d_ice->d_models.size()){
         for(vector<ModelInterface*>::iterator m_iter  = d_ice->d_models.begin();
@@ -6524,6 +7525,9 @@ void SPICE::advectAndAdvanceInTime(const ProcessorGroup * /*pg*/,
         }
       }
 
+      if( CentralUpwindAdvector* ktAdvector = dynamic_cast<CentralUpwindAdvector*>( advector ) ){
+        ktAdvector->setKeepSpeciesInRange( false );
+      }
       delete varBasket;
     }  // ice_matls loop
     delete advector;
@@ -6534,10 +7538,11 @@ void SPICE::advectAndAdvanceInTime(const ProcessorGroup * /*pg*/,
  Purpose:   Colella, Graves, Keen & Modiano, J. Comput. Phys. 211 (2006)
             eqs. 11-16: the hybrid conservative / nonconservative update of a
             cut cell with redistribution of the difference.
- For each conserved X (mass, momentum, total energy, sp_vol*mass, transported
- scalars) the advection gave cell c the change dX_c (the conservative update,
- SPICE::advectAndAdvanceInTime).  Per unit gas volume, in a cell of room
- kappa = 1 - s (V the cell volume):
+ For each conserved X (mass, momentum, total energy, sp_vol*mass and every
+ transported scalar) the step gave cell c the change dX_c: its face fluxes
+ (SPICE::advectAndAdvanceInTime) and its sources (forces and their work, friction,
+ conduction, reactions).  Per unit gas volume, in a cell of room kappa = 1 - s (V
+ the cell volume):
      D^C_c  = dX_c/(kappa_c V)
      D^NC_c = sum_{k in N(c)} kappa_k D^C_k / sum kappa_k      (3x3(x3) block,
               cells holding real gas, c included)
@@ -6547,28 +7552,28 @@ void SPICE::advectAndAdvanceInTime(const ProcessorGroup * /*pg*/,
  which its neighbours k take in proportion to their gas mass after the
  advection (eq. 15, mass weighting).  A small cell then changes like its
  neighbourhood (stable at the regular cell's time step) and the total is
- conserved.
- Moving walls: kappa is the room at the end of the step (the transport's
- prediction), and the conservative change includes the change of room,
-     kappa' V D^C_c = dX_c + X^L_c (1 - kappa'_c/kappa_c),
- so a cell the surface compresses or expands is relaxed toward its
- neighbourhood's density like any other (no rule depends on the wall's speed).
- Which cells take part is computeCentralFluxes' classification
- (cutRedistClass_CC): every cut cell that holds real gas and is not closing is
- redistributed, at any wall speed; cells holding real gas take part as
- neighbours.  It replaces the small-cell mixing and merging (cause H) for all
- of them.  What stays with computeCentralFluxes is the lifecycle of a cell: one
- the surface uncovers holds trace gas until the mixing fills it, and one it
- covers empties to its neighbours (closing).
- The cell's Lagrangian change (its momentum source, the kinetic energy that
- gave it, and its pressure work) is relaxed the same way, with the room it had
- when they acted (start of the step) and a blend that leaves cells of room
- >= 1/2 alone (lagrangianPart; 2026-12-14 small-cut-cell round).
- Total energy is redistributed and the internal energy recovered from the
- redistributed momentum, as advectAndAdvanceInTime does.  Positivity: one
- scale theta_c <= 1 per cut cell keeps it from giving more than half its
- advected mass or pulling more than a quarter of its neighbours'.  Cells it
- does not touch keep their bits (aligned walls, gas-only).
+ conserved.  The fluxes use the room at the end of the step (the transport's
+ prediction), the sources the room at its start, when they acted (Day et al. 2022).
+ Every field takes the same operations.  A source left out is not balanced: in a
+ steady flame the cell would keep its heat of reaction and hand on the cold gas
+ that carries it away.
+ Bounds.  An averaged change is no change of the cell's own gas where the
+ neighbours hold other gas (a shock, a flame, a contact): density, composition and
+ heat then leave the range of every gas around (a 10:1 contact along a cut row ran to
+ 7000 K in three steps).  So the cell takes only the share a <= 1 of the relaxation, one
+ for all fields and neighbours, that keeps every cell it touches between the gas
+ states of its neighbourhood, and mixes states with its neighbours for the rest.
+ Moving walls.
+  - The swept room's change of density is relaxed with the fluxes that answer it:
+    in a uniform flow that carries the surface along the two cancel.
+  - A cell finds the room the surface leaves it at the end of the step
+    (FSPICE::computeSolidVolFracNext), not quite the predicted one: its neighbours' gas
+    fills the difference as it is, at no work.
+  - A cell of a few percent room (sharedPart) is no cell of its own: its gas is its
+    neighbours', and the forces and heat it could not take alone (cutDeferred*) are
+    taken together.  So a cell opens and closes without a jump, but for the last 1%.
+ Which cells take part is computeCentralFluxes' classification (cutRedistClass_CC),
+ one rule for every wall speed.  Cells it does not touch keep their bits.
  _____________________________________________________________________  */
 void SPICE::scheduleRedistributeCutCells( SchedulerP           & sched,
                                           const PatchSet       * patches,
@@ -6581,20 +7586,31 @@ void SPICE::scheduleRedistributeCutCells( SchedulerP           & sched,
   }
   printSchedule( patches, m_spice_tasks, " SPICE::scheduleRedistributeCutCells" );
   Task* t = scinew Task( "SPICE::redistributeCutCells", this, &SPICE::redistributeCutCells );
-  t->requiresVar( Task::NewDW, Slb->cutDeltaMass_CCLabel,  m_gac, 2 );
-  t->requiresVar( Task::NewDW, Slb->cutDeltaMom_CCLabel,   m_gac, 2 );
-  t->requiresVar( Task::NewDW, Slb->cutDeltaEng_CCLabel,   m_gac, 2 );
-  t->requiresVar( Task::NewDW, Slb->cutDeltaSpVol_CCLabel, m_gac, 2 );
-  t->requiresVar( Task::NewDW, Slb->cutGasWork_CCLabel,    m_gac, 2 );   // the Lagrangian part: the cut-cell work
-  t->requiresVar( Task::NewDW, lb->mom_source_CCLabel,     m_gac, 2 );   // ... and the momentum source
-  t->requiresVar( Task::NewDW, lb->mass_L_CCLabel,         m_gac, 2 );
-  t->requiresVar( Task::NewDW, lb->mom_L_ME_CCLabel,       m_gac, 2 );   // D2: the Lagrangian state
-  t->requiresVar( Task::NewDW, lb->eng_L_ME_CCLabel,       m_gac, 2 );
-  t->requiresVar( Task::NewDW, lb->sp_vol_L_CCLabel,       m_gac, 2 );
-  t->requiresVar( Task::NewDW, lb->vol_frac_CCLabel,       m_gac, 2 );
-  t->requiresVar( Task::NewDW, Slb->solidVolFracP_CCLabel,  m_gac, 2 );
-  t->requiresVar( Task::NewDW, Slb->cutRoomNext_CCLabel,    m_gac, 2 );   // computeCentralFluxes' classes
-  t->requiresVar( Task::NewDW, Slb->cutRedistClass_CCLabel, m_gac, 2 );
+  const int ng = m_nRedistGhost;
+  t->requiresVar( Task::NewDW, Slb->solidVolFracP_CCLabel,  m_gac, ng );
+  t->requiresVar( Task::NewDW, Slb->solidVolFracNext_CCLabel, m_gac, ng );
+  t->requiresVar( Task::NewDW, Slb->cutRoomNext_CCLabel,    m_gac, ng );   // computeCentralFluxes' classes
+  t->requiresVar( Task::NewDW, Slb->cutRedistClass_CCLabel, m_gac, ng );
+  t->requiresVar( Task::NewDW, Slb->cutOpenFaces_CCLabel,   m_gac, ng );
+  t->requiresVar( Task::NewDW, Slb->sliverOut_CCLabel,      m_gac, ng );
+  t->requiresVar( Task::NewDW, lb->speedSound_CCLabel,      m_gac, ng );
+  t->requiresVar( Task::NewDW, Slb->cutDeltaMass_CCLabel,   m_gac, ng );
+  t->requiresVar( Task::NewDW, Slb->cutDeltaMom_CCLabel,    m_gac, ng );
+  t->requiresVar( Task::NewDW, Slb->cutDeltaEng_CCLabel,    m_gac, ng );
+  t->requiresVar( Task::NewDW, Slb->cutDeltaSpVol_CCLabel,  m_gac, ng );
+  t->requiresVar( Task::NewDW, lb->mass_L_CCLabel,          m_gac, ng );
+  t->requiresVar( Task::NewDW, lb->mom_L_ME_CCLabel,        m_gac, ng );
+  t->requiresVar( Task::NewDW, lb->eng_L_ME_CCLabel,        m_gac, ng );
+  t->requiresVar( Task::NewDW, lb->sp_vol_L_CCLabel,        m_gac, ng );
+  t->requiresVar( Task::NewDW, lb->mom_source_CCLabel,      m_gac, ng );   // the step's sources
+  t->requiresVar( Task::NewDW, lb->int_eng_source_CCLabel,  m_gac, ng );
+  t->requiresVar( Task::NewDW, Slb->cutDeferredMom_CCLabel, m_gac, ng );
+  t->requiresVar( Task::NewDW, Slb->cutDeferredHeat_CCLabel, m_gac, ng );
+  if( !d_ice->d_models.empty() ){
+    t->requiresVar( Task::NewDW, lb->modelEng_srcLabel,     m_gac, ng );
+    t->requiresVar( Task::NewDW, lb->modelMass_srcLabel,    m_gac, ng );
+    t->requiresVar( Task::NewDW, lb->modelMom_srcLabel,     m_gac, ng );
+  }
   t->modifiesVar( lb->mass_advLabel );
   t->modifiesVar( lb->mom_advLabel );
   t->modifiesVar( lb->eng_advLabel );
@@ -6604,8 +7620,11 @@ void SPICE::scheduleRedistributeCutCells( SchedulerP           & sched,
     FluidsBasedModel* fb_model = dynamic_cast<FluidsBasedModel*>( model );
     if( fb_model ){
       for( auto& tvar : fb_model->d_transVars ){
-        t->requiresVar( Task::NewDW, d_cutDeltaTvarLabels.at( idx++ ), tvar->matls, m_gac, 2 );
-        t->requiresVar( Task::NewDW, tvar->var_Lagrangian, tvar->matls, m_gac, 2 );
+        t->requiresVar( Task::NewDW, d_cutDeltaTvarLabels.at( idx++ ), tvar->matls, m_gac, ng );
+        t->requiresVar( Task::NewDW, tvar->var_Lagrangian, tvar->matls, m_gac, ng );
+        if( tvar->src ){
+          t->requiresVar( Task::NewDW, tvar->src, tvar->matls, m_gac, ng );
+        }
         t->modifiesVar( tvar->var_adv, tvar->matls );
       }
     }
@@ -6623,11 +7642,12 @@ void SPICE::redistributeCutCells( const ProcessorGroup *,
   IntVector loI, hiI;
   level->findInteriorCellIndexRange( loI, hiI );
   const IntVector periodic = level->getPeriodicBoundaries();
+
   for( int p = 0; p < patches->size(); p++ ){
     const Patch* patch = patches->get( p );
     printTask( patches, patch, m_spice_tasks, "SPICE::redistributeCutCells" );
-    const Vector dx   = patch->dCell();
-    const double vol  = dx.x()*dx.y()*dx.z();
+    const Vector dx  = patch->dCell();
+    const double vol = dx.x()*dx.y()*dx.z();
 
     auto interiorCell = [&]( const IntVector & c ) -> bool {
       for( int k = 0; k < 3; k++ ){
@@ -6638,307 +7658,1021 @@ void SPICE::redistributeCutCells( const ProcessorGroup *,
       return true;
     };
 
-
     for( unsigned int m = 0; m < m_materialManager->getNumMatls( "ICE" ); m++ ){
       ICEMaterial* ice_matl = (ICEMaterial*) m_materialManager->getMaterial( "ICE", m );
-      const int indx = ice_matl->getDWIndex();
+      const int indx       = ice_matl->getDWIndex();
       const double minMass = ice_matl->getTinyRho()*vol;
+      const int    ng      = m_nRedistGhost;
 
-      constCCVariable<double> dM, dE, dV, massL, engL, spVolL, s, roomNext, cls, workCut;
-      constCCVariable<Vector> dP, momL;
-      new_dw->get( workCut,   Slb->cutGasWork_CCLabel,    indx, patch, m_gac, 2 );
-      constCCVariable<Vector> momSrc;
-      new_dw->get( momSrc,    lb->mom_source_CCLabel,      indx, patch, m_gac, 2 );
-      new_dw->get( dM,        Slb->cutDeltaMass_CCLabel,  indx, patch, m_gac, 2 );
-      new_dw->get( dP,        Slb->cutDeltaMom_CCLabel,   indx, patch, m_gac, 2 );
-      new_dw->get( dE,        Slb->cutDeltaEng_CCLabel,   indx, patch, m_gac, 2 );
-      new_dw->get( dV,        Slb->cutDeltaSpVol_CCLabel, indx, patch, m_gac, 2 );
-      new_dw->get( massL,     lb->mass_L_CCLabel,         indx, patch, m_gac, 2 );
-      new_dw->get( momL,      lb->mom_L_ME_CCLabel,       indx, patch, m_gac, 2 );
-      new_dw->get( engL,      lb->eng_L_ME_CCLabel,       indx, patch, m_gac, 2 );
-      new_dw->get( spVolL,    lb->sp_vol_L_CCLabel,       indx, patch, m_gac, 2 );
-      new_dw->get( s,         Slb->solidVolFracP_CCLabel,  indx, patch, m_gac, 2 );
-      new_dw->get( roomNext,  Slb->cutRoomNext_CCLabel,    indx, patch, m_gac, 2 );
-      new_dw->get( cls,       Slb->cutRedistClass_CCLabel, indx, patch, m_gac, 2 );
+      constCCVariable<double> s, sNext, roomNext, cls;
+      new_dw->get( s,        Slb->solidVolFracP_CCLabel,  indx, patch, m_gac, ng );
+      new_dw->get( sNext,    Slb->solidVolFracNext_CCLabel, indx, patch, m_gac, ng );
+      new_dw->get( roomNext, Slb->cutRoomNext_CCLabel,    indx, patch, m_gac, ng );
+      new_dw->get( cls,      Slb->cutRedistClass_CCLabel, indx, patch, m_gac, ng );
+      constCCVariable<double> soundSpeed;
+      new_dw->get( soundSpeed, lb->speedSound_CCLabel,  indx, patch, m_gac, ng );
+      constCCVariable<Matrix3> sliverOut;
+      new_dw->get( sliverOut, Slb->sliverOut_CCLabel,     indx, patch, m_gac, ng );
 
-      //  The classes are computeCentralFluxes' (one rule, every wall speed): a
-      //  member holds real gas and is not closing; a donor is a member cell the
-      //  surface cuts.  The room at time n is 1 - s, at the end of the step the
-      //  transport's prediction (the surface moves with the solids).
-      auto roomN  = [&]( const IntVector & c ) -> double { return 1.0 - s[c]; };
-      auto roomE  = [&]( const IntVector & c ) -> double { return roomNext[c]; };
-      auto member = [&]( const IntVector & c ) -> bool {
-        return interiorCell( c ) && inWindow( cls, c ) && cls[c] >= 1.0;
+      //__________________________________
+      //  the window: the patch and its ghost layers, cells numbered 0 .. nCell-1.
+      //  ring(c) = how many layers outside the patch c lies
+      const IntVector pLo = patch->getCellLowIndex();
+      const IntVector pHi = patch->getCellHighIndex();
+      const IntVector wLo = cls.getLowIndex();
+      const IntVector wHi = cls.getHighIndex();
+      const IntVector wN  = wHi - wLo;
+      const int nCell = wN.x()*wN.y()*wN.z();
+      auto id = [&]( const IntVector & c ) -> int {
+        return ( c.x() - wLo.x() ) + wN.x()*( ( c.y() - wLo.y() ) + wN.y()*( c.z() - wLo.z() ) );
       };
-      auto donor  = [&]( const IntVector & c ) -> bool { return member( c ) && cls[c] >= 2.0; };
-      //  a neighbour's share: its gas mass after the advection
-      auto mAdv = [&]( const IntVector & c ) -> double { return std::max( massL[c] + dM[c], 0.0 ); };
-
-      struct Plan {
-        double theta{ 1.0 };
-        double kappa{ 1.0 };              // the end-of-step room
-        double wSumNC{ 0.0 };             // sum kappa_k over N(c)
-        double mSum{ 0.0 };               // sum m_k over N(c) \ c
-      };
-      auto plan = [&]( const IntVector & c, Plan & pl ) -> bool {
-        if( !donor( c ) ){
-          return false;
+      auto ring = [&]( const IntVector & c ) -> int {
+        int r = 0;
+        for( int k = 0; k < 3; k++ ){
+          r = std::max( r, std::max( pLo[k] - c[k], c[k] - ( pHi[k] - 1 ) ) );
         }
-        pl.kappa  = roomE( c );
-        pl.wSumNC = 0.0;
-        pl.mSum   = 0.0;
-        for( CellIterator it( c - IntVector( 1, 1, 1 ), c + IntVector( 2, 2, 2 ) ); !it.done(); it++ ){
-          const IntVector k = *it;
-          if( !member( k ) ){
+        return r;
+      };
+
+      //  the classes are computeCentralFluxes' (one rule, every wall speed)
+      std::vector<char> member( nCell, 0 ), counted( nCell, 0 ), donor( nCell, 0 );
+      std::vector<char>   emptied( nCell, 0 );         // the surface leaves the cell no room by the end of the step
+      std::vector<double> gain( nCell, 0.0 );          // room found at the end of the step beyond the transport's prediction
+      bool anyDonor = false;
+      for( CellIterator it( wLo, wHi ); !it.done(); it++ ){
+        const IntVector c = *it;
+        if( !interiorCell( c ) ){
+          continue;
+        }
+        const int i = id( c );
+        counted[i]  = ( cls[c] >= 0.25 );
+        member[i]   = ( cls[c] >= 1.0 );
+        donor[i]    = ( cls[c] >= 2.0 );
+        if( cls[c] >= 0.5 ){
+          //  (a room below the limit of real gas, cutGasMin, holds none next step: the
+          //  surface got further than the transport predicted.  The cell closes now: it
+          //  gives its gas away in one piece and is no neighbour to anyone.  Left in the
+          //  exchange with a millionth of its gas, its energy came out as -4e7 J/kg:
+          //  the imploded tube S7/q1, 2026-12-23)
+          double found = 1.0 - sNext[c];
+          //  (so does a sliver, wherever the surface ends: what flowed in must go on)
+          if( found < cutGasMin || sliverOut[c](2,0) > 0.0 ){
+            found      = 0.0;
+            emptied[i] = 1;
+            member[i]  = 0;
+            donor[i]   = 0;
+          }
+          gain[i] = found - roomNext[c];
+        }
+        anyDonor    = anyDonor || donor[i] || ( counted[i] && !member[i] ) || gain[i] != 0.0;
+      }
+      if( !anyDonor ){
+        continue;                                      // no cut cell near: bits kept
+      }
+
+      //__________________________________
+      //  the fields, all extensive: mass, momentum, total energy, sp_vol*mass and
+      //  the transported variables (species).  Per field: XL the Lagrangian state,
+      //  dX its change by the advection, src the change its forces and heat
+      //  sources made in the Lagrangian phase (part of XL)
+      struct Species { TransportedVariable* tvar; const VarLabel* dLabel; };
+      std::vector<Species> species;
+      {
+        int idx = 0;
+        for( auto& model : d_ice->d_models ){
+          FluidsBasedModel* fb_model = dynamic_cast<FluidsBasedModel*>( model );
+          if( !fb_model ){
             continue;
           }
-          pl.wSumNC += roomE( k );
-          if( k != c ){
-            pl.mSum += mAdv( k );
+          for( auto& tvar : fb_model->d_transVars ){
+            const VarLabel* dLabel = d_cutDeltaTvarLabels.at( idx++ );
+            if( tvar->matls->contains( indx ) ){
+              species.push_back( Species{ tvar, dLabel } );
+            }
           }
         }
-        return pl.mSum > 0.0 && pl.wSumNC > 0.0;
+      }
+      const int fM = 0, fP = 1, fE = 4, fV = 5, fQ = 6;
+      const int nS = (int)species.size();
+      const int nF = fQ + nS;
+      std::vector<double> XL( nCell*nF, 0.0 ), dX( nCell*nF, 0.0 ), src( nCell*nF, 0.0 );
+      std::vector<double> kapN( nCell, 0.0 ), kapE( nCell, 0.0 );
+      std::vector<double> shared( nCell, 0.0 );        // sharedPart: how far a cell's gas is its neighbours'
+      std::vector<char>   waited( nCell, 0 );          // the cell has sources still to take ...
+      std::vector<double> later( nCell*nF, 0.0 );      // ... these
+
+      {
+        constCCVariable<double> dM, dE, dV, massL, engL, spVolL, heatSrc, modelEng;
+        constCCVariable<Vector> dP, momL, momSrc;
+        new_dw->get( dM,      Slb->cutDeltaMass_CCLabel,   indx, patch, m_gac, ng );
+        new_dw->get( dP,      Slb->cutDeltaMom_CCLabel,    indx, patch, m_gac, ng );
+        new_dw->get( dE,      Slb->cutDeltaEng_CCLabel,    indx, patch, m_gac, ng );
+        new_dw->get( dV,      Slb->cutDeltaSpVol_CCLabel,  indx, patch, m_gac, ng );
+        new_dw->get( massL,   lb->mass_L_CCLabel,          indx, patch, m_gac, ng );
+        new_dw->get( momL,    lb->mom_L_ME_CCLabel,        indx, patch, m_gac, ng );
+        new_dw->get( engL,    lb->eng_L_ME_CCLabel,        indx, patch, m_gac, ng );
+        new_dw->get( spVolL,  lb->sp_vol_L_CCLabel,        indx, patch, m_gac, ng );
+        new_dw->get( momSrc,  lb->mom_source_CCLabel,      indx, patch, m_gac, ng );
+        new_dw->get( heatSrc, lb->int_eng_source_CCLabel,  indx, patch, m_gac, ng );
+        const bool models = !d_ice->d_models.empty();
+        constCCVariable<double> modelMass;
+        constCCVariable<Vector> modelMom;
+        if( models ){
+          new_dw->get( modelEng,  lb->modelEng_srcLabel,   indx, patch, m_gac, ng );
+          new_dw->get( modelMass, lb->modelMass_srcLabel,  indx, patch, m_gac, ng );
+          new_dw->get( modelMom,  lb->modelMom_srcLabel,   indx, patch, m_gac, ng );
+        }
+        constCCVariable<Vector> laterP;
+        constCCVariable<double> laterH;
+        new_dw->get( laterP, Slb->cutDeferredMom_CCLabel,  indx, patch, m_gac, ng );
+        new_dw->get( laterH, Slb->cutDeferredHeat_CCLabel, indx, patch, m_gac, ng );
+        for( CellIterator it( wLo, wHi ); !it.done(); it++ ){
+          const IntVector c = *it;
+          const int i = id( c );
+          if( !counted[i] ){
+            continue;
+          }
+          shared[i] = donor[i] ? sharedPart( roomNext[c] ) : 0.0;
+          kapN[i] = 1.0 - s[c];
+          kapE[i] = roomNext[c];
+          double* x = &XL[i*nF];
+          double* d = &dX[i*nF];
+          double* q = &src[i*nF];
+          const double mL = std::max( massL[c], minMass );
+          x[fM] = massL[c];
+          d[fM] = dM[c];
+          //  (gas a model makes comes with its mass, momentum and heat together: with the
+          //  heat alone handed on, the new gas of a burning surface stayed behind cold)
+          const Vector made = models ? momSrc[c] + modelMom[c] : momSrc[c];
+          q[fM] = models ? modelMass[c] : 0.0;
+          for( int k = 0; k < 3; k++ ){
+            x[fP + k] = momL[c][k];
+            d[fP + k] = dP[c][k];
+            q[fP + k] = made[k];
+          }
+          x[fE] = engL[c] + 0.5*momL[c].length2()/mL;
+          d[fE] = dE[c];
+          //  the energy the step's sources gave: the forces' kinetic energy and all
+          //  the heat (pressure work, friction, conduction, reactions)
+          const double before = mL/std::max( mL - q[fM], minMass );       // 1 without new gas
+          q[fE] = 0.5*( momL[c].length2() - ( momL[c] - made ).length2()*before )/mL
+                + heatSrc[c] + ( models ? modelEng[c] : 0.0 );
+          q[fV] = q[fM]*spVolL[c]/mL;
+          x[fV] = spVolL[c];
+          d[fV] = dV[c];
+          //  what waited (sharedPart): the forces, their work on the gas as it moves
+          //  after the part it took, and the heat
+          if( laterP[c].length2() > 0.0 || laterH[c] != 0.0 ){
+            waited[i] = 1;
+            const Vector f = laterP[c];
+            const double dEng = laterH[c] + ( Dot( momL[c], f ) + 0.5*f.length2() )/mL;
+            double* l = &later[i*nF];
+            for( int k = 0; k < 3; k++ ){
+              l[fP + k] = f[k];
+            }
+            l[fE] = dEng;
+            for( int k = 0; k < nF; k++ ){
+              x[k] += l[k];
+              q[k] += l[k];
+            }
+          }
+        }
+        for( int a = 0; a < nS; a++ ){
+          constCCVariable<double> dQ, qL, qSrc;
+          new_dw->get( dQ, species[a].dLabel,               indx, patch, m_gac, ng );
+          new_dw->get( qL, species[a].tvar->var_Lagrangian, indx, patch, m_gac, ng );
+          if( species[a].tvar->src ){
+            new_dw->get( qSrc, species[a].tvar->src,        indx, patch, m_gac, ng );
+          }
+          for( CellIterator it( wLo, wHi ); !it.done(); it++ ){
+            const IntVector c = *it;
+            const int i = id( c );
+            if( counted[i] ){
+              XL[i*nF + fQ + a]  = qL[c];
+              dX[i*nF + fQ + a]  = dQ[c];
+              src[i*nF + fQ + a] = ( species[a].tvar->src ? qSrc[c]*massL[c] : 0.0 )
+                                 + src[i*nF + fM]*qL[c]/std::max( massL[c], minMass );
+            }
+          }
+        }
+      }
+      //  the state after the advection
+      std::vector<double> UA( nCell*nF );
+      for( int i = 0; i < nCell*nF; i++ ){
+        UA[i] = XL[i] + dX[i];
+      }
+      auto mass = [&]( const std::vector<double> & U, int i ) -> double { return std::max( U[i*nF], minMass ); };
+
+      //__________________________________
+      //  Each cut cell c trades with its neighbours k (the members of its 3x3x3
+      //  block).  Two trades of every field, both summing to zero over c and its k:
+      //   D  the relaxation of the cell's change (Colella et al. 2006), field by field;
+      //   M  an exchange of equal gas volumes at the two cells' own states: a mixing,
+      //      so whatever it leaves is an average of gas that exists.
+      struct Trade {
+        IntVector           c;
+        int                 i;                         // the cut cell
+        std::vector<int>    k;                         // its neighbours
+        std::vector<double> w, v;                      // k's share of what c gives; M's gas volume
+        std::vector<double> z;                         // the gas volume c and k exchange in D too (sharedPart)
+        double              g{ 0.0 };                  // the gas a moving surface displaces, + from c
+        std::vector<double> e;                         // the gas volume k gives c (+) for the room c found, or takes (-)
+        std::vector<double> delta;                     // the change c hands on
+        std::vector<double> D, M;                      // [neighbour][field], what k gets
       };
-      //  Three parts of a cell's change over the step, each relaxed toward its
-      //  neighbourhood; the first two with the end-of-step room kappa':
-      //  1) the flux part dX (Colella's hybrid, field by field): delta_c =
-      //     (1 - kappa')( dX_c - kappa' V D^NC_c ), D^NC_c V = sum dX_k / sum kappa'_k;
-      //  2) the room part of a moving surface, mass only: G_c = m^L_c (1 -
-      //     kappa'_c/kappa_c), the change of the cell's gas density the swept
-      //     room alone would give, relaxed the same way.  The mass it moves carries
-      //     the specific momentum, energy, sp_vol and scalars of the cell that
-      //     gives it (as the old filling did): a cell the surface uncovers fills
-      //     with its neighbours' gas, one it compresses hands its own on, and no
-      //     state leaves the range of the states it is made of.  (Relaxing each
-      //     field's room part independently gave the gas behind C6's receding
-      //     wedge the wrong energy for its mass: 177 K at step 46.)
-      //  Static walls (kappa' = kappa) have no room part: D1 exactly.
-      //  3) the Lagrangian part (force, its kinetic energy, work), with the
-      //     start-of-step room: lagrangianPart below.
-      auto dNCflux = [&]( const IntVector & c, const Plan & pl, auto && dX ) {
-        auto acc = dX( c )*0.0;
+      std::vector<Trade> trades;
+      std::vector<double> massOut( nCell, 0.0 );       // the share of its gas a cell gives to moving surfaces
+      std::vector<double> volOut( nCell, 0.0 );        // the gas volume a cell trades away in M
+      std::vector<double> asked( nCell, 0.0 );         // the gas asked of a cell for new room, in cells' full of its own
+
+      //  The cells of c's 3x3x3 block its gas is joined to: from c along x, y and z
+      //  through open faces and cells that hold gas, in any order.  What lies behind a thin sheet is another gas:
+      //  traded with, a shock's gas passed through a tilted sheet two cells thick, 5.6 %
+      //  more mass behind it.  (A cell without an open face, just uncovered or about to be
+      //  covered, has none to tell by: all of the block)
+      constCCVariable<int> openFaces;
+      new_dw->get( openFaces, Slb->cutOpenFaces_CCLabel, indx, patch, m_gac, ng );
+      auto openFace = [&]( const IntVector & a, const int d, const int side ) -> bool {
+        return openFaces[a] & ( ( side > 0 ? 2 : 1 ) << ( 2*d ) );
+      };
+      std::function< bool( const IntVector &, const IntVector & ) > joined =
+        [&]( const IntVector & a, const IntVector & b ) -> bool {
+        if( a == b ){
+          return true;
+        }
+        for( int d = 0; d < 3; d++ ){
+          const int side = b[d] - a[d];
+          if( side != 0 && openFace( a, d, side ) ){
+            IntVector next = a;
+            next[d] = b[d];
+            if( ( next == b || counted[id( next )] ) && joined( next, b ) ){
+              return true;
+            }
+          }
+        }
+        return false;
+      };
+      auto forJoined = [&]( const IntVector & c, auto && fn ){
+        bool closed = true;
+        for( int d = 0; d < 3; d++ ){
+          closed = closed && !openFace( c, d, -1 ) && !openFace( c, d, 1 );
+        }
+        //  (nor has a cell the surface leaves no room, if all it is joined to closes as well:
+        //  its gas has to go somewhere)
+        if( !closed && emptied[id( c )] ){
+          closed = true;
+          for( CellIterator it( c - IntVector( 1, 1, 1 ), c + IntVector( 2, 2, 2 ) ); !it.done(); it++ ){
+            const IntVector k = *it;
+            if( k != c && k.x() >= wLo.x() && k.y() >= wLo.y() && k.z() >= wLo.z() &&
+                k.x() <  wHi.x() && k.y() <  wHi.y() && k.z() <  wHi.z() && member[id( k )] && joined( c, k ) ){
+              closed = false;
+            }
+          }
+        }
         for( CellIterator it( c - IntVector( 1, 1, 1 ), c + IntVector( 2, 2, 2 ) ); !it.done(); it++ ){
           const IntVector k = *it;
-          if( member( k ) ){
-            acc += dX( k )*( 1.0/vol );
+          if( k.x() >= wLo.x() && k.y() >= wLo.y() && k.z() >= wLo.z() &&
+              k.x() <  wHi.x() && k.y() <  wHi.y() && k.z() <  wHi.z() && ( closed || joined( c, k ) ) ){
+            fn( id( k ) );
           }
         }
-        return acc*( 1.0/pl.wSumNC );
       };
-      auto delta = [&]( const IntVector & c, const Plan & pl, auto && dX ) {
-        return ( dX( c ) - dNCflux( c, pl, dX )*( pl.kappa*vol ) )*( 1.0 - pl.kappa );
-      };
-      auto Groom = [&]( const IntVector & k ) -> double {
-        const double rN = roomN( k );
-        const double rE = roomE( k );
-        return ( rE == rN ) ? 0.0 : massL[k]*( 1.0 - rE/rN );
-      };
-      auto deltaRoom = [&]( const IntVector & c, const Plan & pl ) -> double {
-        double acc = 0.0;
-        bool any = false;
-        for( CellIterator it( c - IntVector( 1, 1, 1 ), c + IntVector( 2, 2, 2 ) ); !it.done(); it++ ){
-          const IntVector k = *it;
-          if( member( k ) ){
-            const double g = Groom( k );
-            any = any || ( g != 0.0 );
-            acc += g*( 1.0/vol );
+
+      std::vector<double> sumD( nF ), sumS( nF );
+      for( CellIterator it( wLo, wHi ); !it.done(); it++ ){
+        const IntVector c = *it;
+        const int i = id( c );
+        const bool filled = counted[i] && !member[i] && !emptied[i] && cls[c] >= 0.5;   // uncovered
+        if( !( donor[i] || waited[i] || gain[i] != 0.0 || filled ) || ring( c ) > ng - 1 ){
+          continue;
+        }
+        Trade t;
+        t.c = c;
+        t.i = i;
+        double kE = 0.0, kN = 0.0, kM = 0.0, mSum = 0.0, room = 0.0;
+        std::fill( sumD.begin(), sumD.end(), 0.0 );
+        std::fill( sumS.begin(), sumS.end(), 0.0 );
+        auto roomGain = [&]( int k ) -> double {        // the change the swept room alone makes in k's gas density
+          return ( kapE[k] == kapN[k] || !( kapN[k] > 0.0 ) ) ? 0.0 : XL[k*nF]*( 1.0 - kapE[k]/kapN[k] );
+        };
+        forJoined( c, [&]( int k ){
+          if( counted[k] ){
+            kE += kapE[k];
+            for( int f = 0; f < nF; f++ ){
+              sumD[f] += dX[k*nF + f];
+            }
+          }
+          if( member[k] ){
+            kN   += kapN[k];
+            kM   += kapE[k];
+            room += roomGain( k );
+            for( int f = 0; f < nF; f++ ){
+              sumS[f] += src[k*nF + f];
+            }
+            if( k != i ){
+              t.k.push_back( k );
+              mSum += std::max( UA[k*nF], 0.0 );
+            }
+          }
+        });
+        if( t.k.empty() || !( mSum > 0.0 ) || !( kM > ( member[i] ? kapE[i] : 0.0 ) ) ){
+          continue;
+        }
+
+        //  D: the part of its change the cell hands on,
+        //      delta = (1 - kappa')( dX - kappa' sum dX_k/sum kappa'_k ) + (1 - kappa)( src - kappa sum src_k/sum kappa_k )
+        //  (kappa' the room at the end of the step, where the fluxes leave the gas;
+        //  kappa that at its start, where the forces and heat sources acted)
+        t.delta.resize( nF );
+        for( int f = 0; f < nF; f++ ){
+          t.delta[f] = !donor[i] ? 0.0 :
+                       ( 1.0 - kapE[i] )*( dX[i*nF + f]  - kapE[i]*sumD[f]/kE )
+                     + ( 1.0 - kapN[i] )*( src[i*nF + f] - kapN[i]*sumS[f]/kN );
+        }
+        //  ... and the room a moving surface sweeps: gas, at the state of the cell it leaves
+        double g = !donor[i] ? 0.0 : ( 1.0 - shared[i] )*( 1.0 - kapE[i] )*( roomGain( i ) - kapE[i]*room/kM );
+        //  (a limit on it holds back the change handed on in the same measure: in a uniform
+        //  flow that carries the surface along the two cancel only together.  With g alone
+        //  held to half the cell's gas, a piston's face cell came out 18 % too dense at 10 %
+        //  room: 36 kPa over, and a kick of 7 m/s to its neighbour in every cell it crossed)
+        const double gMost = ( g > 0.0 ) ? 0.5*mass( UA, i ) : 0.25*mSum;
+        if( std::fabs( g ) > gMost ){
+          const double part = gMost/std::fabs( g );
+          g *= part;
+          for( int f = 0; f < nF; f++ ){
+            t.delta[f] *= part;
           }
         }
-        if( !any ){
+        t.g = g;
+
+        //  a sliver hands its gas to the neighbours it flows out to, if any
+        const Matrix3 & so = sliverOut[c];
+        double outSum = 0.0;
+        auto outShare = [&]( int k ) -> double {
+          for( int d = 0; d < 3; d++ ){
+            IntVector e( 0, 0, 0 );
+            e[d] = 1;
+            if( so(0,d) > 0.0 && k == id( c - e ) ){ return so(0,d); }
+            if( so(1,d) > 0.0 && k == id( c + e ) ){ return so(1,d); }
+          }
           return 0.0;
+        };
+        if( emptied[i] && so(2,0) > 0.0 ){
+          for( int k : t.k ){
+            outSum += outShare( k );
+          }
         }
-        return ( Groom( c ) - acc*( 1.0/pl.wSumNC )*( pl.kappa*vol ) )*( 1.0 - pl.kappa );
-      };
-      auto fM  = [&]( const IntVector & c ){ return dM[c]; };
-      auto fP  = [&]( const IntVector & c ){ return dP[c]; };
-      auto fE  = [&]( const IntVector & c ){ return dE[c]; };
-      auto fV  = [&]( const IntVector & c ){ return dV[c]; };
-      auto xM  = [&]( const IntVector & c ){ return massL[c]; };
-      auto xP  = [&]( const IntVector & c ){ return momL[c]; };
-      auto xE  = [&]( const IntVector & c ){
-        return engL[c] + 0.5*momL[c].length2()/std::max( massL[c], minMass );
-      };
-      auto xV  = [&]( const IntVector & c ){ return spVolL[c]; };
-      //  a field's value per unit gas mass after the advection
-      auto spec = [&]( const IntVector & k, auto && dX, auto && XL ) {
-        return ( XL( k ) + dX( k ) )*( 1.0/std::max( mAdv( k ), minMass ) );
-      };
-      //  theta <= 1 for a mass change dm of c: c gives at most half its advected
-      //  mass, and its neighbours together at most a quarter of theirs
-      auto thetaFor = [&]( const IntVector & c, const Plan & pl, double dm ) -> double {
-        const double mC = mAdv( c );
-        if( dm > 0.0 && dm > 0.5*mC ){
-          return std::max( 0.0, 0.5*mC/dm );
+
+        //  A cell the surface uncovers is filled through its open faces.  What the cells
+        //  there cannot give, because they were uncovered a moment ago themselves, comes
+        //  from all the gas around it: the volume of gas that came in, against its room.
+        //  With a tenth of its gas it took a full step's pressure forces next: heat below
+        //  zero at a ring moving at 200 m/s and in a crack opening at 1000 m/s
+        const double wanted = gain[i] + ( filled ? std::max( 0.0, kapE[i] - UA[i*nF + fV]/vol ) : 0.0 );
+
+        const int nK = (int)t.k.size();
+        t.w.resize( nK );
+        t.v.resize( nK );
+        t.z.resize( nK );
+        t.e.resize( nK );
+        for( int n = 0; n < nK; n++ ){
+          const int k = t.k[n];
+          t.w[n]      = std::max( UA[k*nF], 0.0 )/mSum;
+          const double wV = !donor[i] ? 0.0 : kapE[i]*kapE[k]/( kM - kapE[i] );
+          t.v[n]      = std::max( 1.0 - kapE[i], shared[i] )*wV;
+          t.z[n]      = shared[i]*wV;
+          //  the room the surface leaves the cell beyond the transport's prediction
+          //  (or takes from it) is filled by the neighbours' gas as it is, at no work:
+          //  it is where the sampled surface stands, not a motion of the gas
+          t.e[n]      = ( outSum > 0.0 ) ? wanted*outShare( k )/outSum :
+                                           wanted*kapE[k]/( kM - ( member[i] ? kapE[i] : 0.0 ) );
+          if( t.e[n] > 0.0 ){
+            asked[k] += t.e[n]/kapE[k];
+          } else if( t.e[n] < 0.0 && kapE[i] > 0.0 ){
+            massOut[i] -= t.e[n]/kapE[i];
+          }
+          volOut[i]  += t.v[n];
+          volOut[k]  += t.v[n];
+          if( g < 0.0 ){
+            massOut[k] += -g*t.w[n]/mass( UA, k );
+          }
         }
-        if( dm < 0.0 && -dm > 0.25*pl.mSum ){
-          return 0.25*pl.mSum/( -dm );
+        if( g > 0.0 ){
+          massOut[i] += g/mass( UA, i );
         }
-        return 1.0;
+        trades.push_back( std::move( t ) );
+      }
+      //  Gas that spreads into new room has one density there and where it comes from: asked
+      //  for S times what it holds, a cell gives the share S/( 1 + S ).  (Several cells that
+      //  open at once ask the same neighbour: given in full, it kept 6 % of its gas)
+      for( int k = 0; k < nCell; k++ ){
+        massOut[k] += asked[k]/( 1.0 + asked[k] );
+      }
+      //  together the trades take no more of a cell than it holds: first what the moving
+      //  surface displaces, then the exchange of volumes from the rest
+      const double keep = 1.0 - 1.0e-6;                // the most a cell may give (its state stays defined)
+      for( Trade & t : trades ){
+        const int i  = t.i;
+        const int nK = (int)t.k.size();
+        t.D.assign( nK*nF, 0.0 );
+        t.M.assign( nK*nF, 0.0 );
+        auto fit = [&]( int k ) -> double {
+          return std::min( 1.0, ( 1.0 - std::min( keep, massOut[k] ) )*kapE[k]/std::max( volOut[k], 1.0e-100 ) );
+        };
+        //  (never the last trace: a sliver nothing flows into gave a millionth of its
+        //  trace away each step until nothing defined was left)
+        auto fitOut = [&]( int k ) -> double {
+          const double most = std::min( keep, std::max( 0.0, 1.0 - minMass/std::max( UA[k*nF], minMass ) ) );
+          return std::min( 1.0, most/std::max( massOut[k], 1.0e-100 ) );
+        };
+        //  What an emptied cell keeps, a millionth of its mass, keeps the state its gas had
+        //  before the step's fluxes; the neighbours get all the rest.  The forces on it are
+        //  worked out for the gas it had: where most of that flowed out in the same step, the
+        //  push landed on what was left, whose kinetic energy (4.6e-8 J) then passed its
+        //  total energy (3.9e-8 J).  Mixed with the neighbours' gas that is sound, alone it is
+        //  no gas state (S5/q2, 2026-12-24)
+        double givenOut = 0.0;                         // the share of its mass it gives away
+        if( emptied[i] && XL[i*nF + fM] > minMass ){
+          for( int n = 0; n < nK; n++ ){
+            if( t.e[n] < 0.0 && kapE[i] > 0.0 ){
+              givenOut -= t.e[n]/kapE[i]*fitOut( i );
+            }
+          }
+        }
+        const double kept = ( givenOut > 0.0 ) ? ( 1.0 - givenOut )*UA[i*nF + fM]/XL[i*nF + fM] : 0.0;
+        for( int n = 0; n < nK; n++ ){
+          const int k    = t.k[n];
+          const int from = ( t.g > 0.0 ) ? i : k;
+          const double r = t.g*t.w[n]/mass( UA, from )*fitOut( from );
+          const int eFrom = ( t.e[n] > 0.0 ) ? k : i;
+          const double spread = ( t.e[n] > 0.0 ) ? 1.0/( 1.0 + asked[k] ) : 1.0;
+          const double e  = ( t.e[n] != 0.0 && kapE[eFrom] > 0.0 ) ? -t.e[n]/kapE[eFrom]*spread*fitOut( eFrom ) : 0.0;
+          const double a = std::min( fit( i ), fit( k ) );
+          const double v = t.v[n]*a;
+          const double z = t.z[n]*a;
+          for( int f = 0; f < nF; f++ ){
+            //  (its species go in proportion: a species the fluxes took to zero stays there)
+            const double carried = ( givenOut > 0.0 && eFrom == i && f >= fP && f <= fE ) ?
+                                   e/givenOut*( UA[i*nF + f] - kept*XL[i*nF + f] ) : e*UA[eFrom*nF + f];
+            //  (a cell the surface closed this step leaves what it had waiting, too)
+            //  (an emptied one hands it on with its gas: UA holds it)
+            const double left = ( donor[i] || emptied[i] ) ? 0.0 : t.w[n]*later[i*nF + f];
+            const double mix  = donor[i] ? UA[i*nF + f]/kapE[i] - UA[k*nF + f]/kapE[k] : 0.0;
+            //  (delta and the swept room's gas belong together: in a uniform flow that
+            //  carries the surface along they cancel)
+            t.D[n*nF + f] = carried + left + z*mix + ( 1.0 - shared[i] )*t.w[n]*t.delta[f] + r*UA[from*nF + f];
+            t.M[n*nF + f] = carried + left + v*mix;
+          }
+        }
+      }
+
+      //__________________________________
+      //  How much of D a cut cell may take in place of M: the largest share
+      //  0 <= a <= 1, one for all its fields and all its neighbours (so mass, species,
+      //  momentum and energy stay those of one gas), that leaves every cell it touches a
+      //  gas state between those of its neighbourhood: no species or mass below zero, no
+      //  gas colder than the coldest or hotter than the hottest (kinetic energy the
+      //  mixing stops counted) among the cells around it, before and after their own
+      //  fluxes and sources.  D is a change averaged over the neighbourhood, and where
+      //  the neighbours hold different gases (a shock, a flame, a contact) the change of
+      //  one is no change the other can undergo.  Smooth flow stays inside the bounds:
+      //  a = 1, the relaxation alone.
+      //   UB = UA + the sum of M;   the rest A = D - M, limited as in flux-corrected
+      //   transport (Zalesak 1979) for the bounds linear in U, and by convexity for the
+      //   coldest (Guermond, Nazarov, Popov & Tomas 2018)
+      const int nT = (int)trades.size();
+      std::vector<double> UB( UA );
+      std::vector< std::vector<int> > hits( nCell );   // the trades that change a cell
+      std::vector< std::vector<double> > own( nT );    // A of the cut cell itself
+      for( int j = 0; j < nT; j++ ){
+        Trade & t = trades[j];
+        own[j].assign( nF, 0.0 );
+        hits[t.i].push_back( j );
+        for( size_t n = 0; n < t.k.size(); n++ ){
+          const int k = t.k[n];
+          hits[k].push_back( j );
+          for( int f = 0; f < nF; f++ ){
+            UB[k*nF + f]   += t.M[n*nF + f];
+            UB[t.i*nF + f] -= t.M[n*nF + f];
+            t.D[n*nF + f]  -= t.M[n*nF + f];           // A from here on
+            own[j][f]      -= t.D[n*nF + f];
+          }
+        }
+      }
+      auto aOf = [&]( int j, int i ) -> const double* { // trade j's A into cell i
+        const Trade & t = trades[j];
+        if( t.i == i ){
+          return own[j].data();
+        }
+        for( size_t n = 0; n < t.k.size(); n++ ){
+          if( t.k[n] == i ){
+            return &t.D[n*nF];
+          }
+        }
+        return nullptr;
       };
 
-      //  the net redistribution into patch cell j of a field
-      auto netInto = [&]( const IntVector & j, auto && dX, auto && XL ) {
-        auto net = dX( j )*0.0;
-        for( CellIterator it( j - IntVector( 1, 1, 1 ), j + IntVector( 2, 2, 2 ) ); !it.done(); it++ ){
-          const IntVector c = *it;
-          Plan pl;
-          if( !plan( c, pl ) ){
-            continue;
+      std::vector<double> share( nT, 1.0 );
+      for( CellIterator it( wLo, wHi ); !it.done(); it++ ){
+        const IntVector c = *it;
+        const int i = id( c );
+        if( !member[i] || hits[i].empty() || ring( c ) > ng - 3 ){
+          continue;
+        }
+        const double* B  = &UB[i*nF];
+        const double  mB = std::max( B[fM], minMass );
+        //  the bounds on the heat have a margin, a millionth of c^2 (.0002 K in air): in gas of one
+        //  temperature the coldest gas is every gas, the margin was zero, and round-off
+        //  alone made the share 0 or 1 (a cylinder in gas at rest: its two halves .06 %
+        //  apart in density after one step).  With it the share is continuous
+        const double margin = 1.0e-6*soundSpeed[c]*soundSpeed[c];
+        const Vector  uB( B[fP]/mB, B[fP + 1]/mB, B[fP + 2]/mB );   // the frame: c's own gas at rest
+
+        //  the coldest and the hottest gas around c.  e = specific internal energy;
+        //  h = e plus the kinetic energy relative to c's gas
+        double eMin = std::numeric_limits<double>::max();
+        double hMax = -std::numeric_limits<double>::max();
+        auto see = [&]( double M, const Vector & P, double E ){
+          if( !( M > minMass ) ){
+            return;
           }
-          //  1) the flux part
-          const auto d = delta( c, pl, dX )*thetaFor( c, pl, delta( c, pl, fM ) );
-          if( c == j ){
-            net -= d;
-          } else if( member( j ) ){
-            net += d*( mAdv( j )/pl.mSum );
-          }
-          //  2) the room part: mass with the giver's specific values
-          double dv = deltaRoom( c, pl );
-          if( dv == 0.0 ){
-            continue;
-          }
-          dv *= thetaFor( c, pl, dv );
-          if( dv > 0.0 ){                                     // c gives its own gas
-            const auto xc = spec( c, dX, XL );
-            if( c == j ){
-              net -= xc*dv;
-            } else if( member( j ) ){
-              net += xc*( dv*mAdv( j )/pl.mSum );
+          const Vector u = P/M;
+          const double e = E/M - 0.5*u.length2();
+          eMin = std::min( eMin, e );
+          hMax = std::max( hMax, e + 0.5*( u - uB ).length2() );
+        };
+        forJoined( c, [&]( int k ){
+          if( member[k] ){
+            const double* x = &XL[k*nF];
+            const double* q = &src[k*nF];
+            const double* a = &UA[k*nF];
+            see( x[fM], Vector( x[fP] - q[fP], x[fP + 1] - q[fP + 1], x[fP + 2] - q[fP + 2] ), x[fE] - q[fE] );
+            if( !waited[k] ){
+              see( x[fM], Vector( x[fP], x[fP + 1], x[fP + 2] ), x[fE] );
+              see( a[fM], Vector( a[fP], a[fP + 1], a[fP + 2] ), a[fE] );
             }
-          } else {                                            // c takes its neighbours'
-            if( c == j ){
-              for( CellIterator it2( c - IntVector( 1, 1, 1 ), c + IntVector( 2, 2, 2 ) ); !it2.done(); it2++ ){
-                const IntVector k = *it2;
-                if( k != c && member( k ) ){
-                  net += spec( k, dX, XL )*( -dv*mAdv( k )/pl.mSum );
-                }
+          }
+        });
+        eMin -= margin;
+        hMax += margin;
+
+        //  a field combination linear in U that must stay >= 0
+        const int nH = (int)hits[i].size();
+        std::vector<const double*> A( nH );
+        for( int n = 0; n < nH; n++ ){
+          A[n] = aOf( hits[i][n], i );
+        }
+        const double u2 = uB.length2();
+        auto inFrame = [&]( const double* U ) -> double { // total energy in c's frame
+          return U[fE] - ( uB.x()*U[fP] + uB.y()*U[fP + 1] + uB.z()*U[fP + 2] ) + 0.5*u2*U[fM];
+        };
+        auto keepPositive = [&]( auto && L ){
+          const double q0 = std::max( L( B ), 0.0 );
+          double down = 0.0;
+          for( int n = 0; n < nH; n++ ){
+            down += std::min( L( A[n] ), 0.0 );
+          }
+          if( down < 0.0 && q0 + down < 0.0 ){
+            const double r = ( 1.0 - 1.0e-12 )*q0/( -down );
+            for( int n = 0; n < nH; n++ ){
+              if( L( A[n] ) < 0.0 ){
+                share[hits[i][n]] = std::min( share[hits[i][n]], r );
               }
-            } else if( member( j ) ){
-              net -= spec( j, dX, XL )*( -dv*mAdv( j )/pl.mSum );
             }
           }
+        };
+        for( int a = 0; a < nS; a++ ){
+          keepPositive( [&]( const double* U ) -> double { return U[fQ + a]; } );
         }
-        return net;
-      };
+        //  mass, less the transported species: the closure species'
+        keepPositive( [&]( const double* U ) -> double {
+          double r = U[fM];
+          for( int a = 0; a < nS; a++ ){
+            r -= U[fQ + a];
+          }
+          return r;
+        } );
+        keepPositive( [&]( const double* U ) -> double { return hMax*U[fM] - inFrame( U ); } );
+        //  the volume (mass times specific volume): a trade can bring mass and take volume.  A cell
+        //  with 1.4 % room between two torn voids was left with less than none (S7/q2, 2026-12-24)
+        keepPositive( [&]( const double* U ) -> double { return U[fV]; } );
 
-      //  3) the Lagrangian part.  The cut cell's own change in the Lagrangian
-      //  phase, its momentum source S (pressure and wall force, viscous, wall
-      //  shear, gravity: accumulateMomentumSourceSinks, already times dt), the
-      //  kinetic energy S gave it, kS = (|P_L|^2 - |P_L - S|^2)/(2 m_L), and its
-      //  pressure work W (accumulateEnergySourceSinks, cutGasWork_CC), is part of
-      //  its update as the face fluxes are: Colella et al. (2006) and every
-      //  moving-boundary cut-cell method since (Day et al. 2022, Bennett et al.
-      //  2018) stabilize the whole divergence, wall pressure and its work
-      //  included.  Kept whole while the flux part above hands (1 - kappa') of the
-      //  advected change on, a force on a small cell had to be balanced by kappa'
-      //  of the advection that answers it, so its velocity ran ~1/kappa off
-      //  (fsiTests/smallcell R4_flat, room 0.109: per step S/m -6.7, advected
-      //  +94, redistributed -87 m/s, u -1449 m/s under +100 above; the panel tip,
-      //  -757 m/s and 178 K at 459 us), and the work alone did the same to the
-      //  energy (hot/cold odd-even cells, the panel's upstream face at 160 us).
-      //  Relaxed toward the neighbourhood like the flux part, with two
-      //  differences:
-      //  - the room the gas had when the force and the work acted, the
-      //    start-of-step room kappa = 1 - s (Day et al. use alpha^n): with the
-      //    end-of-step room a cell a fast surface closes handed its push and
-      //    compression work to its neighbours, gas flowed into it and was
-      //    squeezed cold (C6 wedge front, [108,0]: 138 K at step 2);
-      //  - blended by Colella's 1 - kappa.  The smooth weight 1 - k(kappa),
-      //    k = 3r^2 - 2r^3, r = 2 kappa (Schneiders et al. 2013, eqs. 43-44),
-      //    leaves cells of room >= 1/2 alone and moved the coarse-grid wall
-      //    shear less (n4: +1.5/+1.9 points at 5.7/9.5 deg against +4.2/+5.5),
-      //    but it kept the medium cells' (room 0.3-0.5) steady odd-even pattern
-      //    (R8_room40: dT 126 against 78 K) and a hotter panel root (110 against
-      //    83 K).  With 1 - kappa every wall-shear and C6 offset falls with
-      //    refinement (n16 within 1.3 points of HEAD; C6 p2/p1 error
-      //    3.6/2.3/2.0% against HEAD's 3.2/2.1/1.9%; fsiTests/smallcell,
-      //    MORNING_2026-12-15.md).
-      //  Same members, positivity scale theta and shares (gas mass after the
-      //  advection) as the flux part.
-      auto lagrangianPart = [&]( const IntVector & j, auto && L ) {
-        auto net = L( j )*0.0;
-        for( CellIterator it( j - IntVector( 1, 1, 1 ), j + IntVector( 2, 2, 2 ) ); !it.done(); it++ ){
-          const IntVector c = *it;
-          Plan pl;
-          if( !plan( c, pl ) ){
-            continue;
+        //  the coldest: E' - |P'|^2/(2 M) - eMin M >= 0, concave in U.  c's state is an
+        //  average (weights lam) of the states UB + a A/lam, one per trade, so it holds
+        //  if each of them holds
+        double red = 0.0;
+        std::vector<double> lam( nH, 0.0 );
+        for( int n = 0; n < nH; n++ ){
+          const double* a = A[n];
+          const Vector  pA( a[fP] - uB.x()*a[fM], a[fP + 1] - uB.y()*a[fM], a[fP + 2] - uB.z()*a[fM] );
+          lam[n] = std::max( 0.0, eMin*a[fM] - inFrame( a ) ) + 0.5*pA.length2()/mB;
+          red   += lam[n];
+        }
+        if( red > 0.0 ){
+          const double g0 = std::max( 0.0, inFrame( B ) - eMin*B[fM] );
+          double sum = 0.0;
+          for( int n = 0; n < nH; n++ ){
+            lam[n] = lam[n]/red + 1.0e-3/nH;
+            sum   += lam[n];
           }
-          Plan pn = pl;
-          pn.kappa  = roomN( c );
-          const double b = 1.0 - pn.kappa;                // Colella's blend weight
-          if( !( b > 0.0 ) ){
-            continue;
-          }
-          pn.wSumNC = 0.0;
-          for( CellIterator it2( c - IntVector( 1, 1, 1 ), c + IntVector( 2, 2, 2 ) ); !it2.done(); it2++ ){
-            if( member( *it2 ) ){
-              pn.wSumNC += roomN( *it2 );
+          for( int n = 0; n < nH; n++ ){
+            const double* a = A[n];
+            const double  l = lam[n]/sum;
+            const double  am = a[fM]/l;
+            const Vector  ap( ( a[fP] - uB.x()*a[fM] )/l, ( a[fP + 1] - uB.y()*a[fM] )/l, ( a[fP + 2] - uB.z()*a[fM] )/l );
+            const double  ae = inFrame( a )/l - eMin*am;
+            //  ( g0 + x ae )( mB + x am ) - x^2 |ap|^2/2 >= 0
+            const double q2 = ae*am - 0.5*ap.length2();
+            const double q1 = g0*am + ae*mB;
+            const double q0 = g0*mB;
+            if( mB + am > 0.0 && q2 + q1 + q0 >= 0.0 ){
+              continue;                                // the set is convex: holds for all x <= 1
             }
-          }
-          if( !( pn.wSumNC > 0.0 ) ){
-            continue;
-          }
-          const auto d = ( L( c ) - dNCflux( c, pn, L )*( pn.kappa*vol ) )*( b*thetaFor( c, pl, delta( c, pl, fM ) ) );
-          if( c == j ){
-            net -= d;
-          } else if( member( j ) ){
-            net += d*( mAdv( j )/pl.mSum );
+            double x = 0.0;
+            if( q0 > 0.0 ){
+              const double root = std::sqrt( std::max( 0.0, q1*q1 - 4.0*q2*q0 ) );
+              const double q    = -0.5*( q1 + ( ( q1 >= 0.0 ) ? root : -root ) );
+              const double x1   = ( q  != 0.0 ) ? q0/q : 2.0;
+              const double x2   = ( q2 != 0.0 ) ? q/q2 : 2.0;
+              x = 1.0;
+              if( x1 > 0.0 ){
+                x = std::min( x, x1 );
+              }
+              if( x2 > 0.0 ){
+                x = std::min( x, x2 );
+              }
+            }
+            share[hits[i][n]] = std::min( share[hits[i][n]], ( 1.0 - 1.0e-12 )*x );
           }
         }
-        return net;
-      };
-      auto lagP = [&]( const IntVector & c ){ return momSrc[c]; };
-      auto lagE = [&]( const IntVector & c ){
-        const double kS = 0.5*( momL[c].length2() - ( momL[c] - momSrc[c] ).length2() )/std::max( massL[c], minMass );
-        return kS + workCut[c];
-      };
+      }
 
+      //__________________________________
+      //  the new state of the patch's cells
       CCVariable<double> mass_adv, int_eng_adv, sp_vol_adv;
       CCVariable<Vector> mom_adv;
       new_dw->getModifiable( mass_adv,    lb->mass_advLabel,   indx, patch );
       new_dw->getModifiable( mom_adv,     lb->mom_advLabel,    indx, patch );
       new_dw->getModifiable( int_eng_adv, lb->eng_advLabel,    indx, patch );
       new_dw->getModifiable( sp_vol_adv,  lb->sp_vol_advLabel, indx, patch );
+      std::vector< CCVariable<double> > q_adv( nS );
+      for( int a = 0; a < nS; a++ ){
+        new_dw->getModifiable( q_adv[a], species[a].tvar->var_adv, indx, patch );
+      }
+      std::vector<double> net( nF );
       for( CellIterator iter = patch->getCellIterator(); !iter.done(); iter++ ){
-        const IntVector j = *iter;
-        const double nM = netInto( j, fM, xM );
-        const Vector nP = netInto( j, fP, xP ) + lagrangianPart( j, lagP );
-        const double nV = netInto( j, fV, xV );
-        const double nE = netInto( j, fE, xE ) + lagrangianPart( j, lagE );
-        if( nM == 0.0 && nP == Vector( 0.0, 0.0, 0.0 ) && nV == 0.0 && nE == 0.0 ){
+        const IntVector c = *iter;
+        const int i = id( c );
+        if( hits[i].empty() && !waited[i] ){
           continue;                                    // untouched (no cut cell near): bits kept
         }
-        const double E_adv = int_eng_adv[j] + 0.5*mom_adv[j].length2()/std::max( mass_adv[j], minMass );
-        mass_adv[j]   += nM;
-        mom_adv[j]    += nP;
-        sp_vol_adv[j] += nV;
-        const double E_new = E_adv + nE;
-        int_eng_adv[j] = E_new - 0.5*mom_adv[j].length2()/std::max( mass_adv[j], minMass );
+        for( int f = 0; f < nF; f++ ){
+          net[f] = UB[i*nF + f] - UA[i*nF + f];
+        }
+        for( int f = 0; f < nF; f++ ){                  // its sources that waited, taken now
+          net[f] += later[i*nF + f];
+        }
+        for( int j : hits[i] ){
+          const double* a = aOf( j, i );
+          for( int f = 0; f < nF; f++ ){
+            net[f] += share[j]*a[f];
+          }
+        }
+        const double E_new = int_eng_adv[c] + 0.5*mom_adv[c].length2()/std::max( mass_adv[c], minMass ) + net[fE];
+        mass_adv[c]   += net[fM];
+        mom_adv[c]    += Vector( net[fP], net[fP + 1], net[fP + 2] );
+        sp_vol_adv[c] += net[fV];
+        int_eng_adv[c] = E_new - 0.5*mom_adv[c].length2()/std::max( mass_adv[c], minMass );
+        for( int a = 0; a < nS; a++ ){
+          q_adv[a][c] += net[fQ + a];
+        }
       }
+    }  // ICE matls
+  }  // patches
+}
 
-      int idx = 0;
+/* _____________________________________________________________________
+ Task:      SPICE::cutWallPlanes
+ Purpose:   FSPICE: the wall seen by each gas cell in or next to a cut cell, for the
+            face values of CutWallFit.h.
+ A cut cell sees its own surface piece.  An uncut cell sees the pieces of its 3x3x3
+ block that face it: the one nearest to its centre, averaged with those turned the
+ same way (weight: area / offset^2), so the plane depends neither on the loop order
+ nor on the patches.  No fit where the gas slips along the wall or takes no heat from
+ it (no viscosity or conductivity: SPICE::interfaceShear and interfaceConduction are
+ off), and none at a face-aligned wall, which cuts no cell.
+ _____________________________________________________________________  */
+bool SPICE::cutWallFitOn() const
+{
+  if( !( d_useCentralUpwind && d_ktFaceVel && d_ktInterfaceDA && d_ice->d_with_mpm ) ){
+    return false;
+  }
+  ICEMaterial* gasMatl = (ICEMaterial*) m_materialManager->getMaterial( "ICE", 0 );
+  return gasMatl->isDynViscosityDefined() && gasMatl->getThermalConductivity() != 0.0;
+}
+
+void SPICE::scheduleCutWallPlanes( SchedulerP           & sched,
+                                   const PatchSet       * patches,
+                                   const MaterialSubset * ice_mss,
+                                   const MaterialSubset * mpm_mss,
+                                   const MaterialSet    * all_matls )
+{
+  if( !cutWallFitOn() ){
+    return;
+  }
+  printSchedule( patches, m_spice_tasks, " SPICE::scheduleCutWallPlanes" );
+  Task* t = scinew Task( "SPICE::cutWallPlanes", this, &SPICE::cutWallPlanes );
+  t->requiresVar( Task::NewDW, Slb->solidVolFracP_CCLabel, ice_mss, m_gac, 1 );
+  t->requiresVar( Task::NewDW, Slb->surfaceAreaN_CCLabel,  ice_mss, m_gac, 1 );
+  t->requiresVar( Task::NewDW, Slb->surfacePlane_CCLabel,  ice_mss, m_gac, 1 );
+  t->requiresVar( Task::NewDW, lb->vel_CCLabel,            mpm_mss, m_gac, 1 );
+  t->requiresVar( Task::NewDW, lb->temp_CCLabel,           mpm_mss, m_gac, 1 );
+  t->requiresVar( Task::NewDW, lb->vol_frac_CCLabel,       mpm_mss, m_gac, 1 );
+  t->computesVar( Slb->cutWallNormal_CCLabel, ice_mss );
+  t->computesVar( Slb->cutWallPlane_CCLabel,  ice_mss );
+  t->computesVar( Slb->cutWallVel_CCLabel,    ice_mss );
+  t->computesVar( Slb->cutWallTemp_CCLabel,   ice_mss );
+  sched->addTask( t, patches, all_matls );
+}
+
+void SPICE::cutWallPlanes( const ProcessorGroup *,
+                           const PatchSubset    * patches,
+                           const MaterialSubset * /*matls*/,
+                           DataWarehouse        * /*old_dw*/,
+                           DataWarehouse        * new_dw )
+{
+  const Level* level = getLevel( patches );
+  IntVector loI, hiI;
+  level->findInteriorCellIndexRange( loI, hiI );
+  const IntVector periodic = level->getPeriodicBoundaries();
+  const int indx = m_materialManager->getMaterial( "ICE", 0 )->getDWIndex();
+  const unsigned int numMPM = m_materialManager->getNumMatls( "MPM" );
+
+  for( int p = 0; p < patches->size(); p++ ){
+    const Patch* patch = patches->get( p );
+    printTask( patches, patch, m_spice_tasks, "SPICE::cutWallPlanes" );
+    const Vector dx = patch->dCell();
+
+    constCCVariable<double> s, plane;
+    constCCVariable<Vector> areaN;
+    new_dw->get( s,     Slb->solidVolFracP_CCLabel, indx, patch, m_gac, 1 );
+    new_dw->get( areaN, Slb->surfaceAreaN_CCLabel,  indx, patch, m_gac, 1 );
+    new_dw->get( plane, Slb->surfacePlane_CCLabel,  indx, patch, m_gac, 1 );
+    std::vector< constCCVariable<Vector> > velS( numMPM );
+    std::vector< constCCVariable<double> > tempS( numMPM ), vfS( numMPM );
+    for( unsigned int i = 0; i < numMPM; i++ ){
+      const int mi = m_materialManager->getMaterial( "MPM", i )->getDWIndex();
+      new_dw->get( velS[i],  lb->vel_CCLabel,      mi, patch, m_gac, 1 );
+      new_dw->get( tempS[i], lb->temp_CCLabel,     mi, patch, m_gac, 1 );
+      new_dw->get( vfS[i],   lb->vol_frac_CCLabel, mi, patch, m_gac, 1 );
+    }
+    CCVariable<Vector> wallN, wallVel;
+    CCVariable<double> wallPlane, wallTemp;
+    new_dw->allocateAndPut( wallN,     Slb->cutWallNormal_CCLabel, indx, patch );
+    new_dw->allocateAndPut( wallPlane, Slb->cutWallPlane_CCLabel,  indx, patch );
+    new_dw->allocateAndPut( wallVel,   Slb->cutWallVel_CCLabel,    indx, patch );
+    new_dw->allocateAndPut( wallTemp,  Slb->cutWallTemp_CCLabel,   indx, patch );
+    wallN.initialize( Vector( 0.0, 0.0, 0.0 ) );
+    wallPlane.initialize( 0.0 );
+    wallVel.initialize( Vector( 0.0, 0.0, 0.0 ) );
+    wallTemp.initialize( 0.0 );
+
+    auto solidShare = [&]( const IntVector & b ) -> double {
+      double vf = 0.0;
+      for( unsigned int i = 0; i < numMPM; i++ ){
+        vf += vfS[i][b];
+      }
+      return vf;
+    };
+    //  a cell the surface cuts, with one surface piece
+    auto piece = [&]( const IntVector & b ) -> bool {
+      for( int k = 0; k < 3; k++ ){
+        if( periodic[k] == 0 && ( b[k] < loI[k] || b[k] >= hiI[k] ) ){
+          return false;
+        }
+      }
+      return s[b] > 0.0 && s[b] < 1.0 && areaN[b].length2() > 0.0 && solidShare( b ) > 0.0;
+    };
+
+    for( CellIterator iter = patch->getCellIterator(); !iter.done(); iter++ ){
+      const IntVector c = *iter;
+      if( !( s[c] < 1.0 ) ){
+        continue;
+      }
+      const bool own = piece( c );
+      if( s[c] > 0.0 && !own ){                     // two surfaces in one cell: no single wall
+        continue;
+      }
+      //  the plane of piece b seen from c's centre
+      auto planeFrom = [&]( const IntVector & b, const Vector & n ) -> double {
+        const Vector xb( ( b.x() - c.x() )*dx.x(), ( b.y() - c.y() )*dx.y(), ( b.z() - c.z() )*dx.z() );
+        return plane[b] + Dot( n, xb );
+      };
+      const IntVector one( 1, 1, 1 );
+      const IntVector l = own ? c : c - one;
+      const IntVector h = own ? c + one : c + one + one;
+      double dMin = std::numeric_limits<double>::max();
+      Vector nMin( 0.0, 0.0, 0.0 );
+      if( !own ){
+        for( CellIterator it( l, h ); !it.done(); it++ ){
+          if( piece( *it ) ){
+            const Vector n = areaN[*it]*( 1.0/areaN[*it].length() );
+            const double d = planeFrom( *it, n );
+            if( d > 0.0 && d < dMin ){
+              dMin = d;
+              nMin = n;
+            }
+          }
+        }
+        if( !( nMin.length2() > 0.0 ) ){
+          continue;
+        }
+      }
+      double wSum = 0.0, dSum = 0.0, tSum = 0.0, vfSum = 0.0;
+      Vector nSum( 0.0, 0.0, 0.0 ), uSum( 0.0, 0.0, 0.0 );
+      for( CellIterator it( l, h ); !it.done(); it++ ){
+        const IntVector b = *it;
+        if( !piece( b ) ){
+          continue;
+        }
+        const double A = areaN[b].length();
+        const Vector n = areaN[b]*( 1.0/A );
+        const double d = planeFrom( b, n );
+        if( !own && !( d > 0.0 && Dot( n, nMin ) > 0.0 ) ){
+          continue;
+        }
+        const IntVector o = b - c;
+        const double w = own ? 1.0 : A*CutWallFit::share( o );
+        wSum += w;
+        nSum += n*w;
+        dSum += d*w;
+        for( unsigned int i = 0; i < numMPM; i++ ){
+          const double wS = w*vfS[i][b]/solidShare( b );
+          uSum  += velS[i][b]*wS;
+          tSum  += tempS[i][b]*wS;
+          vfSum += wS;
+        }
+      }
+      const double nLen = nSum.length();
+      if( !( wSum > 0.0 && nLen > 0.0 ) ){
+        continue;
+      }
+      wallN[c]     = nSum*( 1.0/nLen );
+      wallPlane[c] = dSum/nLen;
+      wallVel[c]   = uSum*( 1.0/vfSum );
+      wallTemp[c]  = tSum/vfSum;
+      //  Is the surface around c this plane?  Every cell full of gas lies before it and
+      //  every cell full of solid behind it.  At a corner, where they do not, a plane
+      //  would stand for a wall that is not there: no fit (R5_faceV, over the plate's
+      //  corner: 540 K in gas that comes in at 332 K).
+      for( CellIterator it( c - one, c + one + one ); !it.done(); it++ ){
+        const IntVector b = *it;
+        bool inside = b != c;
+        for( int k = 0; k < 3; k++ ){
+          inside = inside && ( periodic[k] != 0 || ( b[k] >= loI[k] && b[k] < hiI[k] ) );
+        }
+        if( !inside ){
+          continue;
+        }
+        const Vector x( ( b.x() - c.x() )*dx.x(), ( b.y() - c.y() )*dx.y(), ( b.z() - c.z() )*dx.z() );
+        const double d = wallPlane[c] - Dot( wallN[c], x );
+        if( ( !( s[b] > 0.0 ) && !( d > 0.0 ) ) || ( !( s[b] < 1.0 ) && !( d < 0.0 ) ) ){
+          wallN[c] = Vector( 0.0, 0.0, 0.0 );
+          break;
+        }
+      }
+    }
+  }  // patches
+}
+
+/* _____________________________________________________________________
+ Task:      SPICE::cutInflowBC
+ Purpose:   the gas a boundary condition prescribes on a domain face the solid
+            cuts (FSPICE).  A prescribed density (an inflow) is the gas's own;
+            an extra cell's rho_CC is gas mass over cell volume, so beside a cut
+            cell it is that density times the cell's gas room, with the gas's own
+            specific volume.  Beside a cell that holds no gas (solid, or nearly
+            covered) nothing flows in, and the extra cell keeps the interior
+            cell's placeholder state, as a zero-gradient face does.  The room and
+            the classes are computeCentralFluxes', so the inflow follows the
+            surface as it moves.
+            Without it the extra cell holds a full cell of gas on top of the
+            solid's volume, and the inflow's velocity shears the placeholder gas
+            of a solid row.  Faces no solid cuts keep their bits.
+ _____________________________________________________________________  */
+void SPICE::scheduleCutInflowBC( SchedulerP        & sched,
+                                 const PatchSet    * patches,
+                                 const MaterialSet * ice_matls )
+{
+  if( !d_cutRedistribute ){
+    return;
+  }
+  printSchedule( patches, m_spice_tasks, " SPICE::scheduleCutInflowBC" );
+  Task* t = scinew Task( "SPICE::cutInflowBC", this, &SPICE::cutInflowBC );
+  t->requiresVar( Task::NewDW, Slb->solidVolFracP_CCLabel,  m_gn, 0 );
+  t->requiresVar( Task::NewDW, Slb->cutRoomNext_CCLabel,    m_gn, 0 );
+  t->requiresVar( Task::NewDW, Slb->cutRedistClass_CCLabel, m_gn, 0 );
+  t->modifiesVar( lb->rho_CCLabel );
+  t->modifiesVar( lb->sp_vol_CCLabel );
+  t->modifiesVar( lb->temp_CCLabel );
+  t->modifiesVar( lb->vel_CCLabel );
+  for( auto& model : d_ice->d_models ){
+    FluidsBasedModel* fb_model = dynamic_cast<FluidsBasedModel*>( model );
+    if( fb_model ){
+      for( auto& tvar : fb_model->d_transVars ){
+        t->modifiesVar( tvar->var, tvar->matls );
+      }
+    }
+  }
+  sched->addTask( t, patches, ice_matls );
+}
+
+void SPICE::cutInflowBC( const ProcessorGroup *,
+                         const PatchSubset    * patches,
+                         const MaterialSubset * /*matls*/,
+                         DataWarehouse        * /*old_dw*/,
+                         DataWarehouse        * new_dw )
+{
+  for( int p = 0; p < patches->size(); p++ ){
+    const Patch* patch = patches->get( p );
+    printTask( patches, patch, m_spice_tasks, "SPICE::cutInflowBC" );
+    if( !patch->hasBoundaryFaces() ){
+      continue;
+    }
+    const IntVector lo = patch->getCellLowIndex();
+    const IntVector hi = patch->getCellHighIndex();
+    auto inPatch = [&]( const IntVector & c ) -> bool {
+      return c.x() >= lo.x() && c.y() >= lo.y() && c.z() >= lo.z() &&
+             c.x() <  hi.x() && c.y() <  hi.y() && c.z() <  hi.z();
+    };
+    std::vector<Patch::FaceType> bf;
+    patch->getBoundaryFaces( bf );
+
+    for( unsigned int m = 0; m < m_materialManager->getNumMatls( "ICE" ); m++ ){
+      const int indx = m_materialManager->getMaterial( "ICE", m )->getDWIndex();
+
+      constCCVariable<double> s, roomNext, cls;
+      new_dw->get( s,        Slb->solidVolFracP_CCLabel,  indx, patch, m_gn, 0 );
+      new_dw->get( roomNext, Slb->cutRoomNext_CCLabel,    indx, patch, m_gn, 0 );
+      new_dw->get( cls,      Slb->cutRedistClass_CCLabel, indx, patch, m_gn, 0 );
+
+      CCVariable<double> rho_CC, sp_vol_CC, temp_CC;
+      CCVariable<Vector> vel_CC;
+      new_dw->getModifiable( rho_CC,    lb->rho_CCLabel,    indx, patch );
+      new_dw->getModifiable( sp_vol_CC, lb->sp_vol_CCLabel, indx, patch );
+      new_dw->getModifiable( temp_CC,   lb->temp_CCLabel,   indx, patch );
+      new_dw->getModifiable( vel_CC,    lb->vel_CCLabel,    indx, patch );
+
+      std::vector< CCVariable<double>* > scalars;
       for( auto& model : d_ice->d_models ){
         FluidsBasedModel* fb_model = dynamic_cast<FluidsBasedModel*>( model );
         if( !fb_model ){
           continue;
         }
         for( auto& tvar : fb_model->d_transVars ){
-          const VarLabel* dLabel = d_cutDeltaTvarLabels.at( idx++ );
-          if( !tvar->matls->contains( indx ) ){
-            continue;
-          }
-          constCCVariable<double> dQ, qL;
-          CCVariable<double>      q_adv;
-          new_dw->get( dQ, dLabel,               indx, patch, m_gac, 2 );
-          new_dw->get( qL, tvar->var_Lagrangian, indx, patch, m_gac, 2 );
-          new_dw->getModifiable( q_adv, tvar->var_adv, indx, patch );
-          auto fQ = [&]( const IntVector & c ){ return dQ[c]; };
-          auto xQ = [&]( const IntVector & c ){ return qL[c]; };
-          for( CellIterator iter = patch->getCellIterator(); !iter.done(); iter++ ){
-            const IntVector j = *iter;
-            q_adv[j] += netInto( j, fQ, xQ );
+          if( tvar->matls->contains( indx ) ){
+            scalars.push_back( scinew CCVariable<double>() );
+            new_dw->getModifiable( *scalars.back(), tvar->var, indx, patch );
           }
         }
+      }
+
+      for( const Patch::FaceType face : bf ){
+        const IntVector outward = patch->faceDirection( face );
+        const int numChildren   = patch->getBCDataArray( face )->getNumberChildren( indx );
+
+        for( int child = 0; child < numChildren; child++ ){
+          double rhoIn = -9.0;
+          std::string bc_kind = "NotSet";
+          Iterator bound_ptr;
+          const bool found = getIteratorBCValueBCKind<double>( patch, face, child, "Density", indx,
+                                                               rhoIn, bound_ptr, bc_kind );
+          if( !found || bc_kind != "Dirichlet" ){
+            continue;
+          }
+          for( bound_ptr.reset(); !bound_ptr.done(); bound_ptr++ ){
+            const IntVector ec = *bound_ptr;
+            const IntVector c  = ec - outward;
+            if( !inPatch( c ) || !( s[c] > 0.0 ) ){
+              continue;                              // no solid: the prescribed state
+            }
+            if( cls[c] >= 0.5 ){                     // gas flows in through the open part
+              rho_CC[ec]    = roomNext[c]*rhoIn;
+              sp_vol_CC[ec] = 1.0/rhoIn;
+            } else {                                 // no gas beside this face
+              rho_CC[ec]    = rho_CC[c];
+              sp_vol_CC[ec] = sp_vol_CC[c];
+              temp_CC[ec]   = temp_CC[c];
+              vel_CC[ec]    = vel_CC[c];
+              for( auto* q : scalars ){
+                (*q)[ec] = (*q)[c];
+              }
+            }
+          }
+        }
+      }
+      for( auto* q : scalars ){
+        delete q;
       }
     }  // ICE matls
   }  // patches
@@ -7256,6 +8990,27 @@ void SPICE::pitchBlend(const ProcessorGroup  *,
   }  // patch loop
 }
 
+//  The least gas a cell holds at either end of the step (roomEnd: predictCutRoom), k=0
+//  values: the cells the solid is in at some time of the step do not iterate.
+//    A full cell the surface enters in the step has lost the swept room's gas at its end;
+//  iterated, that mass filled the whole cell again: 7 % under in pressure in the cell in
+//  front of a piston, each time its face crossed into one (200 m/s, 2026-12-24).
+static void pitchLeastGas( const Patch                   * patch,
+                           const constCCVariable<double> & vol_frac,
+                           const constCCVariable<double> & roomEnd,
+                           const bool                      isMoving,
+                           CCVariable<double>            & leastGas )
+{
+  leastGas.copyData( vol_frac );
+  if( !isMoving ){
+    return;
+  }
+  for( CellIterator iter = patch->getCellIterator(); !iter.done(); iter++ ){
+    const IntVector& c = *iter;
+    leastGas[c] = std::min( vol_frac[c], roomEnd[c] );
+  }
+}
+
 /* _____________________________________________________________________
  Task:      SPICE::pitchResidual
  Purpose:   PITCH sub-graph, after conservedtoPrimitive_Vars: residual =
@@ -7294,15 +9049,21 @@ void SPICE::pitchResidual(const ProcessorGroup  *,
       new_dw->get( rho_new,  lb->rho_CCLabel,  indx, patch, m_gn,0 );
       new_dw->get( temp_new, lb->temp_CCLabel, indx, patch, m_gn,0 );
 
-      constCCVariable<double> vol_frac;
+      constCCVariable<double> vol_frac, roomEnd;
+      CCVariable<double> leastGas;
       if( d_ice->d_with_mpm ){
         pNewDW->get( vol_frac, lb->vol_frac_CCLabel, indx, patch, m_gn,0 );
+        if( d_ktInterfaceDA ){
+          pNewDW->get( roomEnd, Slb->cutRoomEnd_CCLabel, indx, patch, m_gn,0 );
+        }
+        new_dw->allocateTemporary( leastGas, patch );
+        pitchLeastGas( patch, vol_frac, roomEnd, d_ktInterfaceDA, leastGas );
       }
 
       for(CellIterator iter = patch->getCellIterator(); !iter.done(); iter++){
         IntVector c = *iter;
 
-        if( d_ice->d_with_mpm && vol_frac[c] < fSolid ){
+        if( d_ice->d_with_mpm && leastGas[c] < fSolid ){
           continue;
         }
 
@@ -7324,7 +9085,7 @@ template<class T>
 static void pitchRestoreSolidCells( const Patch                  * patch,
                                      const VarLabel               * label,
                                      const int                      indx,
-                                     const constCCVariable<double>& vol_frac,
+                                     const CCVariable<double>     & leastGas,
                                      const double                   fSolid,
                                      DataWarehouse                * pOldDW,
                                      DataWarehouse                * subOldDW )
@@ -7339,7 +9100,7 @@ static void pitchRestoreSolidCells( const Patch                  * patch,
 
   for( CellIterator iter = patch->getExtraCellIterator(); !iter.done(); iter++ ){
     const IntVector& c = *iter;
-    if( vol_frac[c] < fSolid ){
+    if( leastGas[c] < fSolid ){
       q[c] = q_n[c];
     }
   }
@@ -7351,8 +9112,8 @@ static void pitchRestoreSolidCells( const Patch                  * patch,
  Task:      SPICE::pitchRestartSolidCells
  Purpose:   FSPICE only.  Before each outer iteration, reset the ICE
             material's rho/temp/sp_vol/vel and transported variables in
-            solid and cut cells (gas vol_frac < 1 - solidCellFrac, k=0 value) of the
-            sub OldDW to their time-n values.
+            solid and cut cells (gas vol_frac < 1 - solidCellFrac at either end of
+            the step, k=0 value) of the sub OldDW to their time-n values.
  _____________________________________________________________________  */
 void SPICE::pitchRestartSolidCells( const PatchSubset    * patches,
                                    const MaterialSubset * ice_mss,
@@ -7370,13 +9131,19 @@ void SPICE::pitchRestartSolidCells( const PatchSubset    * patches,
     for( int m = 0; m < ice_mss->size(); m++ ){
       const int indx = ice_mss->get(m);
 
-      constCCVariable<double> vol_frac;   // k=0 value, fixed for the step
+      constCCVariable<double> vol_frac, roomEnd;   // k=0 values, fixed for the step
       pNewDW->get( vol_frac, lb->vol_frac_CCLabel, indx, patch, Ghost::None, 0 );
+      if( d_ktInterfaceDA ){
+        pNewDW->get( roomEnd, Slb->cutRoomEnd_CCLabel, indx, patch, Ghost::None, 0 );
+      }
+      CCVariable<double> leastGas;
+      subOldDW->allocateTemporary( leastGas, patch );
+      pitchLeastGas( patch, vol_frac, roomEnd, d_ktInterfaceDA, leastGas );
 
-      pitchRestoreSolidCells<double>( patch, lb->rho_CCLabel,    indx, vol_frac, fSolid, pOldDW, subOldDW );
-      pitchRestoreSolidCells<double>( patch, lb->temp_CCLabel,   indx, vol_frac, fSolid, pOldDW, subOldDW );
-      pitchRestoreSolidCells<double>( patch, lb->sp_vol_CCLabel, indx, vol_frac, fSolid, pOldDW, subOldDW );
-      pitchRestoreSolidCells<Vector>( patch, lb->vel_CCLabel,    indx, vol_frac, fSolid, pOldDW, subOldDW );
+      pitchRestoreSolidCells<double>( patch, lb->rho_CCLabel,    indx, leastGas, fSolid, pOldDW, subOldDW );
+      pitchRestoreSolidCells<double>( patch, lb->temp_CCLabel,   indx, leastGas, fSolid, pOldDW, subOldDW );
+      pitchRestoreSolidCells<double>( patch, lb->sp_vol_CCLabel, indx, leastGas, fSolid, pOldDW, subOldDW );
+      pitchRestoreSolidCells<Vector>( patch, lb->vel_CCLabel,    indx, leastGas, fSolid, pOldDW, subOldDW );
 
       //  The pressure too (press matl).  The gas's EqPress pressure follows
       //  from its restored state, but in a solid cell EqPress returns
@@ -7386,7 +9153,7 @@ void SPICE::pitchRestartSolidCells( const PatchSubset    * patches,
       //  cell pressure and collapsed it to zero on unloading).
       if( m == 0 ){
         const int press_indx = d_ice->d_press_matl->get(0);
-        pitchRestoreSolidCells<double>( patch, lb->press_CCLabel, press_indx, vol_frac, fSolid, pOldDW, subOldDW );
+        pitchRestoreSolidCells<double>( patch, lb->press_CCLabel, press_indx, leastGas, fSolid, pOldDW, subOldDW );
       }
 
       for( auto& model : d_ice->d_models ){
@@ -7394,7 +9161,7 @@ void SPICE::pitchRestartSolidCells( const PatchSubset    * patches,
         if( fb_model ){
           for( auto& tvar : fb_model->d_transVars ){
             if( tvar->matls->contains(indx) ){
-              pitchRestoreSolidCells<double>( patch, tvar->var, indx, vol_frac, fSolid, pOldDW, subOldDW );
+              pitchRestoreSolidCells<double>( patch, tvar->var, indx, leastGas, fSolid, pOldDW, subOldDW );
             }
           }
         }
@@ -7473,6 +9240,7 @@ SPICE::pitchOuterLoop( const ProcessorGroup * pg,
     // FSPICE the MPM materials must not get temp_CC/vel_CC/mach computed.
     d_ice->scheduleConservedtoPrimitive_Vars(  d_pitchSched, level->eachPatch(),
                                         ice_mss, ice_matls, "afterAdvection" );
+    scheduleCutInflowBC(               d_pitchSched, level->eachPatch(), ice_matls );
     schedulePitchResidual(             d_pitchSched, level,  ice_matls );
     d_pitchSched->compile();
     d_recompilePitchSched = false;

@@ -27,6 +27,8 @@
 #define UINTAH_SPICE_H
 
 // Advector.h must be included before ApplicationCommon.h (see ICE.h).
+#include <algorithm>
+#include <cstdlib>
 #include <CCA/Components/ICE/Advection/Advector.h>
 #include <CCA/Components/Application/ApplicationCommon.h>
 
@@ -217,6 +219,34 @@ ______________________________________________________________________*/
                                        const MaterialSet   * ice_matls );
     bool cutRedistributeOn() const { return d_cutRedistribute; }
 
+    //  FSPICE: an inflow's prescribed gas on domain faces the solid cuts, after
+    //  ICE::conservedtoPrimitive_Vars (cutInflowBC)
+    void scheduleCutInflowBC( SchedulerP        &,
+                              const PatchSet    *,
+                              const MaterialSet * ice_matls );
+
+    //  FSPICE: the wall each gas cell near a cut cell sees, for the quadratic wall
+    //  fit of the face values (Core/CutWallFit.h)
+    bool cutWallFitOn() const;
+    void scheduleCutWallPlanes( SchedulerP          &,
+                                const PatchSet      *,
+                                const MaterialSubset* ice_mss,
+                                const MaterialSubset* mpm_mss,
+                                const MaterialSet   * all_matls );
+    void cutWallPlanes( const ProcessorGroup *,
+                        const PatchSubset    * patches,
+                        const MaterialSubset *,
+                        DataWarehouse        *,
+                        DataWarehouse        * new_dw );
+    void scheduleCutWallGas( SchedulerP       &,
+                             const PatchSet   *,
+                             const MaterialSet* ice_matls );
+    void cutWallGas( const ProcessorGroup *,
+                     const PatchSubset    * patches,
+                     const MaterialSubset *,
+                     DataWarehouse        * old_dw,
+                     DataWarehouse        * new_dw );
+
     //__________________________________
     //  P I M P L E   outer loop (sub-scheduler)
     void schedulePitchCopyModelSources( SchedulerP        & sched,
@@ -263,6 +293,13 @@ ______________________________________________________________________*/
                                 const MaterialSubset *,
                                 DataWarehouse        *,
                                 DataWarehouse        * );
+
+    //  FSPICE: each cell's gas room at the end of the step, from the surface's motion
+    void predictCutRoom( const ProcessorGroup *,
+                         const PatchSubset    * patches,
+                         const MaterialSubset *,
+                         DataWarehouse        * old_dw,
+                         DataWarehouse        * new_dw );
 
     void computeCentralFluxes( const ProcessorGroup *,
                                const PatchSubset    *,
@@ -339,6 +376,12 @@ ______________________________________________________________________*/
                                  DataWarehouse        *,
                                  DataWarehouse        * );
 
+    void cutInflowBC( const ProcessorGroup *,
+                      const PatchSubset    * patches,
+                      const MaterialSubset * matls,
+                      DataWarehouse        *,
+                      DataWarehouse        * );
+
     void redistributeCutCells( const ProcessorGroup *,
                                const PatchSubset    * patches,
                                const MaterialSubset * matls,
@@ -398,6 +441,9 @@ ______________________________________________________________________*/
       IntVector  hi;
       IntVector  periodic;
       const AT * open{nullptr};   // ktOpen_FC (MPM materials only), else nullptr
+      //  FSPICE: the gas velocity at face R from the quadratic wall fit; false where
+      //  no cut surface is near
+      const std::function<bool(const IntVector &, double &)> * wallFit{nullptr};
     };
 
     template<class AT>
@@ -458,6 +504,15 @@ ______________________________________________________________________*/
 
     Ghost::GhostType  m_gn  = Ghost::None;
     Ghost::GhostType  m_gac = Ghost::AroundCells;
+    const int         m_nRedistGhost = 6;   // ghost layers of redistributeCutCells: a cell's trades, their neighbours' trades and bounds, what is asked of these
+    //  FSPICE: how much a cut cell's gas belongs to its neighbours' rather than being a
+    //  cell of its own: 1 below 5% room, 0 from 10% on, linear between.  An explicit step
+    //  cannot carry the forces and the work of a few percent of a cell on that gas alone,
+    //  so this part of them waits (cutDeferred*) until the gas is shared with the
+    //  neighbours (redistributeCutCells)
+    static double sharedPart( const double room ){
+      return std::min( 1.0, std::max( 0.0, ( 0.1 - room )/0.05 ) );
+    }
     const int         m_nCutGhost = 4;   // ghost layers of the cut-cell classification inputs (computeCentralFluxes)
 
     //__________________________________
@@ -474,7 +529,7 @@ ______________________________________________________________________*/
     //  MPM materials exist; the default then is donorAcceptor (see problemSetup).
     double d_ktSolidCellFrac{1.0e-3};   // <solidCellFrac>: MPM solid vol-fraction above which a cell counts as solid (KT off on its faces)
     bool   d_ktInterfaceDA{false};      // <interfaceTransport> donorAcceptor: no-penetration gas transport at gas/solid faces
-    double d_ktCoveredSolid{0.9};       // solid fraction (solidVolFracP_CC) at or above which a cell counts as covered by the solid
+    double d_ktCoveredSolid{0.99};       // solid fraction (solidVolFracP_CC) at or above which a cell counts as covered by the solid
 
     //  KT with MPM materials: the MPM materials' vol_frac in the pressure
     //  equation keeps a SecondOrder advector (the KT one is for the gas only)

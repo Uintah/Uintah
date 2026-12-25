@@ -26,6 +26,7 @@
 #define UINTAH_SPICE_CENTRAL_UPWIND_ADVECTOR_H
 
 #include <CCA/Components/ICE/Advection/Advector.h>
+#include <CCA/Components/SPICE/Core/CutWallFit.h>
 #include <CCA/Components/SPICE/Core/CentralUpwind.h>
 #include <CCA/Ports/DataWarehouse.h>
 #include <Core/Disclosure/TypeDescription.h>
@@ -145,6 +146,33 @@ namespace Uintah {
       d_solidFrac  = solidFrac;
     };
 
+    //  FSPICE: the following advectQ calls are for species: what a cell beside the
+    //  surface keeps of them stays within the range of its neighbours
+    void setKeepSpeciesInRange( const bool on ){ d_keepSpeciesInRange = on; };
+
+    //  setWallFit: the quadratic wall fit (CutWallFit.h) of the gas's Lagrangian state
+    //  on the faces daReconFace_FC marks 2 or 3, after setCentralFluxes, setWallStencil
+    //  and inFluxOutFluxVolume.  setFitQuantity, before each advectQ: what it carries.
+    //  'none' (the species) keeps the donor's own value on a face marked 2 and the
+    //  reconstructed one on a 3.
+    enum class FitQuantity { none, velocity, totalEnergy, scalar };
+    void setWallFit( const CutWallFit*                fit,
+                     const constSFCXVariable<Vector>* faceCentroidX,
+                     const constSFCYVariable<Vector>* faceCentroidY,
+                     const constSFCZVariable<Vector>* faceCentroidZ,
+                     const CCVariable<double>       & int_eng,
+                     const CCVariable<Vector>       & mom,
+                     const CCVariable<double>       & mass,
+                     const CCVariable<Vector>       * velWall,
+                     const CCVariable<double>       * heatWall,
+                     DataWarehouse                  * new_dw,
+                     const Patch                    * patch );
+    void setFitQuantity( const FitQuantity what, const CCVariable<double>* scalarWall = nullptr )
+    {
+      d_fitQuantity = what;
+      d_scalarWall  = scalarWall;
+    };
+
   private:
 
     centralUpwind::Limiter d_limiter{ centralUpwind::Limiter::vanAlbada };
@@ -188,8 +216,32 @@ namespace Uintah {
     const SFCYVariable<double>* d_reconFaceY{ nullptr };
     const SFCZVariable<double>* d_reconFaceZ{ nullptr };
     const CCVariable<double>*   d_solidFrac{ nullptr };
+    bool                        d_keepSpeciesInRange{ false };
+
+    // Set by setWallFit() / setFitQuantity()
+    const CutWallFit*                d_wallFit{ nullptr };
+    const constSFCXVariable<Vector>* d_faceCenX{ nullptr };
+    const constSFCYVariable<Vector>* d_faceCenY{ nullptr };
+    const constSFCZVariable<Vector>* d_faceCenZ{ nullptr };
+    const CCVariable<Vector>*        d_velWall{ nullptr };
+    const CCVariable<double>*        d_heatWall{ nullptr };
+    const CCVariable<double>*        d_scalarWall{ nullptr };
+    FitQuantity                      d_fitQuantity{ FitQuantity::none };
+    CCVariable<Vector>               d_fitVel;       // the gas's velocity and heat per unit mass
+    CCVariable<double>               d_fitHeat;
+    CCVariable<double>               d_fitShare;     // the share of the fit a cell sends out
+
+    template<class T>
+      T fitSide( const CCVariable<T>& q, const CCVariable<T>& wall, const double out, const IntVector& c, const IntVector& other,
+                 const int dir, const IntVector& f, const double side ) const;
+    void fitFace( const CCVariable<double>& q, const CCVariable<double>& mass, const IntVector& P, const IntVector& N,
+                  const int dir, double& qOwn, double& qNei ) const;
+    void fitFace( const CCVariable<Vector>& q, const CCVariable<double>& mass, const IntVector& P, const IntVector& N,
+                  const int dir, Vector& qOwn, Vector& qNei ) const;
 
     void checkNoRefluxing( const advectVarBasket* vb ) const;
+
+    double shareLeaving( const CCVariable<double>& mass, const IntVector& c ) const;
 
     template<class T>
       void advectQ_massSpecific( const CCVariable<T>&   q_CC,

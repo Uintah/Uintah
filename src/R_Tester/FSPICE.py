@@ -11,7 +11,7 @@ the_dir = "%s/%s" % ( getInputsDir(),"FSPICE" )
 #  FSPICE: SPICE gas coupled to MPM solids.  The inputs are short versions of
 #  the FSPICE verification runs: each header gives the full run and its exact
 #  or reference solution.  "fspice" tests have a deformable MPM solid,
-#  "rfspice" tests a rigid one.  Opt run times are 5-60 s each.
+#  "rfspice" tests a rigid one.  Opt run times are 5-60 s each, 1-8 s for ONE_RULE_*.
 
 #______________________________________________________________________
 #  Test syntax: ( "folder name", "input file", # processors, "OS", ["flags1","flag2",...])
@@ -74,9 +74,52 @@ SMALL_CUT_CELLS = [ ("cutCellFloorFastFlow",  "cutCellFloorFastFlow.ups",  6, "A
                     ("openingSliver",         "openingSliver.ups",         4, "ALL", ["exactComparison", "no_dbg"])
                   ]
 
+#  one rule of the cut cells each, on walls that do not move: 1-4 s in the optimized build,
+#  3-35 s in debug.  Each header says what the rule is, what went wrong without it and where to look
+ONE_RULE_STATIC  = [ ("restingCutRow",          "restingCutRow.ups",          1, "ALL", ["exactComparison"]),
+                     ("flowPastSlivers",        "flowPastSlivers.ups",        1, "ALL", ["exactComparison"]),
+                     ("speciesOverCutRow",      "speciesOverCutRow.ups",      1, "ALL", ["exactComparison"]),
+                     ("contactOverCutRow",      "contactOverCutRow.ups",      1, "ALL", ["exactComparison"]),
+                     ("shockOverCutRow",        "shockOverCutRow.ups",        1, "ALL", ["exactComparison"]),
+                     ("flowStoppedOverCutRow",  "flowStoppedOverCutRow.ups",  1, "ALL", ["exactComparison"]),
+                     ("detonationOverCutRow",   "detonationOverCutRow.ups",   1, "ALL", ["exactComparison"]),
+                     ("inletOverCutRow",        "inletOverCutRow.ups",        1, "ALL", ["exactComparison"]),
+                     ("shockOverCylinder",      "shockOverCylinder.ups",      1, "ALL", ["exactComparison"]),
+                     ("speciesOverWall45",      "speciesOverWall45.ups",      1, "ALL", ["exactComparison"]),
+                     ("viscousWall45",          "viscousWall45.ups",          1, "ALL", ["exactComparison"]),
+                     ("warmGasColdWall45",      "warmGasColdWall45.ups",      1, "ALL", ["exactComparison"]),
+                     ("hotGasColdWall45",       "hotGasColdWall45.ups",       1, "ALL", ["exactComparison"]),
+                     ("coolGasWall45",          "coolGasWall45.ups",          1, "ALL", ["exactComparison"]),
+                     ("shockAlongTiltedWall",   "shockAlongTiltedWall.ups",  1, "ALL", ["exactComparison"]),
+                     ("gasBehindATiltedSheet",  "gasBehindATiltedSheet.ups", 1, "ALL", ["exactComparison"])
+                   ]
+
+#  one rule each for walls that move, open and close cells, or deform: 1-8 s in the optimized
+#  build, 5-85 s in debug
+ONE_RULE_MOVING  = [ ("recedingTiltedWall",     "recedingTiltedWall.ups",     1, "ALL", ["exactComparison"]),
+                     ("fastRecedingWall",       "fastRecedingWall.ups",       1, "ALL", ["exactComparison"]),
+                     ("coldWallClosesCells",    "coldWallClosesCells.ups",    1, "ALL", ["exactComparison"]),
+                     ("inletOverOpeningCell",   "inletOverOpeningCell.ups",   1, "ALL", ["exactComparison"]),
+                     ("plateCarriedByTheGas",   "plateCarriedByTheGas.ups",   1, "ALL", ["exactComparison"]),
+                     ("fastRing",               "fastRing.ups",               1, "ALL", ["exactComparison"]),
+                     ("restingSoftWall",        "restingSoftWall.ups",        1, "ALL", ["exactComparison"]),
+                     ("filmHeldByGas",          "filmHeldByGas.ups",          1, "ALL", ["exactComparison"]),
+                     ("closingTube",            "closingTube.ups",            1, "ALL", ["exactComparison"]),
+                     ("tubeClosesFully",        "tubeClosesFully.ups",        1, "ALL", ["exactComparison"]),
+                     ("fourCellGrain",          "fourCellGrain.ups",          1, "ALL", ["exactComparison"]),
+                     ("plateOverPatchFace",     "plateOverPatchFace.ups",     1, "ALL", ["exactComparison"]),
+                     ("burningCutSurface",      "burningCutSurface.ups",      1, "ALL", ["exactComparison"]),
+                     ("plateOverPatchCorner",   "plateOverPatchCorner.ups",   1, "ALL", ["exactComparison"]),
+                     ("blocksPulledApart",      "blocksPulledApart.ups",      1, "ALL", ["exactComparison"]),
+                     ("blocksPulledFast",       "blocksPulledFast.ups",       1, "ALL", ["exactComparison"]),
+                     ("crackOpensFast",         "crackOpensFast.ups",         1, "ALL", ["exactComparison"]),
+                     ("plateCarriedAlongALine", "plateCarriedAlongALine.ups", 1, "ALL", ["exactComparison"]),
+                     ("ringUncoversCells",      "ringUncoversCells.ups",     1, "ALL", ["exactComparison"])
+                   ]
+
 DEBUGTESTS   = []
 
-NIGHTLYTESTS = ALIGNED_WALLS + CUT_WALLS + DEFORMABLE + SMALL_CUT_CELLS
+NIGHTLYTESTS = ALIGNED_WALLS + CUT_WALLS + DEFORMABLE + SMALL_CUT_CELLS + ONE_RULE_STATIC + ONE_RULE_MOVING
 
 #__________________________________
 #__________________________________
@@ -91,7 +134,7 @@ ADDTL_PATH=[]           # preprocessing cmd path.  It can be an absolute or rela
 #__________________________________
 # The following list is parsed by the local RT script
 # and allows the user to select the tests to run
-#LIST: ALIGNED_WALLS BUILDBOTTESTS CUT_WALLS DEBUGTESTS DEFORMABLE LOCALTESTS NIGHTLYTESTS SMALL_CUT_CELLS STATIC_SMOKETESTS
+#LIST: ALIGNED_WALLS BUILDBOTTESTS CUT_WALLS DEBUGTESTS DEFORMABLE LOCALTESTS NIGHTLYTESTS ONE_RULE_MOVING ONE_RULE_STATIC SMALL_CUT_CELLS STATIC_SMOKETESTS
 #__________________________________
 
 
@@ -105,6 +148,10 @@ def getTestList(me) :
     TESTS = DEFORMABLE
   elif me == "SMALL_CUT_CELLS":
     TESTS = SMALL_CUT_CELLS
+  elif me == "ONE_RULE_STATIC":
+    TESTS = ONE_RULE_STATIC
+  elif me == "ONE_RULE_MOVING":
+    TESTS = ONE_RULE_MOVING
   elif me == "DEBUGTESTS":
     TESTS = DEBUGTESTS
   elif me == "LOCALTESTS":

@@ -556,6 +556,8 @@ FSPICE::scheduleTimeAdvance(const LevelP& inlevel, SchedulerP& sched)
     d_ice->scheduleUpdateVolumeFraction(      sched, ice_level,   press_matl,
                                                                   all_matls);
 
+    d_spice->scheduleCutWallPlanes( sched, ice_patches, ice_mss, mpm_mss, all_matls );      // the wall fit's planes (CutWallFit.h)
+
     d_spice->scheduleComputeVel_FC(             sched, ice_patches, ice_mss,
                                                                   mpm_mss,
                                                                   press_matl,
@@ -706,6 +708,8 @@ FSPICE::scheduleTimeAdvance(const LevelP& inlevel, SchedulerP& sched)
   if( d_mpm->flags->d_computeScaleFactor ){
     d_mpm->scheduleComputeParticleScaleFactor(sched, mpm_patches, mpm_matls);
   }
+  //  where the surface stands at the end of the step (redistributeCutCells)
+  scheduleComputeSolidVolFracNext(            sched, mpm_patches, ice_mss, mpm_mss, all_matls );
 
   for (int l = 0; l < inlevel->getGrid()->numLevels(); l++) {
     const LevelP& ice_level = inlevel->getGrid()->getLevel(l);
@@ -721,6 +725,7 @@ FSPICE::scheduleTimeAdvance(const LevelP& inlevel, SchedulerP& sched)
 
     d_ice->scheduleConservedtoPrimitive_Vars(sched, ice_patches,ice_mss,
                                                     ice_matls,"afterAdvection");
+    d_spice->scheduleCutInflowBC(              sched, ice_patches, ice_matls );
 
     if( d_spice->d_pitchOuter > 1 ){
       d_spice->schedulePitchOuterLoop(        sched, ice_level );
@@ -893,6 +898,10 @@ void FSPICE::pitchFrozenSolidRequires( Task* t )
     const MaterialSubset* ice_mss = m_materialManager->allMaterials("ICE")->getUnion();
     t->requiresVar( Task::NewDW, Slb->solidVolFracP_CCLabel,  ice_mss, Ghost::None, 0 );
     t->requiresVar( Task::NewDW, Slb->solidInteriorP_CCLabel, ice_mss, Ghost::None, 0 );
+    t->requiresVar( Task::NewDW, Slb->heldGas_CCLabel,        ice_mss, Ghost::None, 0 );
+    if( d_spice->cutRedistributeOn() ){
+      t->requiresVar( Task::NewDW, Slb->solidVolFracNext_CCLabel, ice_mss, Ghost::None, 0 );
+    }
     //  step A: the face pressures' open-part centroids, read only inside the
     //  sub-graph (no main-graph task holds them, so they were scrubbed)
     t->requiresVar( Task::NewDW, Slb->gasFaceCentroid_FCXLabel, ice_mss, Ghost::None, 0 );
@@ -960,23 +969,6 @@ namespace {
     //  3dRDE the y- inflow piled into that layer and burned there.)
     const double rInterior = 0.05;
 
-    //  the sample grid of a cell whose 8 nodal values r straddle 1/2:
-    //  directions along which r varies get samples, constant ones one
-    auto sampleCounts = []( const double r[2][2][2], int kd[3] ){
-      bool active[3];
-      active[0] = std::fabs(r[1][0][0]-r[0][0][0]) + std::fabs(r[1][1][0]-r[0][1][0]) +
-                  std::fabs(r[1][0][1]-r[0][0][1]) + std::fabs(r[1][1][1]-r[0][1][1]) > 1e-9;
-      active[1] = std::fabs(r[0][1][0]-r[0][0][0]) + std::fabs(r[1][1][0]-r[1][0][0]) +
-                  std::fabs(r[0][1][1]-r[0][0][1]) + std::fabs(r[1][1][1]-r[1][0][1]) > 1e-9;
-      active[2] = std::fabs(r[0][0][1]-r[0][0][0]) + std::fabs(r[1][0][1]-r[1][0][0]) +
-                  std::fabs(r[0][1][1]-r[0][1][0]) + std::fabs(r[1][1][1]-r[1][1][0]) > 1e-9;
-      const int nActive = (int)active[0] + (int)active[1] + (int)active[2];
-      const int kAct    = ( nActive <= 1 ) ? 64 : ( nActive == 2 ) ? 16 : 8;
-      for( int d = 0; d < 3; d++ ){
-        kd[d] = active[d] ? kAct : 1;
-      }
-    };
-
     for( CellIterator iter = patch->getExtraCellIterator(); !iter.done(); iter++ ){
       const IntVector c = *iter;
       double r[2][2][2];
@@ -1000,27 +992,71 @@ namespace {
         solidFrac[c] = 0.0;
         continue;
       }
-      int kd[3];
-      sampleCounts( r, kd );
-      int inside = 0;
-      for( int a = 0; a < kd[0]; a++ ){
-        const double x = (a + 0.5)/kd[0];
-        for( int b = 0; b < kd[1]; b++ ){
-          const double y = (b + 0.5)/kd[1];
-          for( int e = 0; e < kd[2]; e++ ){
-            const double z = (e + 0.5)/kd[2];
-            const double f =
-              r[0][0][0]*(1-x)*(1-y)*(1-z) + r[1][0][0]*x*(1-y)*(1-z) +
-              r[0][1][0]*(1-x)*y*(1-z)     + r[0][0][1]*(1-x)*(1-y)*z +
-              r[1][1][0]*x*y*(1-z)         + r[1][0][1]*x*(1-y)*z     +
-              r[0][1][1]*(1-x)*y*z         + r[1][1][1]*x*y*z;
-            if( f > iso ){
-              inside++;
-            }
+      //  The nodal volume r does not fall linearly across a surface: for a flat
+      //  one at the signed distance d (cells, + inside) from the node,
+      //  r = 1/2 + d - d|d|/2.  Interpolated as it is, the 1/2 contour sat up to
+      //  0.07 cell off, by where the surface stood in its cell: a shallow wall came
+      //  out wavy (its slope 33-48% off at 1:6 to 1:20, whatever the particles) and
+      //  a moving one crossed each cell unevenly.  So the distance is
+      //  interpolated, which puts a flat surface where it is, and the solid part
+      //  along the axis the surface crosses most squarely is exact (the interpolant
+      //  is linear there), sampled along the others.
+      double d[2][2][2];
+      double slope[3] = { 0.0, 0.0, 0.0 };
+      for( int i = 0; i < 2; i++ ){
+        for( int j = 0; j < 2; j++ ){
+          for( int k = 0; k < 2; k++ ){
+            const double q = std::min( 0.5, std::fabs( r[i][j][k] - iso ) );
+            //  (the slope of the root is infinite at a node a cell or more from the
+            //  surface: round-off of 1e-16 in r there made 1e-8 of a cell)
+            const double left = 1.0 - 2.0*q;
+            const double a = ( left > 1.0e-12 ) ? 1.0 - std::sqrt( left ) : 1.0;
+            d[i][j][k] = ( r[i][j][k] > iso ) ? a : -a;
           }
         }
       }
-      solidFrac[c] = (double)inside/(double)( kd[0]*kd[1]*kd[2] );
+      for( int i = 0; i < 2; i++ ){
+        for( int j = 0; j < 2; j++ ){
+          slope[0] += std::fabs( d[1][i][j] - d[0][i][j] );
+          slope[1] += std::fabs( d[i][1][j] - d[i][0][j] );
+          slope[2] += std::fabs( d[i][j][1] - d[i][j][0] );
+        }
+      }
+      const int m  = ( slope[0] >= slope[1] && slope[0] >= slope[2] ) ? 0 : ( slope[1] >= slope[2] ) ? 1 : 2;
+      const int t1 = ( m + 1 )%3;
+      const int t2 = ( m + 2 )%3;
+      const int k1 = ( slope[t1] > 1.0e-9 ) ? 16 : 1;
+      const int k2 = ( slope[t2] > 1.0e-9 ) ? 16 : 1;
+      double part = 0.0;
+      for( int a = 0; a < k1; a++ ){
+        for( int b = 0; b < k2; b++ ){
+          const double w1 = ( a + 0.5 )/k1;
+          const double w2 = ( b + 0.5 )/k2;
+          double f[2];
+          for( int e = 0; e < 2; e++ ){                    // the two ends along axis m
+            f[e] = 0.0;
+            for( int i = 0; i < 2; i++ ){
+              for( int j = 0; j < 2; j++ ){
+                int n[3];
+                n[m]  = e;
+                n[t1] = i;
+                n[t2] = j;
+                f[e] += d[n[0]][n[1]][n[2]]*( i ? w1 : 1.0 - w1 )*( j ? w2 : 1.0 - w2 );
+              }
+            }
+          }
+          if( f[0] > 0.0 && f[1] > 0.0 ){
+            part += 1.0;
+          } else if( f[0] > 0.0 || f[1] > 0.0 ){
+            part += std::max( f[0], f[1] )/std::fabs( f[1] - f[0] );
+          }
+        }
+      }
+      part /= (double)( k1*k2 );
+      //  less solid, or less room, than round-off and the smallest sample of
+      //  one part in 256 is none: a face-aligned surface cuts no cell
+      const double least = 1.0/256.0;
+      solidFrac[c] = ( part < least ) ? 0.0 : ( part > 1.0 - least ) ? 1.0 : part;
     }
   }
 }
@@ -1040,10 +1076,10 @@ namespace {
 //  domain faces the node lies on, any BC type; equals MPMICE's 8*NC_CCweight
 //  on Symmetric faces).  It is 1 inside the solid
 //  whatever its compression, 1/2 at a face-aligned surface, 0 in the gas.
-//  The solid fraction of a cell is the part of it where the trilinear
-//  interpolant of r exceeds 1/2, sampled only in cells whose 8 nodes
-//  straddle 1/2.  Face-aligned wall: 0 in the gas-side cell, 1 in the first
-//  wall cell; a surface receding by d is placed within ~0.07 cell.
+//  The solid fraction of a cell is the part of it inside the surface, found
+//  from the signed distances r stands for (sharpSolidFraction), only in cells
+//  whose 8 nodes straddle 1/2.  Face-aligned wall: 0 in the gas-side cell, 1 in
+//  the first wall cell; a flat surface that moves is placed where it is.
 //
 //  solidInteriorP_CC (1 = inside the solid) marks cells whose 8 nodes all
 //  hold r >= 0.05: surface nodes (1/2) and corner nodes (1/8) count, the GIMP
@@ -1066,8 +1102,11 @@ void FSPICE::scheduleComputeSolidVolFracP( SchedulerP           & sched,
 
   t->requiresVar( Task::NewDW, Mlb->gVolumeLabel,    mpm_matls,          Ghost::AroundCells, 1 );
 
+  t->requiresVar( Task::OldDW, Ilb->vol_frac_CCLabel, ice_matls,          Ghost::None, 0 );
+
   t->computesVar( Slb->solidVolFracP_CCLabel,  ice_matls );
   t->computesVar( Slb->solidInteriorP_CCLabel, ice_matls );
+  t->computesVar( Slb->heldGas_CCLabel,        ice_matls );
 
   sched->addTask(t, patches, all_matls);
 }
@@ -1091,6 +1130,20 @@ void FSPICE::computeSolidVolFracP( const ProcessorGroup *,
     new_dw->allocateAndPut( solidFrac, Slb->solidVolFracP_CCLabel,  iceIndx, patch );
     new_dw->allocateAndPut( interior,  Slb->solidInteriorP_CCLabel, iceIndx, patch );
 
+    //  the gas each cell held when its press_CC was solved
+    CCVariable<double> heldGas;
+    new_dw->allocateAndPut( heldGas, Slb->heldGas_CCLabel, iceIndx, patch );
+    heldGas.initialize( 0.0 );
+    const unsigned int numICE = m_materialManager->getNumMatls( "ICE" );
+    for(unsigned int m = 0; m < numICE; m++){
+      constCCVariable<double> gasFrac;
+      old_dw->get( gasFrac, Ilb->vol_frac_CCLabel, m_materialManager->getMaterial( "ICE", m )->getDWIndex(),
+                   patch, Ghost::None, 0 );
+      for( CellIterator it = patch->getExtraCellIterator(); !it.done(); it++ ){
+        heldGas[*it] += gasFrac[*it];
+      }
+    }
+
     //  nodal solid volume fraction
     NCVariable<double> rNode;
     new_dw->allocateTemporary( rNode, patch, Ghost::AroundCells, 1 );
@@ -1105,6 +1158,240 @@ void FSPICE::computeSolidVolFracP( const ProcessorGroup *,
         if( n.x() >= gVolume.getLowIndex().x() && n.y() >= gVolume.getLowIndex().y() && n.z() >= gVolume.getLowIndex().z() &&
             n.x() <  gVolume.getHighIndex().x() && n.y() <  gVolume.getHighIndex().y() && n.z() <  gVolume.getHighIndex().z() ){
           rNode[n] += gVolume[n];
+        }
+      }
+    }
+    sharpSolidFraction( patch, rNode, solidFrac, interior );
+  }  // patches
+}
+
+//______________________________________________________________________
+//  Tasks:  FSPICE::computeSolidVolumeNext, FSPICE::computeSolidVolFracNext
+//  The solid fraction of each cell at the end of the step, by computeSolidVolFracP's
+//  method from the particles where this step has moved them: the solidVolFracP_CC the
+//  next step will compute.  The gas transport works with a prediction of the room
+//  (the surface's velocity times its area); where the sampled surface ends up
+//  elsewhere (at corners, as a surface crosses into a cell) the gas left in a cell
+//  does not fill the room it finds there, a false compression of up to the ratio of
+//  the two.  SPICE::redistributeCutCells settles the difference with the neighbours.
+//  Two tasks: the particles' volume at the nodes, as MPM's interpolateParticlesToGrid
+//  will put it there, then the fraction (it needs the neighbour patches' nodes).
+//  Which particles a patch knows was decided where they started the step.  Every
+//  particle now in one of its cells started within a cell of it (a step moves a
+//  particle less than a cell), on any side: with the linear functions MPM itself asks
+//  for the layer on the low sides only (AroundNodes, 1), and a particle that left the
+//  next patch through its low face was counted by no one (a plate carried toward -x over
+//  a patch face: 5 m/s and 1.2 kPa beside it), so these tasks ask for a cell all around
+//  (stepParticleLayer).  The linear functions weight the corners of the particle's own
+//  cell: each patch sums its cells' corners and the nodes add up the cells around them
+//  (as initCornerVolumes).  Functions that reach further (gimp, cpdi) come with two
+//  layers, half a cell more than they reach: directly at the nodes.
+void FSPICE::stepParticleLayer( Ghost::GhostType & gp, int & ngp ) const
+{
+  d_mpm->getParticleGhostLayer( gp, ngp );
+  if( ngp < 2 ){
+    gp  = Ghost::AroundCells;
+    ngp = 1;
+  }
+}
+
+void FSPICE::scheduleComputeSolidVolFracNext( SchedulerP           & sched,
+                                              const PatchSet       * patches,
+                                              const MaterialSubset * ice_matls,
+                                              const MaterialSubset * mpm_matls,
+                                              const MaterialSet    * all_matls )
+{
+  if( !d_spice->cutRedistributeOn() ){
+    return;
+  }
+  printSchedule(patches, cout_doing, "FSPICE::scheduleComputeSolidVolFracNext");
+
+  //  MPM's own particle layers: Uintah keeps one set of a neighbour patch's particles
+  //  for all tasks, so a task that asks for more layers changes the sets MPM gets
+  Ghost::GhostType gp;
+  int ngp;
+  stepParticleLayer( gp, ngp );
+
+  Task* t = scinew Task("FSPICE::copyStepPositions",
+                        this, &FSPICE::copyStepPositions);
+  t->requiresVar( Task::NewDW, Mlb->pXLabel_preReloc, mpm_matls, Ghost::None, 0 );
+  t->computesVar( Slb->pXNextLabel, mpm_matls );
+  sched->addTask(t, patches, all_matls);
+
+  t = scinew Task("FSPICE::computeSolidVolumeNext",
+                  this, &FSPICE::computeSolidVolumeNext);
+  t->requiresVar( Task::OldDW, Mlb->pXLabel,                           mpm_matls, gp, ngp );
+  t->requiresVar( Task::NewDW, Slb->pXNextLabel,                       mpm_matls, gp, ngp );
+  t->requiresVar( Task::NewDW, Mlb->pVolumeLabel_preReloc,             mpm_matls, gp, ngp );
+  t->requiresVar( Task::NewDW, Mlb->pSizeLabel_preReloc,               mpm_matls, gp, ngp );
+  t->requiresVar( Task::NewDW, Mlb->pDeformationMeasureLabel_preReloc, mpm_matls, gp, ngp );
+  t->computesVar( Slb->solidVolumeNext_NCLabel, ice_matls );
+  t->computesVar( Slb->cornerVolumeNext_CCLabel, ice_matls );
+  sched->addTask(t, patches, all_matls);
+
+  t = scinew Task("FSPICE::computeSolidVolFracNext",
+                  this, &FSPICE::computeSolidVolFracNext);
+  t->requiresVar( Task::NewDW, Slb->solidVolumeNext_NCLabel, ice_matls, Ghost::AroundCells, 1 );
+  t->requiresVar( Task::NewDW, Slb->cornerVolumeNext_CCLabel, ice_matls, Ghost::AroundCells, 2 );
+  t->computesVar( Slb->solidVolFracNext_CCLabel, ice_matls );
+  sched->addTask(t, patches, all_matls);
+}
+
+//  The particles' positions at the end of the step, for the patches beside this one too.
+//  pXLabel_preReloc itself cannot be asked for there: a debug build checks a neighbour's
+//  positions against the layer its particles were in when the step began, and some have left it.
+//  (The old position plus what the particle moved is not the same number in the last digit,
+//  and the end of this step has to agree with the start of the next: 3 of 100 cracks failed.)
+void FSPICE::copyStepPositions( const ProcessorGroup *,
+                                const PatchSubset    * patches,
+                                const MaterialSubset *,
+                                DataWarehouse        * old_dw,
+                                DataWarehouse        * new_dw )
+{
+  for(int p=0;p<patches->size();p++){
+    const Patch* patch = patches->get(p);
+    printTask(patches,patch,cout_doing,"Doing copyStepPositions");
+    for(unsigned int m = 0; m < m_materialManager->getNumMatls( "MPM" ); m++){
+      const int indx = m_materialManager->getMaterial( "MPM", m )->getDWIndex();
+      ParticleSubset* pset = old_dw->getParticleSubset( indx, patch );
+      constParticleVariable<Point> px;
+      ParticleVariable<Vector>     pxNext;
+      new_dw->get( px, Mlb->pXLabel_preReloc, pset );
+      new_dw->allocateAndPut( pxNext, Slb->pXNextLabel, pset );
+      for( ParticleSubset::iterator iter = pset->begin(); iter != pset->end(); iter++ ){
+        pxNext[*iter] = px[*iter].asVector();
+      }
+    }
+  }
+}
+
+void FSPICE::computeSolidVolumeNext( const ProcessorGroup *,
+                                     const PatchSubset    * patches,
+                                     const MaterialSubset *,
+                                     DataWarehouse        * old_dw,
+                                     DataWarehouse        * new_dw )
+{
+  const int iceIndx = m_materialManager->getMaterial( "ICE", 0 )->getDWIndex();
+  Ghost::GhostType gp;
+  int ngp;
+  stepParticleLayer( gp, ngp );
+  const std::string interpType = d_mpm->flags->d_interpolator_type;
+  const bool sizeDeforms = ( interpType == "cpdi" || interpType == "fast_cpdi" || interpType == "cpti" );
+
+  for(int p=0;p<patches->size();p++){
+    const Patch* patch = patches->get(p);
+    printTask(patches,patch,cout_doing,"Doing computeSolidVolumeNext");
+
+    NCVariable<double> volNode;
+    new_dw->allocateAndPut( volNode, Slb->solidVolumeNext_NCLabel, iceIndx, patch );
+    volNode.initialize( 0.0 );
+    CCVariable<Matrix3> corner;
+    new_dw->allocateAndPut( corner, Slb->cornerVolumeNext_CCLabel, iceIndx, patch );
+    corner.initialize( Matrix3( 0.0 ) );
+    const Level* level    = patch->getLevel();
+    const bool   ownCell  = ( ngp < 2 );           // the linear functions
+    //  a neighbour across a periodic edge hands over its own positions: a domain's length off
+    IntVector loI, hiI;
+    level->findInteriorCellIndexRange( loI, hiI );
+    const IntVector periodic = level->getPeriodicBoundaries();
+    const Vector    length   = ( hiI - loI ).asVector()*patch->dCell();
+
+    ParticleInterpolator* interpolator = d_mpm->flags->d_interpolator->clone( patch );
+    std::vector<IntVector> ni( interpolator->size() );
+    std::vector<double>    S( interpolator->size() );
+
+    for(unsigned int m = 0; m < m_materialManager->getNumMatls( "MPM" ); m++){
+      MPMMaterial* mpm_matl = (MPMMaterial*) m_materialManager->getMaterial( "MPM", m );
+      if( !mpm_matl->getIsActive() ){
+        continue;
+      }
+      const int indx = mpm_matl->getDWIndex();
+      ParticleSubset* pset = old_dw->getParticleSubset( indx, patch, gp, ngp, Mlb->pXLabel );
+      constParticleVariable<Point>   pxOld;
+      constParticleVariable<Vector>  pxNext;
+      constParticleVariable<double>  pvolume;
+      constParticleVariable<Matrix3> psize, pF;
+      old_dw->get( pxOld,   Mlb->pXLabel,                           pset );
+      new_dw->get( pxNext,  Slb->pXNextLabel,                       pset );
+      new_dw->get( pvolume, Mlb->pVolumeLabel_preReloc,             pset );
+      new_dw->get( psize,   Mlb->pSizeLabel_preReloc,               pset );
+      new_dw->get( pF,      Mlb->pDeformationMeasureLabel_preReloc, pset );
+
+      for( ParticleSubset::iterator iter = pset->begin(); iter != pset->end(); iter++ ){
+        const particleIndex idx = *iter;
+        Point px = pxNext[idx].asPoint();
+        for( int k = 0; k < 3; k++ ){
+          if( periodic[k] != 0 ){
+            px(k) += length[k]*std::rint( ( pxOld[idx](k) - px(k) )/length[k] );
+          }
+        }
+        const Matrix3 size = sizeDeforms ? pF[idx]*psize[idx] : psize[idx];
+        const int NN = interpolator->findCellAndWeights( px, ni, S, size );
+        if( ownCell ){
+          const IntVector c = level->getCellIndex( px );
+          if( !patch->containsCell( c ) ){
+            continue;
+          }
+          for( int k = 0; k < NN; k++ ){
+            const IntVector o = ni[k] - c;
+            if( o.x() >= 0 && o.y() >= 0 && o.z() >= 0 && o.x() <= 1 && o.y() <= 1 && o.z() <= 1 ){
+              const int L = 4*o.x() + 2*o.y() + o.z();
+              corner[c]( L/3, L%3 ) += pvolume[idx]*S[k];
+            }
+          }
+          continue;
+        }
+        for( int k = 0; k < NN; k++ ){
+          if( patch->containsNode( ni[k] ) ){
+            volNode[ni[k]] += pvolume[idx]*S[k];
+          }
+        }
+      }
+    }
+    delete interpolator;
+  }  // patches
+}
+
+void FSPICE::computeSolidVolFracNext( const ProcessorGroup *,
+                                      const PatchSubset    * patches,
+                                      const MaterialSubset *,
+                                      DataWarehouse        *,
+                                      DataWarehouse        * new_dw )
+{
+  const int iceIndx = m_materialManager->getMaterial( "ICE", 0 )->getDWIndex();
+  for(int p=0;p<patches->size();p++){
+    const Patch* patch = patches->get(p);
+    printTask(patches,patch,cout_doing,"Doing computeSolidVolFracNext");
+
+    CCVariable<double> solidFrac, interior;
+    new_dw->allocateAndPut( solidFrac, Slb->solidVolFracNext_CCLabel, iceIndx, patch );
+    new_dw->allocateTemporary( interior, patch );
+
+    constNCVariable<double> volNode;
+    new_dw->get( volNode, Slb->solidVolumeNext_NCLabel, iceIndx, patch, Ghost::AroundCells, 1 );
+    NCVariable<double> rNode;
+    new_dw->allocateTemporary( rNode, patch, Ghost::AroundCells, 1 );
+    rNode.initialize( 0.0 );
+    const IntVector lo = volNode.getLowIndex();
+    const IntVector hi = volNode.getHighIndex();
+    for( NodeIterator it = patch->getExtraNodeIterator(1); !it.done(); it++ ){
+      const IntVector n = *it;
+      if( n.x() >= lo.x() && n.y() >= lo.y() && n.z() >= lo.z() &&
+          n.x() <  hi.x() && n.y() <  hi.y() && n.z() <  hi.z() ){
+        rNode[n] = volNode[n];
+      }
+    }
+    constCCVariable<Matrix3> corner;
+    new_dw->get( corner, Slb->cornerVolumeNext_CCLabel, iceIndx, patch, Ghost::AroundCells, 2 );
+    const IntVector cLo = corner.getLowIndex();
+    const IntVector cHi = corner.getHighIndex();
+    for( NodeIterator it( rNode.getLowIndex(), rNode.getHighIndex() ); !it.done(); it++ ){
+      const IntVector n = *it;
+      for( int L = 0; L < 8; L++ ){
+        const IntVector c = n - IntVector( L/4, ( L/2 )%2, L%2 );
+        if( c.x() >= cLo.x() && c.y() >= cLo.y() && c.z() >= cLo.z() &&
+            c.x() <  cHi.x() && c.y() <  cHi.y() && c.z() <  cHi.z() ){
+          rNode[n] += corner[c]( L/3, L%3 );
         }
       }
     }
@@ -1526,7 +1813,15 @@ void FSPICE::computeSurfaceGeometry( const ProcessorGroup *,
       }
       const double cFit = 0.5*( ga + gb );
       nrm[c] = Vector( bestN[0], bestN[1], bestN[2] );
-      pln[c] = ( fitError( cFit ) <= fitError( bestC ) ) ? cFit : bestC;
+      //  The fit lines pieces up, it does not overrule what the cell holds: it moves the
+      //  plane by at most half the cell's own gas, or solid, part.  (Beside a bump in a soft
+      //  surface it moved the plane out of a cell with 10 % room, and the face to the gas at
+      //  19 bar in front of it, parallel to the surface, read shut for 30 steps and open in
+      //  the next: the cell was not filled, then crushed; S1/G1e5n64, 2026-12-24)
+      const double gasPart = 1.0 - sAt( c );
+      const double cLow    = plicOffset( bestN, L, 0.5*gasPart );
+      const double cHigh   = plicOffset( bestN, L, 0.5*( 1.0 + gasPart ) );
+      pln[c] = ( fitError( cFit ) <= fitError( bestC ) ) ? std::min( cHigh, std::max( cLow, cFit ) ) : bestC;
     }
 
     //__________________________________
@@ -1736,6 +2031,11 @@ void FSPICE::schedulePitchCopySolidVolFracP( SchedulerP        & sched,
 
   t->requiresVar( Task::ParentNewDW, Slb->solidVolFracP_CCLabel,  Ghost::None, 0 );
   t->requiresVar( Task::ParentNewDW, Slb->solidInteriorP_CCLabel, Ghost::None, 0 );
+  t->requiresVar( Task::ParentNewDW, Slb->heldGas_CCLabel,        Ghost::None, 0 );
+  if( d_spice->cutRedistributeOn() ){                    // computed only then
+    t->requiresVar( Task::ParentNewDW, Slb->solidVolFracNext_CCLabel, Ghost::None, 0 );
+    t->computesVar( Slb->solidVolFracNext_CCLabel );
+  }
   t->requiresVar( Task::ParentNewDW, Slb->gasAperture_FCXLabel,   Ghost::None, 0 );
   t->requiresVar( Task::ParentNewDW, Slb->gasAperture_FCYLabel,   Ghost::None, 0 );
   t->requiresVar( Task::ParentNewDW, Slb->gasAperture_FCZLabel,   Ghost::None, 0 );
@@ -1748,6 +2048,7 @@ void FSPICE::schedulePitchCopySolidVolFracP( SchedulerP        & sched,
   t->requiresVar( Task::ParentNewDW, Slb->solidCentroid_CCLabel,  Ghost::None, 0 );
   t->computesVar( Slb->solidVolFracP_CCLabel );
   t->computesVar( Slb->solidInteriorP_CCLabel );
+  t->computesVar( Slb->heldGas_CCLabel );
   t->computesVar( Slb->gasAperture_FCXLabel );
   t->computesVar( Slb->gasAperture_FCYLabel );
   t->computesVar( Slb->gasAperture_FCZLabel );
@@ -1776,9 +2077,11 @@ void FSPICE::pitchCopySolidVolFracP( const ProcessorGroup *,
     const Patch* patch = patches->get(p);
     for(int m=0;m<matls->size();m++){
       const int indx = matls->get(m);
-      const VarLabel* labels[3] = { Slb->solidVolFracP_CCLabel, Slb->solidInteriorP_CCLabel,
-                                    Slb->surfacePlane_CCLabel };
-      for( int l = 0; l < 3; l++ ){
+      const VarLabel* labels[5] = { Slb->solidVolFracP_CCLabel, Slb->solidInteriorP_CCLabel,
+                                    Slb->surfacePlane_CCLabel, Slb->heldGas_CCLabel,
+                                    Slb->solidVolFracNext_CCLabel };
+      const int nLabels = d_spice->cutRedistributeOn() ? 5 : 4;
+      for( int l = 0; l < nLabels; l++ ){
         constCCVariable<double> src;
         CCVariable<double>      dst;
         pNewDW->get( src, labels[l], indx, patch, Ghost::None, 0 );
@@ -1858,6 +2161,8 @@ void FSPICE::scheduleGasChainForPitch( SchedulerP   & sched,
 
   d_ice->scheduleUpdateVolumeFraction(        sched, level,       press_matl,
                                                                   all_matls);
+
+  d_spice->scheduleCutWallPlanes( sched, ice_patches, ice_mss, mpm_mss, all_matls );      // the wall fit's planes (CutWallFit.h)
 
   d_spice->scheduleComputeVel_FC(               sched, ice_patches, ice_mss,
                                                                   mpm_mss,
@@ -2378,7 +2683,7 @@ void FSPICE::scheduleComputePressure(SchedulerP& sched,
   t->requiresVar(Task::NewDW,Ilb->rho_CCLabel,        mpm_matls, gn);
   t->requiresVar(Task::NewDW,Ilb->sp_vol_CCLabel,     mpm_matls, gn);
 
-  t->requiresVar(Task::OldDW,Ilb->press_CCLabel,      press_matl, gn);
+  t->requiresVar(Task::OldDW,Ilb->press_CCLabel,      press_matl, Ghost::AroundCells, 1);   // 1: the gas around a cut cell
 
   // enclosed trace gas test for f_theta in computeEquilibrationPressure (upwind
   // transport only; donorAcceptor uses the placeholder weight instead)
@@ -2387,7 +2692,8 @@ void FSPICE::scheduleComputePressure(SchedulerP& sched,
   }
 
   // the sharp solid fraction: cells without solid take ICE's volume fractions
-  t->requiresVar(Task::NewDW,Slb->solidVolFracP_CCLabel,  ice_matls, gn);
+  t->requiresVar(Task::NewDW,Slb->solidVolFracP_CCLabel,  ice_matls, Ghost::AroundCells, 1);
+  t->requiresVar(Task::NewDW,Slb->heldGas_CCLabel,        ice_matls, Ghost::AroundCells, 1);   // whose pressure is a gas's
 
   // interfaceTransport: which cells the particles cover (trace-gas placeholder)
   if( d_spice->d_ktInterfaceDA ){
@@ -3479,6 +3785,10 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
     constCCVariable<double> solidInterior;
     constCCVariable<double> solidFracP;
     new_dw->get( solidFracP, Slb->solidVolFracP_CCLabel, iceIndx0, patch, gn, 0 );
+    constCCVariable<double> pressAround, solidAround, heldGas;
+    old_dw->get( pressAround, Ilb->press_CCLabel,          0,        patch, Ghost::AroundCells, 1 );
+    new_dw->get( solidAround, Slb->solidVolFracP_CCLabel, iceIndx0, patch, Ghost::AroundCells, 1 );
+    new_dw->get( heldGas,     Slb->heldGas_CCLabel,       iceIndx0, patch, Ghost::AroundCells, 1 );
     if( usePlaceholder ){
       new_dw->get( solidInterior, Slb->solidInteriorP_CCLabel, iceIndx0, patch, gn, 0 );
     }
@@ -3506,6 +3816,7 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
     const double phiMin = 1.0 - d_spice->d_ktCoveredSolid;   // a cut cell's smallest room
     std::vector<double> placeholder(numALLMatls, 0.0);   // placeholder weight, 0..1
     std::vector<double> rhoFrozen(numALLMatls, 0.0);     // start-of-step micro density
+    std::vector<double> rhoShare(numALLMatls, 0.0);      // micro density of the EOS share of a partly held material
 
     //  placeholder weight of an ICE matl at gas vol_frac f in a cell inside
     //  the solid: 1 at f <= traceVolFrac, 0 at f >= 10*traceVolFrac, linear
@@ -3523,8 +3834,14 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
     //  had not yet reached (behind a receding surface) put it in tension it
     //  cannot represent (UCNH: nan).
     CCVariable<double> wICE_CC;
+    CCVariable<double> wReal_CC;                   // how far the cell's gas is real gas (0: a trace)
     new_dw->allocateTemporary( wICE_CC, patch );
+    new_dw->allocateTemporary( wReal_CC, patch );
     wICE_CC.initialize( 0.0 );
+    wReal_CC.initialize( 0.0 );
+    CCVariable<int> emptyCell;                     // 1: neither gas nor solid fills the cell (below)
+    new_dw->allocateTemporary( emptyCell, patch );
+    emptyCell.initialize( 0 );
 
     //  extra cells: the solid's density there is a boundary copy, not its
     //  particles' fraction, so they keep the solid-free rule (ICE's form for real
@@ -3572,22 +3889,82 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
       //  cell pressure falls to ~1e-7 Pa, and trace gas read as filling its cell,
       //  T5 wall at 85 us)
       const double pTrace = std::max( press_new[c], press_ref );
-      double gasVolEOS = 0.0;
-      for (unsigned int m = 0; m < numALLMatls; m++) {
-        if( ice_matl[m] ){
-          const double rhoEOS = ice_matl[m]->getEOS()->computeRhoMicro( pTrace, gamma[m][c], cv[m][c],
-                                                                        Temp[m][c], rho_micro[m][c] );
-          gasVolEOS += rho_CC_old[m][c]*cell_vol/rhoEOS;
+      const bool   inner = interiorCell( c );
+      //  ... and its content at the pressure of the gas around it: the mean over the
+      //  cells of its 3x3x3 block that are at least half gas (those a cell being
+      //  uncovered fills from) and held real gas; where there is none, the pressure above.
+      //  (A gap that opens faster than gas can reach its middle is empty there, 1e-12 Pa.
+      //  Counted as gas around, it made real gas of a cell's trace, and the forces on it
+      //  left the trace at -1e18 J/kg; M4/v100, 2026-12-23)
+      double pAround = 0.0;
+      int    nAround = 0;
+      const bool heldNone = inner && heldGas[c] < 10.0*traceVolFrac;
+      auto gasVolAt = [&]( const double p ) -> double {              // the gases' volume at pressure p
+        double v = 0.0;
+        for (unsigned int m = 0; m < numALLMatls; m++) {
+          if( ice_matl[m] ){
+            v += rho_CC_old[m][c]*cell_vol/ice_matl[m]->getEOS()->computeRhoMicro( p, gamma[m][c], cv[m][c],
+                                                                                  Temp[m][c], rho_micro[m][c] );
+          }
+        }
+        return v;
+      };
+      //  an open cell with next to no gas, whatever it held before: one that gave its gas away
+      //  because the surface was about to close it, and then did not (two blocks that
+      //  bounce off each other a cell apart: 1.8e-6 kg/m3 left in a full cell, -1.5e-5 J)
+      //  Only beside a solid: elsewhere thin gas is gas at low pressure, 100 Pa ahead of a
+      //  shock, and is no cell to be filled.
+      bool thin = inner && !( solidFracP[c] > 0.0 ) && gasVolAt( pTrace ) < 10.0*traceVolFrac*cell_vol;
+      if( thin ){
+        bool besideSolid = false;
+        for( CellIterator it( c - IntVector(1,1,1), c + IntVector(2,2,2) ); !it.done(); it++ ){
+          besideSolid = besideSolid || ( interiorCell( *it ) && solidAround[*it] > 0.0 );
+        }
+        thin = besideSolid;
+      }
+      if( inner && ( solidFracP[c] > 0.0 || heldNone || thin ) ){
+        for( CellIterator it( c - IntVector(1,1,1), c + IntVector(2,2,2) ); !it.done(); it++ ){
+          const IntVector k = *it;
+          if( k != c && interiorCell( k ) && solidAround[k] <= 0.5 && heldGas[k] >= 10.0*traceVolFrac ){
+            pAround += pressAround[k];
+            nAround++;
+          }
         }
       }
+      const double pGas = ( nAround > 0 && pAround > 0.0 ) ? pAround/nAround : pTrace;
+      const double gasVolRef = gasVolAt( pGas );
+      //  interior cells: the cut-cell form wherever real gas has room; below a
+      //  room of phiMin/2 MPMICE's form (squeezing gas into the last few
+      //  percent of the cell in the cut-cell form ran the iteration to
+      //  1e16 Pa), linear in the room between phiMin/4 and phiMin/2.  Extra
+      //  cells: the solid-free rule.
+      const double room  = 1.0 - solidFracP[c];
+      //  (small cut cells are mixed with their neighbours at their end-of-step
+      //  room, and a cell the surface covers this step sends its gas away
+      //  (SPICE::computeCentralFluxes), so real gas is left in a room below
+      //  phiMin only by a surface that moved faster than predicted)
+      const double wCut  = inner ? std::min( 1.0, std::max( 0.0, ( room - 0.25*phiMin )/( 0.25*phiMin ) ) )
+                                 : std::min( 1.0, std::max( 0.0, ( 0.05 - solidFracP[c] )/0.05 ) );
       //  real gas vs trace: the share of the gas's room (1 - s, at least 5%)
       //  it fills at this pressure.  Not the share of the cell: a cut cell's
       //  old pressure is often its solid's (it was dead, trace gas, a step
       //  before), and gas at its own density in a 12% room read as 0.8% of the
       //  cell, half held, and the Newton iteration with the solid's EOS
       //  diverged (C6 wedge, copper at 4e159 Pa).
-      const double fGas  = gasVolEOS/( cell_vol*std::max( 1.0 - solidFracP[c], 0.05 ) );
-      const double wReal = std::min( 1.0, std::max( 0.0, ( fGas - traceVolFrac )/( 9.0*traceVolFrac ) ) );
+      //  So: real is what fills its room at the pressure of the gas around it (pGas).  At
+      //  the cell's own pressure, the solid's 12 MPa, gas that had just filled an uncovered
+      //  cell read as a trace and no pressure filled the cell; at 1 atm, a trace beside gas
+      //  at 14 atm read as real (the channel's detonation over a soft wall).
+      const double fGas  = gasVolRef/( cell_vol*std::max( 1.0 - solidFracP[c], 0.05 ) );
+      //  And none where the solid leaves no room (wCut): a trace inside a solid at tens
+      //  of bar would fill percents of a cell at the gas's pressure.
+      //  A cell that held none has real gas once it holds the full mark, not in part before:
+      //  gas arrives in one step, by the filling, and what is less is what the cell kept
+      //  when it closed, a millionth of the gas there was then.  (Beside a thin wake that read
+      //  as .4 real, and the forces on it left -8e-8 J: a wall receding at Mach 3)
+      const double fills = heldNone ? ( ( fGas >= 10.0*traceVolFrac ) ? 1.0 : 0.0 ) :
+                           std::min( 1.0, std::max( 0.0, ( fGas - traceVolFrac )/( 9.0*traceVolFrac ) ) );
+      const double wReal = inner ? fills*wCut : fills;
 
       //  trace gas in a cell holding solid: its volume is its EOS volume (as
       //  above), so its vol_frac stays trace for every task that reads it
@@ -3604,20 +3981,46 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
         }
         TMV_CC[c] = total_mat_vol;
       }
-      const bool   inner = interiorCell( c );
-      //  interior cells: the cut-cell form wherever real gas has room; below a
-      //  room of phiMin/2 MPMICE's form (squeezing gas into the last few
-      //  percent of the cell in the cut-cell form ran the iteration to
-      //  1e16 Pa), linear in the room between phiMin/4 and phiMin/2.  Extra
-      //  cells: the solid-free rule.
-      const double room  = 1.0 - solidFracP[c];
-      //  (small cut cells are mixed with their neighbours at their end-of-step
-      //  room, and a cell the surface covers this step sends its gas away
-      //  (SPICE::computeCentralFluxes), so real gas is left in a room below
-      //  phiMin only by a surface that moved faster than predicted)
-      const double wCut  = inner ? std::min( 1.0, std::max( 0.0, ( room - 0.25*phiMin )/( 0.25*phiMin ) ) )
-                                 : std::min( 1.0, std::max( 0.0, ( 0.05 - solidFracP[c] )/0.05 ) );
-      const double wICE  = wReal*wCut;
+      //  An empty cell: it held no real gas, none has reached it yet, and the solid in it
+      //  fills less than half: a gap or a crack that opens faster than gas can follow
+      //  (M4/v1000, S7/q2).  Every material has its own volume, together less than the cell;
+      //  there is no pressure and nothing to solve for, and SPICE::computeCentralFluxes fills
+      //  it as any cell without real gas.  (Taken as the cell's gas, as ICE's form does,
+      //  1e-12 kg/m3 of trace got the full face pressure of the gas beside it: -1e18 J/kg in
+      //  one step.)
+      if( ( heldNone || thin ) && !( fills > 0.0 ) ){
+        double solidVol = 0.0;
+        for (unsigned int m = 0; m < numALLMatls; m++) {
+          //  (its particles' volume: by its EOS at a pressure of nothing a rubber fills the
+          //  cell 15 times: a tear in the balloon S4/q4)
+          solidVol += mpm_matl[m] ? rho_CC_old[m][c]*sp_vol_CC[m][c]*cell_vol : 0.0;
+        }
+        if( solidVol < 0.5*cell_vol ){
+          emptyCell[c] = 1;
+          press_new[c] = convergence_crit;                 // the smallest pressure the solve returns
+          TMV_CC[c]    = cell_vol;
+          for (unsigned int m = 0; m < numALLMatls; m++) {
+            double pEOS, dpdrho, dpde, c2;
+            if( ice_matl[m] ){
+              rho_micro[m][c] = ice_matl[m]->getEOS()->computeRhoMicro( pTrace, gamma[m][c], cv[m][c],
+                                                                        Temp[m][c], rho_micro[m][c] );
+              ice_matl[m]->getEOS()->computePressEOS( rho_micro[m][c], gamma[m][c], cv[m][c], Temp[m][c],
+                                                      pEOS, dpdrho, dpde );
+              c2 = dpdrho + dpde*pEOS/( rho_micro[m][c]*rho_micro[m][c] );
+            } else {
+              rho_micro[m][c] = ( sp_vol_CC[m][c] > 0.0 ) ? 1.0/sp_vol_CC[m][c] : rho_micro[m][c];
+              mpm_matl[m]->getConstitutiveModel()->computePressEOSCM( rho_micro[m][c], pEOS, press_ref,
+                                                                      dpdrho, c2, mpm_matl[m], Temp[m][c] );
+            }
+            speedSound[m][c] = std::sqrt( c2 );
+            vol_frac[m][c]   = rho_CC_old[m][c]/rho_micro[m][c];
+            rho_CC_new[m][c] = rho_CC_old[m][c];
+          }
+          continue;
+        }
+      }
+      const double wICE  = inner ? wReal : wReal*wCut;
+      wReal_CC[c] = ( inner && solidFracP[c] > 0.0 ) ? wReal : 0.0;
       //  held weight of the solids: the cut-cell geometry alone (a receding
       //  surface leaves room before gas reaches it; the solid's volume is still
       //  its particles')
@@ -3686,6 +4089,10 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
       double sum;
       count           = 0;
       vector<EqPress_dbg> dbgEqPress;
+      if( emptyCell[c] == 1 ){
+        nIterations[c] = 0;
+        continue;
+      }
 
       //__________________________________
       //  Placeholder trace gas.  Trace gas (vol_frac < traceVolFrac) in a cell
@@ -3703,27 +4110,45 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
       //  So its micro density stays at its start-of-step value here; over the
       //  step it deforms with its host (host kappa, f_theta = vol_frac, below).
       //  A weight, not a switch (placeholderWeight): with weight w the matl
-      //  takes part in the pressure iteration with weight 1 - w and its micro
-      //  density is w*frozen + (1 - w)*EOS.
+      //  takes part in the pressure iteration with weight 1 - w and its volume
+      //  is w*frozen + (1 - w)*EOS.  The volume, not the micro density: a gas whose
+      //  density keeps the part w*frozen cannot expand past 1/w of its frozen volume,
+      //  so beside a solid held by the same weight no pressure filled the cell (the
+      //  tip of a rotor closing on 0.8 % room: K4/v300, 2026-12-23).  With volumes the
+      //  root is the pressure of the gas in its room, whatever the weight.  Real gas is no placeholder however
+      //  little of the cell it fills (thin gas in a 1% room, frozen by half beside
+      //  a held solid, had no pressure that filled the cell: movingWedge, 81 us).
       for (unsigned int m = 0; m < numALLMatls; m++) {
         placeholder[m] = ( usePlaceholder && ice_matl[m] && solidInterior[c] > 0.5 ) ?
-                         placeholderWeight( vol_frac[m][c] ) : 0.0;
+                         placeholderWeight( vol_frac[m][c] )*( 1.0 - wReal_CC[c] ) : 0.0;
         rhoFrozen[m]   = rho_micro[m][c];
       }
+      //  the micro density of a volume that is w*frozen + (1 - w)*EOS
+      auto heldRho = []( const double w, const double frozen, const double rhoEOS ) -> double {
+        return 1.0/( w/frozen + ( 1.0 - w )/rhoEOS );
+      };
 
       while ( count < d_ice->d_max_iter_equilibration && converged == false) {
         count++;
         //__________________________________
         // evaluate press_eos at cell i,j,k
+        //  (of a partly held material: its EOS share, at the cell's pressure)
         for (unsigned int m = 0; m < numALLMatls; m++)  {
+          const double w = mpm_matl[m] ? wICE_CC[c] : placeholder[m];
+          rhoShare[m] = rho_micro[m][c];
+          if( w > 0.0 && w < 1.0 ){
+            rhoShare[m] = ice_matl[m] ?
+              ice_matl[m]->getEOS()->computeRhoMicro( press_new[c], gamma[m][c], cv[m][c], Temp[m][c], rho_micro[m][c] ) :
+              mpm_matl[m]->getConstitutiveModel()->computeRhoMicroCM( press_new[c], press_ref, mpm_matl[m], Temp[m][c], rho_micro[m][c] );
+          }
           if(ice_matl[m]){    // ICE
-            ice_matl[m]->getEOS()->computePressEOS( rho_micro[m][c], gamma[m][c],
+            ice_matl[m]->getEOS()->computePressEOS( rhoShare[m], gamma[m][c],
                                                    cv[m][c], Temp[m][c],
                                                    press_eos[m],
                                                    dp_drho[m], dp_de[m] );
           } else if(mpm_matl[m]){    // MPM
             mpm_matl[m]->getConstitutiveModel()->
-              computePressEOSCM( rho_micro[m][c], press_eos[m], press_ref,
+              computePressEOSCM( rhoShare[m], press_eos[m], press_ref,
                                 dp_drho[m], c_2,mpm_matl[m],Temp[m][c] );
           }
         }
@@ -3739,8 +4164,16 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
           if( part <= 0.0 ){
             continue;
           }
-          double Q =  press_new[c] - press_eos[m];
-          double inv_y =  (vol_frac[m][c] * vol_frac[m][c])
+          //  Q: how far the material's EOS pressure is from the cell's.  A partly
+          //  held material (0 < part < 1) has the volume (1 - part)*frozen +
+          //  part*EOS( press_new ): its EOS share is already at the cell's pressure,
+          //  and the EOS pressure of the blend is not a pressure of either.  Taking
+          //  that for Q left sum(vol_frac) - 1 at ~1e-8 however many iterations, so
+          //  real gas in a room of phiMin/4 .. phiMin/2 never converged (dc2MPM15mm,
+          //  [139,198], a cell the bulged wall's outer face covers, step 21336).
+          double Q = ( part < 1.0 ) ? 0.0 : press_new[c] - press_eos[m];
+          const double vf = ( part < 1.0 ) ? rho_CC_new[m][c]/rhoShare[m] : vol_frac[m][c];
+          double inv_y =  (vf * vf)
                         / (dp_drho[m] * rho_CC_new[m][c] + d_SMALL_NUM);
 
           B   +=  part * Q * inv_y;
@@ -3780,7 +4213,7 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
              ice_matl[m]->getEOS()->computeRhoMicro(press_new[c],gamma[m][c],
                                            cv[m][c],Temp[m][c],rho_micro[m][c]);
            rho_micro[m][c] = ( placeholder[m] > 0.0 ) ?
-                             placeholder[m]*rhoFrozen[m] + ( 1.0 - placeholder[m] )*rhoEOS : rhoEOS;
+                             heldRho( placeholder[m], rhoFrozen[m], rhoEOS ) : rhoEOS;
          } else if(mpm_matl[m]){
            if( wICE_CC[c] >= 1.0 ){
              // cut cell: the solid's volume held (wICE_CC above)
@@ -3788,7 +4221,7 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
              const double rhoEOS =
                mpm_matl[m]->getConstitutiveModel()->computeRhoMicroCM(
                                           press_new[c],press_ref,mpm_matl[m],Temp[m][c],rho_micro[m][c]);
-             rho_micro[m][c] = wICE_CC[c]*rhoFrozen[m] + ( 1.0 - wICE_CC[c] )*rhoEOS;
+             rho_micro[m][c] = heldRho( wICE_CC[c], rhoFrozen[m], rhoEOS );
            }
          }
          vol_frac[m][c]   = rho_CC_new[m][c]/rho_micro[m][c];
@@ -3873,7 +4306,7 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
 
         //int binaryPressCount;
         //  the held weights Newton used: a cut cell's solid (wICE_CC) and
-        //  placeholder trace gas keep w*frozen + (1-w)*EOS micro density
+        //  placeholder trace gas keep w*frozen + (1-w)*EOS volume
         std::vector<double> holdW( numALLMatls, 0.0 );
         for( unsigned int m = 0; m < numALLMatls; m++ ){
           holdW[m] = mpm_matl[m] ? wICE_CC[c] : placeholder[m];
@@ -4063,7 +4496,7 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
         //  otherwise the previous-step neighbor test (on/off)
         if( usePlaceholder ){
           isEnclosed[m] = ( ice_matl[m] && solidInterior[c] > 0.5 ) ?
-                          placeholderWeight( vol_frac[m][c] ) : 0.0;
+                          placeholderWeight( vol_frac[m][c] )*( 1.0 - wReal_CC[c] ) : 0.0;
         } else {
           isEnclosed[m] = ( ice_matl[m] && vol_frac[m][c] < traceVolFrac &&
                             enclosedTrace( m, c ) ) ? 1.0 : 0.0;
@@ -4090,6 +4523,15 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
       sumKappa[c] = 0.0;
       for (unsigned int m = 0; m < numALLMatls; m++) {
         sumKappa[c] += vol_frac[m][c]*kappa[m][c];
+      }
+      //  the empty part of an empty cell yields to whatever flows in: no pressure rises, and
+      //  the trace beside it takes no share of that volume or its work (f_theta ~ 0)
+      if( emptyCell[c] == 1 ){
+        double filled = 0.0;
+        for (unsigned int m = 0; m < numALLMatls; m++) {
+          filled += vol_frac[m][c];
+        }
+        sumKappa[c] += ( 1.0 - filled )/press_new[c];
       }
       for (unsigned int m = 0; m < numALLMatls; m++) {
         f_theta[m][c] = vol_frac[m][c]*kappa[m][c]/sumKappa[c];
@@ -4145,13 +4587,13 @@ void FSPICE::binaryPressureSearch( std::vector<constCCVariable<double> >& Temp,
                                    IntVector c )
 {
   //  micro density at a trial pressure, held as in computeEquilibrationPressure's
-  //  Newton iteration: weight w = holdW[m] keeps w*frozen + (1-w)*EOS, w >= 1 frozen
+  //  Newton iteration: weight w = holdW[m] keeps the volume w*frozen + (1-w)*EOS, w >= 1 frozen
   auto held = [&]( unsigned int m, double rhoEOS ) -> double {
     const double w = holdW[m];
     if( w >= 1.0 ){
       return rhoFrozen[m];
     }
-    return ( w > 0.0 ) ? w*rhoFrozen[m] + ( 1.0 - w )*rhoEOS : rhoEOS;
+    return ( w > 0.0 ) ? 1.0/( w/rhoFrozen[m] + ( 1.0 - w )/rhoEOS ) : rhoEOS;
   };
   // Start over for this cell using a binary search
 //  cout << " cell " << c << " Starting binary pressure search "<< endl;

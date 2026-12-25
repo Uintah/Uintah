@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test shockAlongTiltedWall.ups
+ Checks: The cell beyond a cut wall counts as a mirror image of the gas at the wall.
+ Without it: The gas's profile was continued through the wall, which switched the
+   limiter off: behind the front the gas at the wall ran 14.7 % too fast.
+ Look at: velocity along the wall behind the front: at most 6 % over the 1388 m/s
+   behind the shock; the front stays straight.
+ Case: Mach 5 shock in still air along a wall of slope 1/3, square to it, 40 x 30
+   cells of 0.3 mm.
+ Numbers of 2026-12-24; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title> FSPICE: a shock running along a tilted wall </title>
+  </Meta>
+  <SimulationComponent type="rfspice"/>
+  <Time>
+    <maxTime> 3.16941e-06 </maxTime>
+    <initTime> 0.0 </initTime>
+    <delt_min> 0.0 </delt_min>
+    <delt_max> 1e-05 </delt_max>
+    <delt_init> 1.0e-10 </delt_init>
+    <timestep_multiplier> 1 </timestep_multiplier>
+  </Time>
+  <Grid>
+    <BoundaryConditions>
+      <Face side="x-">
+        <BCType id="0" label="Pressure" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="0" label="Velocity" var="Neumann">
+          <value> [0, 0, 0] </value>
+        </BCType>
+        <BCType id="0" label="Temperature" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="0" label="Density" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="0" label="SpecificVol" var="computeFromDensity">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="1" label="Velocity" var="Dirichlet">
+          <value> [1317.029385, 439.0097949, 0] </value>
+        </BCType>
+        <BCType id="1" label="Temperature" var="Dirichlet">
+          <value> 1740 </value>
+        </BCType>
+        <BCType id="1" label="Density" var="Dirichlet">
+          <value> 5.888249651 </value>
+        </BCType>
+        <BCType id="1" label="SpecificVol" var="computeFromDensity">
+          <value> 0.0 </value>
+        </BCType>
+      </Face>
+      <Face side="x+">
+        <BCType id="0" label="Pressure" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="all" label="Velocity" var="Neumann">
+          <value> [0, 0, 0] </value>
+        </BCType>
+        <BCType id="all" label="Temperature" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="all" label="Density" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="all" label="SpecificVol" var="computeFromDensity">
+          <value> 0.0 </value>
+        </BCType>
+      </Face>
+      <Face side="y-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="y+">
+        <BCType id="0" label="Pressure" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="all" label="Velocity" var="Neumann">
+          <value> [0, 0, 0] </value>
+        </BCType>
+        <BCType id="all" label="Temperature" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="all" label="Density" var="Neumann">
+          <value> 0.0 </value>
+        </BCType>
+        <BCType id="all" label="SpecificVol" var="computeFromDensity">
+          <value> 0.0 </value>
+        </BCType>
+      </Face>
+      <Face side="z-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="z+">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+    </BoundaryConditions>
+    <Level>
+      <Box label="domain">
+        <lower> [0, 0, 0] </lower>
+        <upper> [0.012, 0.009, 0.0003] </upper>
+        <extraCells> [1, 1, 1] </extraCells>
+        <patches> [1, 1, 1] </patches>
+        <resolution> [40, 30, 1] </resolution>
+      </Box>
+      <periodic> [0, 0, 0] </periodic>
+    </Level>
+  </Grid>
+  <DataArchiver>
+    <filebase> shockAlongTiltedWall.uda </filebase>
+    <outputInterval> 7.92353e-07 </outputInterval>
+    <save label="temp_CC"/>
+    <save label="press_CC"/>
+    <save label="vel_CC"/>
+    <save label="vol_frac_CC"/>
+    <save label="solidVolFracP_CC"/>
+    <checkpoint cycle="2" interval="1"/>
+  </DataArchiver>
+  <CFD>
+    <cfl> 0.25 </cfl>
+    <SPICE>
+      <advection type="CentralUpwind" limiter="vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport> donorAcceptor </interfaceTransport>
+      </CentralUpwind>
+    </SPICE>
+  </CFD>
+  <MPM>
+    <time_integrator> explicit </time_integrator>
+    <testForNegTemps_mpm> false </testForNegTemps_mpm>
+  </MPM>
+  <PhysicalConstants>
+    <gravity> [0, 0, 0] </gravity>
+    <reference_pressure> 101325.0 </reference_pressure>
+  </PhysicalConstants>
+  <MaterialProperties>
+    <MPM>
+      <material name="wall">
+        <density> 7600 </density>
+        <constitutive_model type="comp_neo_hook">
+          <useModifiedEOS> true </useModifiedEOS>
+          <bulk_modulus> 1.67e+11 </bulk_modulus>
+          <shear_modulus> 8.6e+10 </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity> 26 </thermal_conductivity>
+        <specific_heat> 460 </specific_heat>
+        <geom_object>
+          <parallelepiped label="wall">
+            <p1> [-0.01897366596, -0.00471355532, -1] </p1>
+            <p2> [0.03794733192, 0.01426011064, -1] </p2>
+            <p3> [-0.009486832981, -0.03317405426, -1] </p3>
+            <p4> [-0.01897366596, -0.00471355532, 1] </p4>
+          </parallelepiped>
+          <res> [4, 4, 1] </res>
+          <velocity> [0, 0, 0] </velocity>
+          <temperature> 300 </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type> null </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name="gas">
+        <EOS type="ideal_gas"/>
+        <dynamic_viscosity> 0 </dynamic_viscosity>
+        <thermal_conductivity> 0 </thermal_conductivity>
+        <specific_heat> 717 </specific_heat>
+        <gamma> 1.4 </gamma>
+        <geom_object>
+          <difference>
+            <box label="all">
+              <min> [-1, -1, -1] </min>
+              <max> [1, 1, 1] </max>
+            </box>
+            <union>
+              <parallelepiped label="wall"/>
+              <parallelepiped label="post">
+                <p1> [0.01198683298, -0.02601616561, -1] </p1>
+                <p2> [-0.02596049894, -0.03866527625, -1] </p2>
+                <p3> [-0.0133113883, 0.04987849824, -1] </p3>
+                <p4> [0.01198683298, -0.02601616561, 1] </p4>
+              </parallelepiped>
+            </union>
+          </difference>
+          <res> [4, 4, 1] </res>
+          <velocity> [0, 0, 0] </velocity>
+          <temperature> 300 </temperature>
+          <density> 1.17764993 </density>
+          <pressure> 101325 </pressure>
+        </geom_object>
+        <geom_object>
+          <difference>
+            <parallelepiped label="post"/>
+            <parallelepiped label="wall"/>
+          </difference>
+          <res> [4, 4, 1] </res>
+          <velocity> [1317.029385, 439.0097949, 0] </velocity>
+          <temperature> 1740 </temperature>
+          <density> 5.888249651 </density>
+          <pressure> 2938425 </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum> [1e15] </momentum>
+        <heat> [0.0] </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>

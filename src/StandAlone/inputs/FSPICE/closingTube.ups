@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test closingTube.ups
+ Checks: A cell that the solid has closed is a wall to the gas beside it.
+ Without it: The solid's own pressure pushed on the gas next to a closed cell, and
+   the run stopped at step 22 (0.95 us).
+ Look at: that it runs to the end (46 steps), and that the gas inside the tube stays
+   near 300 K and 1 atm this early.
+ Case: One quarter of a plastic metal tube with air at 1 atm inside and gas at 3000
+   K and 1000 atm outside, 22 x 22 cells.
+ Numbers of 2026-12-23; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: a metal tube driven inwards by 1000 atm   </title>
+  </Meta>
+
+  <SimulationComponent type = "fspice"/>
+
+  <!--==================== TIME ====================-->
+  <Time>
+    <maxTime>              2e-06  </maxTime>
+    <initTime>             0.0    </initTime>
+    <delt_min>             0.0    </delt_min>
+    <delt_max>             4.5e-08  </delt_max>
+    <delt_init>            1.0e-10  </delt_init>
+    <timestep_multiplier>  0.5    </timestep_multiplier>
+  </Time>
+
+  <!--==================== GRID ====================-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "x-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "x+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+
+    <Level>
+      <Box label = "domain">
+        <lower>       [0, 0, 0]  </lower>
+        <upper>       [0.0055, 0.0055, 0.00025]  </upper>
+        <extraCells>  [1, 1, 1]  </extraCells>
+        <patches>     [1, 1, 1]  </patches>
+        <resolution>  [22, 22, 1]  </resolution>
+      </Box>
+      <periodic>   [0, 0, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <!--==================== OUTPUT ====================-->
+  <DataArchiver>
+    <filebase>        closingTube.uda  </filebase>
+    <outputInterval>  1e-06  </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "press_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "vol_frac_CC"/>
+    <checkpoint cycle = "2" interval = "1e-06"/>
+  </DataArchiver>
+
+  <!--==================== ICE / MPM SETUP ====================-->
+  <CFD>
+    <cfl>   0.5   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+      <PITCH>
+        <nOuterCorrectors>   2   </nOuterCorrectors>
+      </PITCH>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <interpolator>         gimp      </interpolator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <!--==================== MATERIALS ====================-->
+  <MaterialProperties>
+    <MPM>
+      <material name = "tube">
+        <density>   11000   </density>
+        <constitutive_model type = "comp_neo_hook_plastic">
+          <useModifiedEOS>  true  </useModifiedEOS>
+          <bulk_modulus>    4.6e+10  </bulk_modulus>
+          <shear_modulus>   5600000000  </shear_modulus>
+          <yield_stress>       1e+07  </yield_stress>
+          <hardening_modulus>  1e+07  </hardening_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  35  </thermal_conductivity>
+        <specific_heat>         130  </specific_heat>
+        <geom_object>
+          <difference>
+            <cylinder label = "outer"> <bottom> [0, 0, -1] </bottom> <top> [0, 0, 1] </top> <radius> 0.006 </radius> </cylinder>
+            <cylinder label = "inner"> <bottom> [0, 0, -1] </bottom> <top> [0, 0, 1] </top> <radius> 0.004 </radius> </cylinder>
+          </difference>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [0, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name = "gas">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0  </dynamic_viscosity>
+        <thermal_conductivity>  0  </thermal_conductivity>
+        <specific_heat>         717  </specific_heat>
+        <gamma>                 1.4  </gamma>
+        <geom_object>
+          <cylinder label = "inner"/>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [0, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+          <density>      1.17764993  </density>
+          <pressure>     101325  </pressure>
+        </geom_object>
+        <geom_object>
+          <difference>
+            <box label = "all"> <min> [-1, -1, -1] </min> <max> [1, 1, 1] </max> </box>
+            <cylinder label = "outer"/>
+          </difference>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [0, 0, 0]  </velocity>
+          <temperature>  3000  </temperature>
+          <density>      117.764993  </density>
+          <pressure>     101325000  </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [1e15]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>

@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test flowPastSlivers.ups
+ Checks: Gas passes through slivers, cells with less room than real gas needs (1 %).
+ Without it: They stood in the flow as steps although part of their faces is open:
+   96.7 to 106.1 kPa and 203 m/s along a wall where the flow should not change.
+ Look at: pressure before and behind each sliver. The flow is parallel to the wall,
+   so ideally 101.3 kPa and 200 m/s; now 101.1 to 101.7 kPa and up to 200.6 m/s.
+ Case: Air at 200 m/s along a steel wall of slope 1:3 placed so that every third cut
+   cell has 1 % room, periodic, 36 x 12 cells.
+ Numbers of 2026-12-23; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: gas sliding along a wall that leaves slivers of 1 %   </title>
+  </Meta>
+
+  <SimulationComponent type = "rfspice"/>
+
+  <!--==================== TIME ====================-->
+  <Time>
+    <maxTime>              2e-06  </maxTime>
+    <initTime>             0.0    </initTime>
+    <delt_min>             0.0    </delt_min>
+    <delt_max>             1e-05  </delt_max>
+    <delt_init>            1.0e-10  </delt_init>
+    <timestep_multiplier>  1    </timestep_multiplier>
+  </Time>
+
+  <!--==================== GRID ====================-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+
+    <Level>
+      <Box label = "domain">
+        <lower>       [0, 0, 0]  </lower>
+        <upper>       [0.0036, 0.0012, 0.0001]  </upper>
+        <extraCells>  [0, 0, 1]  </extraCells>
+        <patches>     [1, 1, 1]  </patches>
+        <resolution>  [36, 12, 1]  </resolution>
+      </Box>
+      <periodic>   [1, 1, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <!--==================== OUTPUT ====================-->
+  <DataArchiver>
+    <filebase>        flowPastSlivers.uda  </filebase>
+    <outputInterval>  1e-06  </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "press_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "vol_frac_CC"/>
+    <checkpoint cycle = "2" interval = "1e-06"/>
+  </DataArchiver>
+
+  <!--==================== ICE / MPM SETUP ====================-->
+  <CFD>
+    <cfl>   0.4   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <!--==================== MATERIALS ====================-->
+  <MaterialProperties>
+    <MPM>
+      <material name = "wall">
+        <density>   7600   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true  </useModifiedEOS>
+          <bulk_modulus>    1.67e+11  </bulk_modulus>
+          <shear_modulus>   8.6e+10  </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  26  </thermal_conductivity>
+        <specific_heat>         460  </specific_heat>
+        <geom_object>
+          <union>
+            <parallelepiped label = "band0"> <p1> [-0.0072, -0.0021745, -1] </p1> <p2> [0.0108, 0.0038255, -1] </p2> <p3> [-0.0072, -0.0026255, -1] </p3> <p4> [-0.0072, -0.0021745, 1] </p4> </parallelepiped>
+            <parallelepiped label = "band1"> <p1> [-0.0072, -0.0009745, -1] </p1> <p2> [0.0108, 0.0050255, -1] </p2> <p3> [-0.0072, -0.0014255, -1] </p3> <p4> [-0.0072, -0.0009745, 1] </p4> </parallelepiped>
+            <parallelepiped label = "band2"> <p1> [-0.0072, -0.0033745, -1] </p1> <p2> [0.0108, 0.0026255, -1] </p2> <p3> [-0.0072, -0.0038255, -1] </p3> <p4> [-0.0072, -0.0033745, 1] </p4> </parallelepiped>
+          </union>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [0, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name = "gas">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0  </dynamic_viscosity>
+        <thermal_conductivity>  0  </thermal_conductivity>
+        <specific_heat>         717  </specific_heat>
+        <gamma>                 1.4  </gamma>
+        <geom_object>
+          <difference>
+            <box label = "all"> <min> [-1, -1, -1] </min> <max> [1, 1, 1] </max> </box>
+            <union>
+              <parallelepiped label = "band0"/>
+              <parallelepiped label = "band1"/>
+              <parallelepiped label = "band2"/>
+            </union>
+          </difference>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [189.7366596, 63.2455532, 0]  </velocity>
+          <temperature>  300  </temperature>
+          <density>      1.17764993  </density>
+          <pressure>     101325  </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [0.0]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>

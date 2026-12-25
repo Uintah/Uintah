@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test contactOverCutRow.ups
+ Checks: All fields of small cut cells are shared in one bounded step, so no cell
+   can be drained or driven past its neighbours.
+ Without it: At the edge between hot and cold gas a cut cell was drained, and the
+   run stopped at step 3; the code before that rejected steps without end.
+ Look at: that it runs to the end. T moves with the gas and p and velocity are
+   uniform, so ideally they stay at 101.3 kPa and 1000 m/s. Known error, kept in
+   view here: 95 to 123 kPa and up to 1079 m/s in the cut row.
+ Case: Slab of gas at 3000 K with steam in it, in 300 K air, both at 1 atm and 1000
+   m/s, over cut cells with 12.5 % room; Burke2012Modified without reactions,
+   periodic in x.
+ Numbers of 2026-12-23; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: a hot and a cold gas passing over a row of cut cells   </title>
+  </Meta>
+
+  <SimulationComponent type = "rfspice"/>
+
+  <!--==================== TIME ====================-->
+  <Time>
+    <maxTime>              2e-06  </maxTime>
+    <initTime>             0.0    </initTime>
+    <delt_min>             0.0    </delt_min>
+    <delt_max>             1e-05  </delt_max>
+    <delt_init>            1.0e-10  </delt_init>
+    <timestep_multiplier>  1    </timestep_multiplier>
+  </Time>
+
+  <!--==================== GRID ====================-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+
+    <Level>
+      <Box label = "domain">
+        <lower>       [0, 0, 0]  </lower>
+        <upper>       [0.0048, 0.002, 0.0002]  </upper>
+        <extraCells>  [0, 1, 1]  </extraCells>
+        <patches>     [1, 1, 1]  </patches>
+        <resolution>  [24, 10, 1]  </resolution>
+      </Box>
+      <periodic>   [1, 0, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <!--==================== OUTPUT ====================-->
+  <DataArchiver>
+    <filebase>        contactOverCutRow.uda  </filebase>
+    <outputInterval>  1e-06  </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "press_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "vol_frac_CC"/>
+    <save label = "scalar-YH2O"/>
+    <save label = "scalar-YO2"/>
+    <checkpoint cycle = "2" interval = "1e-06"/>
+  </DataArchiver>
+
+  <!--==================== ICE / MPM SETUP ====================-->
+  <CFD>
+    <cfl>   0.25   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <!--==================== MATERIALS ====================-->
+  <MaterialProperties>
+    <MPM>
+      <material name = "wall">
+        <density>   7600   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true  </useModifiedEOS>
+          <bulk_modulus>    1.67e+11  </bulk_modulus>
+          <shear_modulus>   8.6e+10  </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  26  </thermal_conductivity>
+        <specific_heat>         460  </specific_heat>
+        <geom_object>
+          <box label = "wall"> <min> [-1, -1, -1] </min> <max> [1, 0.001175, 1] </max> </box>
+          <res>          [4, 16, 1]  </res>
+          <velocity>     [0, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name = "gas">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0  </dynamic_viscosity>
+        <thermal_conductivity>  0  </thermal_conductivity>
+        <specific_heat>         717  </specific_heat>
+        <gamma>                 1.4  </gamma>
+        <geom_object>
+          <difference>
+            <box label = "all"> <min> [-1, -1, -1] </min> <max> [1, 1, 1] </max> </box>
+            <union>
+              <box label = "wall"/>
+              <box label = "slab"> <min> [0.0016, -1, -1] </min> <max> [0.0032, 1, 1] </max> </box>
+            </union>
+          </difference>
+          <res>          [4, 16, 1]  </res>
+          <velocity>     [1000, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+          <density>      1.171970319  </density>
+          <pressure>     101325  </pressure>
+        </geom_object>
+        <geom_object>
+          <difference>
+            <box label = "slab"/>
+            <box label = "wall"/>
+          </difference>
+          <res>          [4, 16, 1]  </res>
+          <velocity>     [1000, 0, 0]  </velocity>
+          <temperature>  3000  </temperature>
+          <density>      0.1080789195  </density>
+          <pressure>     101325  </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [0.0]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+
+  <!--==================== MODELS ====================-->
+  <Models>
+    <Model type = "gasCombustion">
+      <gasCombustion>
+        <!-- [H, H2, O, OH, H2O, O2, HO2, H2O2], closure N2 -->
+        <Y_init>  [0, 0, 0, 0, 0, 0.233, 0, 0]  </Y_init>
+        <geom_object>
+          <box label = "slab"/>
+          <Y>  [0, 0, 0, 0, 0.12, 0.11, 0, 0]  </Y>
+        </geom_object>
+        <material>         gas                </material>
+        <closureSpecies>   N2                 </closureSpecies>
+        <mechanism>        Burke2012Modified  </mechanism>
+        <chemistryMethod>  expRB32            </chemistryMethod>
+        <doChemistry>      false              </doChemistry>
+        <doDiffusion>      false              </doDiffusion>
+        <rtol>             1e-8               </rtol>
+        <atol_Y>           1e-10              </atol_Y>
+        <atol_T>           1e-6               </atol_T>
+      </gasCombustion>
+    </Model>
+  </Models>
+</Uintah_specification>

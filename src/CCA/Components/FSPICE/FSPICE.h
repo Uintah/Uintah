@@ -248,6 +248,33 @@ ______________________________________________________________________*/
                                           const PatchSet*,
                                           const MaterialSet* ice_matls );
 
+    //  the particles a patch must know to place them where they end the step
+    void stepParticleLayer( Ghost::GhostType & gp, int & ngp ) const;
+
+    void scheduleComputeSolidVolFracNext( SchedulerP           & sched,
+                                          const PatchSet       * patches,
+                                          const MaterialSubset * ice_matls,
+                                          const MaterialSubset * mpm_matls,
+                                          const MaterialSet    * all_matls );
+
+    void copyStepPositions( const ProcessorGroup *,
+                            const PatchSubset    *,
+                            const MaterialSubset *,
+                            DataWarehouse        *,
+                            DataWarehouse        * );
+
+    void computeSolidVolumeNext( const ProcessorGroup *,
+                                 const PatchSubset    * patches,
+                                 const MaterialSubset *,
+                                 DataWarehouse        * old_dw,
+                                 DataWarehouse        * new_dw );
+
+    void computeSolidVolFracNext( const ProcessorGroup *,
+                                  const PatchSubset    * patches,
+                                  const MaterialSubset *,
+                                  DataWarehouse        * old_dw,
+                                  DataWarehouse        * new_dw );
+
     void pitchCopySolidVolFracP( const ProcessorGroup*,
                                   const PatchSubset*,
                                   const MaterialSubset*,

@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test fourCellGrain.ups
+ Checks: A sliver always hands on what flowed into it, also when its room ends the
+   step just above the limit.
+ Without it: It kept that gas: up to 27 K, 49 m/s and 37 kPa different beside the
+   grain, and a larger run of the same case stopped at 31.5 us.
+ Look at: temperature and velocity in the smallest cells around the grain as it
+   moves.
+ Case: Light grain four cells across, picked up by a Mach 2 shock in air, 48 x 12
+   cells of 0.25 mm, PITCH, 692 steps.
+ Numbers of 2026-12-23; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title>   FSPICE: a grain four cells across, carried off by a shock   </title>
+  </Meta>
+
+  <SimulationComponent type = "fspice"/>
+
+  <!--==================== TIME ====================-->
+  <Time>
+    <maxTime>              4e-05  </maxTime>
+    <initTime>             0.0    </initTime>
+    <delt_min>             0.0    </delt_min>
+    <delt_max>             1e-05  </delt_max>
+    <delt_init>            1.0e-10  </delt_init>
+    <timestep_multiplier>  0.5    </timestep_multiplier>
+  </Time>
+
+  <!--==================== GRID ====================-->
+  <Grid>
+    <BoundaryConditions>
+      <Face side = "x-">
+        <BCType id = "0" label = "Pressure" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "0" label = "Velocity" var = "Neumann"> <value> [0, 0, 0] </value> </BCType>
+        <BCType id = "0" label = "Temperature" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "0" label = "Density" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "0" label = "SpecificVol" var = "computeFromDensity"> <value> 0.0 </value> </BCType>
+        <BCType id = "1" label = "Velocity" var = "Dirichlet"> <value> [433.8346459, 0, 0] </value> </BCType>
+        <BCType id = "1" label = "Temperature" var = "Dirichlet"> <value> 506.25 </value> </BCType>
+        <BCType id = "1" label = "Density" var = "Dirichlet"> <value> 3.140399814 </value> </BCType>
+        <BCType id = "1" label = "SpecificVol" var = "computeFromDensity"> <value> 0.0 </value> </BCType>
+      </Face>
+      <Face side = "x+">
+        <BCType id = "0" label = "Pressure" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "all" label = "Velocity" var = "Neumann"> <value> [0, 0, 0] </value> </BCType>
+        <BCType id = "all" label = "Temperature" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "all" label = "Density" var = "Neumann"> <value> 0.0 </value> </BCType>
+        <BCType id = "all" label = "SpecificVol" var = "computeFromDensity"> <value> 0.0 </value> </BCType>
+      </Face>
+      <Face side = "y-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "y+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z-">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+      <Face side = "z+">
+        <BCType id = "all" label = "Symmetric" var = "symmetry"/>
+      </Face>
+    </BoundaryConditions>
+
+    <Level>
+      <Box label = "domain">
+        <lower>       [0, 0, 0]  </lower>
+        <upper>       [0.012, 0.003, 0.00025]  </upper>
+        <extraCells>  [1, 1, 1]  </extraCells>
+        <patches>     [1, 1, 1]  </patches>
+        <resolution>  [48, 12, 1]  </resolution>
+      </Box>
+      <periodic>   [0, 0, 0]   </periodic>
+    </Level>
+  </Grid>
+
+  <!--==================== OUTPUT ====================-->
+  <DataArchiver>
+    <filebase>        fourCellGrain.uda  </filebase>
+    <outputInterval>  2e-05  </outputInterval>
+    <save label = "temp_CC"/>
+    <save label = "press_CC"/>
+    <save label = "vel_CC"/>
+    <save label = "vol_frac_CC"/>
+    <checkpoint cycle = "2" interval = "2e-05"/>
+  </DataArchiver>
+
+  <!--==================== ICE / MPM SETUP ====================-->
+  <CFD>
+    <cfl>   0.5   </cfl>
+    <SPICE>
+      <advection type = "CentralUpwind" limiter = "vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport>   donorAcceptor   </interfaceTransport>
+      </CentralUpwind>
+      <PITCH>
+        <nOuterCorrectors>   2   </nOuterCorrectors>
+      </PITCH>
+    </SPICE>
+  </CFD>
+
+  <MPM>
+    <time_integrator>      explicit  </time_integrator>
+    <interpolator>         gimp      </interpolator>
+    <testForNegTemps_mpm>  false     </testForNegTemps_mpm>
+  </MPM>
+
+  <PhysicalConstants>
+    <gravity>             [0, 0, 0]  </gravity>
+    <reference_pressure>  101325.0   </reference_pressure>
+  </PhysicalConstants>
+
+  <!--==================== MATERIALS ====================-->
+  <MaterialProperties>
+    <MPM>
+      <material name = "grain">
+        <density>   2700   </density>
+        <constitutive_model type = "comp_neo_hook">
+          <useModifiedEOS>  true  </useModifiedEOS>
+          <bulk_modulus>    2000000000  </bulk_modulus>
+          <shear_modulus>   900000000  </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity>  1  </thermal_conductivity>
+        <specific_heat>         900  </specific_heat>
+        <geom_object>
+          <cylinder label = "grain"> <bottom> [0.0016, 0.00148, -1] </bottom> <top> [0.0016, 0.00148, 1] </top> <radius> 0.0005 </radius> </cylinder>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [0, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type>   null   </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name = "gas">
+        <EOS type = "ideal_gas"/>
+        <dynamic_viscosity>     0  </dynamic_viscosity>
+        <thermal_conductivity>  0  </thermal_conductivity>
+        <specific_heat>         717  </specific_heat>
+        <gamma>                 1.4  </gamma>
+        <geom_object>
+          <difference>
+            <box label = "all"> <min> [-1, -1, -1] </min> <max> [1, 1, 1] </max> </box>
+            <union>
+              <cylinder label = "grain"/>
+              <box label = "post"> <min> [-1, -1, -1] </min> <max> [0.0005, 1, 1] </max> </box>
+            </union>
+          </difference>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [0, 0, 0]  </velocity>
+          <temperature>  300  </temperature>
+          <density>      1.17764993  </density>
+          <pressure>     101325  </pressure>
+        </geom_object>
+        <geom_object>
+          <box label = "post"/>
+          <res>          [2, 2, 1]  </res>
+          <velocity>     [433.8346459, 0, 0]  </velocity>
+          <temperature>  506.25  </temperature>
+          <density>      3.140399814  </density>
+          <pressure>     455962.5  </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum>  [1e15]  </momentum>
+        <heat>      [0.0]  </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>
