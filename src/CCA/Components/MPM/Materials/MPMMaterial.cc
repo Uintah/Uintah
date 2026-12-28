@@ -677,7 +677,7 @@ void MPMMaterial::initializeCCVariables(CCVariable<double>& rho_micro,
       if( ups_volFrac == -1.0 ) {    
         vol_frac_CC[c] += count/totalppc;  // there can be contributions from multiple objects 
       } else {
-        vol_frac_CC[c] = ups_volFrac * count/(totalppc);
+        vol_frac_CC[c] += ups_volFrac * count/(totalppc);
       }
       
       rho_micro[c]  = getInitialDensity();
