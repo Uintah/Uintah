@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test viscousWallSplitInZ.ups
+ Checks: The wall's heat and friction read their sums two cells beyond a patch, and the
+   sums reach there.
+ Without it: Segmentation fault in the first step wherever a wall crosses a patch edge
+   in z (3D), or in any plane in a debug build.
+ Look at: that it runs; one patch gives the same bits.
+ Case: 3D, a hollow plastic ball of 3 mm at rest in air at 1.7 bar, struck by the wave
+   of a burst ball at 5 bar; 32 x 28 x 20 cells in 4 patches along z.
+ Numbers of 2026-12-25; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title> FSPICE: a round wall in viscous gas, patches split in z </title>
+  </Meta>
+  <SimulationComponent type="fspice"/>
+  <Time>
+    <maxTime> 4.48298e-07 </maxTime>
+    <initTime> 0.0 </initTime>
+    <delt_min> 0.0 </delt_min>
+    <delt_max> 2.02715e-07 </delt_max>
+    <delt_init> 1e-10 </delt_init>
+    <max_delt_increase> 1.2 </max_delt_increase>
+    <timestep_multiplier> 0.5 </timestep_multiplier>
+    <max_wall_time> 0 </max_wall_time>
+  </Time>
+  <Grid>
+    <BoundaryConditions>
+      <Face side="x-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="x+">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="y-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="y+">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="z-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="z+">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+    </BoundaryConditions>
+    <Level>
+      <Box label="domain">
+        <lower> [0, 0, 0] </lower>
+        <upper> [0.016, 0.014, 0.01] </upper>
+        <extraCells> [1,1,1] </extraCells>
+        <patches> [1,1,4] </patches>
+        <resolution> [32,28,20] </resolution>
+      </Box>
+    </Level>
+  </Grid>
+  <DataArchiver>
+    <filebase> viscousWallSplitInZ.uda </filebase>
+    <outputInterval> 2.2e-07 </outputInterval>
+    <save label="press_CC"/>
+    <save label="temp_CC"/>
+    <save label="rho_CC"/>
+    <save label="vel_CC"/>
+    <save label="vol_frac_CC"/>
+    <save label="sp_vol_CC"/>
+    <save label="solidVolFracP_CC"/>
+    <save label="cutRoomNext_CC"/>
+    <save label="cutRedistClass_CC"/>
+    <save label="p.x"/>
+    <save label="p.volume"/>
+    <save label="p.mass"/>
+    <save label="p.velocity"/>
+    <save label="p.temperature"/>
+    <save label="p.particleID"/>
+    <save label="p.stress"/>
+    <checkpoint cycle="2" interval="2.24149e-07"/>
+  </DataArchiver>
+  <CFD>
+    <cfl> 0.8 </cfl>
+    <SPICE>
+      <advection type="CentralUpwind" limiter="vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport> donorAcceptor </interfaceTransport>
+      </CentralUpwind>
+      <PITCH>
+        <nOuterCorrectors> 2 </nOuterCorrectors>
+      </PITCH>
+    </SPICE>
+  </CFD>
+  <MPM>
+    <time_integrator> explicit </time_integrator>
+    <interpolator> cpdi </interpolator>
+    <testForNegTemps_mpm> false </testForNegTemps_mpm>
+  </MPM>
+  <PhysicalConstants>
+    <gravity> [0, 0, 0] </gravity>
+    <reference_pressure> 173900 </reference_pressure>
+  </PhysicalConstants>
+  <MaterialProperties>
+    <MPM>
+      <material name="s0">
+        <density> 1941.37 </density>
+        <constitutive_model type="comp_neo_hook">
+          <useModifiedEOS> true </useModifiedEOS>
+          <bulk_modulus> 1.37677e+09 </bulk_modulus>
+          <shear_modulus> 3.84712e+08 </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity> 0.2 </thermal_conductivity>
+        <specific_heat> 1000 </specific_heat>
+        <geom_object>
+          <difference>
+            <sphere>
+              <origin> [0.0133224322999, 0.00651384667919, 0.00343515302272] </origin>
+              <radius> 0.00146889096217 </radius>
+            </sphere>
+            <sphere>
+              <origin> [0.0133224322999, 0.00651384667919, 0.00343515302272] </origin>
+              <radius> 0.000647051463334 </radius>
+            </sphere>
+          </difference>
+          <res> [2, 2, 2] </res>
+          <velocity> [0, -0, 0] </velocity>
+          <temperature> 300 </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type> null </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name="gas">
+        <EOS type="ideal_gas"/>
+        <dynamic_viscosity> 0.000173733 </dynamic_viscosity>
+        <thermal_conductivity> 0.249307 </thermal_conductivity>
+        <specific_heat> 717.5 </specific_heat>
+        <gamma> 1.4 </gamma>
+        <geom_object>
+          <difference>
+            <sphere>
+              <origin> [0.0133224322999, 0.00651384667919, 0.00343515302272] </origin>
+              <radius> 0.00146889096217 </radius>
+            </sphere>
+            <sphere>
+              <origin> [0.0133224322999, 0.00651384667919, 0.00343515302272] </origin>
+              <radius> 0.000647051463334 </radius>
+            </sphere>
+          </difference>
+          <res> [2, 2, 2] </res>
+          <velocity> [0, -0, 0] </velocity>
+          <temperature> 300 </temperature>
+          <density> 2.01974494716 </density>
+          <pressure> 173900.04 </pressure>
+          <volumeFraction> 0.0 </volumeFraction>
+        </geom_object>
+        <geom_object>
+          <difference>
+            <sphere>
+              <origin> [0.00752677687864, 0.00282893224335, 0.00228202894027] </origin>
+              <radius> 0.00314821495627 </radius>
+            </sphere>
+            <difference>
+              <sphere>
+                <origin> [0.0133224322999, 0.00651384667919, 0.00343515302272] </origin>
+                <radius> 0.00146889096217 </radius>
+              </sphere>
+              <sphere>
+                <origin> [0.0133224322999, 0.00651384667919, 0.00343515302272] </origin>
+                <radius> 0.000647051463334 </radius>
+              </sphere>
+            </difference>
+          </difference>
+          <res> [2, 2, 2] </res>
+          <velocity> [0, 0, 0] </velocity>
+          <temperature> 790.6984895 </temperature>
+          <density> 2.20549979727 </density>
+          <pressure> 500495.0979 </pressure>
+        </geom_object>
+        <geom_object>
+          <difference>
+            <box>
+              <min> [-10, -10, -10] </min>
+              <max> [10, 10, 10] </max>
+            </box>
+            <union>
+              <difference>
+                <sphere>
+                  <origin> [0.0133224322999, 0.00651384667919, 0.00343515302272] </origin>
+                  <radius> 0.00146889096217 </radius>
+                </sphere>
+                <sphere>
+                  <origin> [0.0133224322999, 0.00651384667919, 0.00343515302272] </origin>
+                  <radius> 0.000647051463334 </radius>
+                </sphere>
+              </difference>
+              <sphere>
+                <origin> [0.00752677687864, 0.00282893224335, 0.00228202894027] </origin>
+                <radius> 0.00314821495627 </radius>
+              </sphere>
+            </union>
+          </difference>
+          <res> [2, 2, 2] </res>
+          <velocity> [0, 0, 0] </velocity>
+          <temperature> 300 </temperature>
+          <density> 2.01974494716 </density>
+          <pressure> 173900.04 </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum> [1e15] </momentum>
+        <heat> [1e15] </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>

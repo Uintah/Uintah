@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+
+<Uintah_specification>
+  <!--______________________________________________________________________
+ Nightly regression test narrowCrackOpens.ups
+ Checks: Two rules. A gap with two walls in one cell is a layer between two planes, so the
+   openings along it are those of the gap; and thin gas in it is judged by the gas it
+   comes from, not by 1 atm.
+ Without them: The gas got 26 to 74 % of its room and up to 4 times its pressure; its heat
+   fell below zero at step 46 (12 of 24 opening speeds from 1 to 3000 m/s stopped).
+ Look at: pressure in the crack: it falls steadily from the mouths to the tips of the gas.
+ Case: Two steel-like blocks pulled apart at 30 m/s in air at 1 atm, 72 x 48 cells.
+ Numbers of 2026-12-25; "without it" is the code just before the rule went in.
+______________________________________________________________________-->
+  <Meta>
+    <title> FSPICE: gas running into a crack a third of a cell wide </title>
+  </Meta>
+  <SimulationComponent type="rfspice"/>
+  <Time>
+    <maxTime> 8e-06 </maxTime>
+    <initTime> 0.0 </initTime>
+    <delt_min> 0.0 </delt_min>
+    <delt_max> 1e-06 </delt_max>
+    <delt_init> 1e-10 </delt_init>
+    <max_delt_increase> 1.2 </max_delt_increase>
+    <timestep_multiplier> 1 </timestep_multiplier>
+    <max_wall_time> 0 </max_wall_time>
+  </Time>
+  <Grid>
+    <BoundaryConditions>
+      <Face side="x-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="x+">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="y-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="y+">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="z-">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+      <Face side="z+">
+        <BCType id="all" label="Symmetric" var="symmetry"/>
+      </Face>
+    </BoundaryConditions>
+    <Level>
+      <Box label="domain">
+        <lower> [-0.009, -0.006, -0.000125] </lower>
+        <upper> [0.009, 0.006, 0.000125] </upper>
+        <extraCells> [1,1,1] </extraCells>
+        <patches> [1,1,1] </patches>
+        <resolution> [72,48,1] </resolution>
+      </Box>
+    </Level>
+  </Grid>
+  <DataArchiver>
+    <filebase> narrowCrackOpens.uda </filebase>
+    <outputInterval> 4e-06 </outputInterval>
+    <save label="press_CC"/>
+    <save label="temp_CC"/>
+    <save label="rho_CC"/>
+    <save label="vel_CC"/>
+    <save label="vol_frac_CC"/>
+    <save label="sp_vol_CC"/>
+    <save label="solidVolFracP_CC"/>
+    <save label="cutRoomNext_CC"/>
+    <save label="cutRedistClass_CC"/>
+    <save label="p.x"/>
+    <save label="p.volume"/>
+    <save label="p.mass"/>
+    <save label="p.velocity"/>
+    <save label="p.temperature"/>
+    <save label="p.particleID"/>
+    <checkpoint cycle="2" timestepInterval="30"/>
+  </DataArchiver>
+  <CFD>
+    <cfl> 0.25 </cfl>
+    <SPICE>
+      <advection type="CentralUpwind" limiter="vanAlbada"/>
+      <CentralUpwind>
+        <interfaceTransport> donorAcceptor </interfaceTransport>
+      </CentralUpwind>
+      <PITCH>
+        <nOuterCorrectors> 2 </nOuterCorrectors>
+      </PITCH>
+    </SPICE>
+  </CFD>
+  <MPM>
+    <time_integrator> explicit </time_integrator>
+    <interpolator> linear </interpolator>
+    <testForNegTemps_mpm> false </testForNegTemps_mpm>
+  </MPM>
+  <PhysicalConstants>
+    <gravity> [0, 0, 0] </gravity>
+    <reference_pressure> 101325 </reference_pressure>
+  </PhysicalConstants>
+  <MaterialProperties>
+    <MPM>
+      <material name="left">
+        <density> 7850 </density>
+        <constitutive_model type="comp_neo_hook">
+          <useModifiedEOS> true </useModifiedEOS>
+          <bulk_modulus> 1.5e+09 </bulk_modulus>
+          <shear_modulus> 7e+08 </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity> 40 </thermal_conductivity>
+        <specific_heat> 480 </specific_heat>
+        <geom_object>
+          <box>
+            <min> [-0.005, -0.003, -10] </min>
+            <max> [0, 0.003, 10] </max>
+          </box>
+          <res> [2, 2, 1] </res>
+          <velocity> [-15, 0, 0] </velocity>
+          <temperature> 300 </temperature>
+        </geom_object>
+      </material>
+      <material name="right">
+        <density> 7850 </density>
+        <constitutive_model type="comp_neo_hook">
+          <useModifiedEOS> true </useModifiedEOS>
+          <bulk_modulus> 1.5e+09 </bulk_modulus>
+          <shear_modulus> 7e+08 </shear_modulus>
+        </constitutive_model>
+        <thermal_conductivity> 40 </thermal_conductivity>
+        <specific_heat> 480 </specific_heat>
+        <geom_object>
+          <box>
+            <min> [0, -0.003, -10] </min>
+            <max> [0.005, 0.003, 10] </max>
+          </box>
+          <res> [2, 2, 1] </res>
+          <velocity> [15, 0, 0] </velocity>
+          <temperature> 300 </temperature>
+        </geom_object>
+      </material>
+      <contact>
+        <type> null </type>
+      </contact>
+    </MPM>
+    <ICE>
+      <material name="gas">
+        <EOS type="ideal_gas"/>
+        <dynamic_viscosity> 0 </dynamic_viscosity>
+        <thermal_conductivity> 0 </thermal_conductivity>
+        <specific_heat> 717.5 </specific_heat>
+        <gamma> 1.4 </gamma>
+        <geom_object>
+          <box>
+            <min> [-0.005, -0.003, -10] </min>
+            <max> [0, 0.003, 10] </max>
+          </box>
+          <res> [2, 2, 1] </res>
+          <velocity> [-15, 0, 0] </velocity>
+          <temperature> 300 </temperature>
+          <density> 1.17682926829 </density>
+          <pressure> 101325 </pressure>
+          <volumeFraction> 0.0 </volumeFraction>
+        </geom_object>
+        <geom_object>
+          <box>
+            <min> [0, -0.003, -10] </min>
+            <max> [0.005, 0.003, 10] </max>
+          </box>
+          <res> [2, 2, 1] </res>
+          <velocity> [15, 0, 0] </velocity>
+          <temperature> 300 </temperature>
+          <density> 1.17682926829 </density>
+          <pressure> 101325 </pressure>
+          <volumeFraction> 0.0 </volumeFraction>
+        </geom_object>
+        <geom_object>
+          <difference>
+            <box>
+              <min> [-10, -10, -10] </min>
+              <max> [10, 10, 10] </max>
+            </box>
+            <union>
+              <box>
+                <min> [-0.005, -0.003, -10] </min>
+                <max> [0, 0.003, 10] </max>
+              </box>
+              <box>
+                <min> [0, -0.003, -10] </min>
+                <max> [0.005, 0.003, 10] </max>
+              </box>
+            </union>
+          </difference>
+          <res> [2, 2, 1] </res>
+          <velocity> [0, 0, 0] </velocity>
+          <temperature> 300 </temperature>
+          <density> 1.17682926829 </density>
+          <pressure> 101325 </pressure>
+        </geom_object>
+      </material>
+    </ICE>
+    <exchange_properties>
+      <exchange_coefficients>
+        <momentum> [1e15, 1e15, 1e15] </momentum>
+        <heat> [1e15, 1e15, 1e15] </heat>
+      </exchange_coefficients>
+    </exchange_properties>
+  </MaterialProperties>
+</Uintah_specification>

@@ -196,6 +196,24 @@ void FSPICE::problemSetup(const ProblemSpecP& prob_spec,
   }
 
   //__________________________________
+  //  A periodic direction of 1 to 3 cells: the face data of the cut cells reach two cells
+  //  beyond a patch, and past the domain's own copies ("Unknown variable: gasAperture_FC")
+  for( int l = 0; grid && l < grid->numLevels(); l++ ){
+    const LevelP level       = grid->getLevel( l );
+    const IntVector periodic = level->getPeriodicBoundaries();
+    IntVector low, high;
+    level->findInteriorCellIndexRange( low, high );
+    for( int k = 0; k < 3; k++ ){
+      if( periodic[k] != 0 && high[k] - low[k] < 4 ){
+        ostringstream msg;
+        msg << "\n ERROR: FSPICE: the domain is periodic in " << "xyz"[k] << " and only " << high[k] - low[k]
+            << " cell(s) wide there.  Give it 4 or more, or symmetry faces.\n";
+        throw ProblemSetupException( msg.str(), __FILE__, __LINE__ );
+      }
+    }
+  }
+
+  //__________________________________
   //  M P M
   d_mpm->setComponents( this );
   dynamic_cast<ApplicationCommon*>(d_mpm)->problemSetup( prob_spec );
@@ -1539,7 +1557,13 @@ namespace {
 //  differences across them, plus Youngs' gradient of s; the one whose plane
 //  best reproduces the s of the 3x3(x3) block (least squares) wins.  A flat
 //  wall's column heights are linear, so a flat wall comes out flat at any
-//  angle.  (The 1/2-contour of the nodal particle volume, taken per cell, was
+//  angle.
+//  Two surfaces less than about a cell apart (a crack, the gas between two bodies, a
+//  thin sheet) are no plane: where the best plane mistakes a cell of the block by more
+//  than half, a layer between two parallel planes, of gas or of solid, is tried too, and
+//  the better fit taken.  (In a straight crack with 1.4 % room in every cell the planes
+//  followed the round-off: openings of 0, .3, 29 and 58 % along it; 2026-12-25.)
+//  (The 1/2-contour of the nodal particle volume, taken per cell, was
 //  wavy, +-4-6 deg at a 2:1 slope whatever the particle count, and the flow
 //  along it put stagnation and suction pressures on alternate cut cells: a
 //  drag as large as the wall shear that did not shrink with refinement.)
@@ -1628,6 +1652,17 @@ void FSPICE::computeSurfaceGeometry( const ProcessorGroup *,
       }
       return s[q];
     };
+    //  a plane is fitted to the domain's own cells: gas in a wedge between a body and the
+    //  domain's edge, seen with its copy outside, has two surfaces (openings of 50 % at
+    //  1 % room; 2026-12-25)
+    auto outside = [&]( const IntVector & c ) -> bool {
+      for( int k = 0; k < 3; k++ ){
+        if( periodic[k] == 0 && ( c[k] < loI[k] || c[k] >= hiI[k] ) ){
+          return true;
+        }
+      }
+      return false;
+    };
     auto isCut = [&]( const IntVector & c ) -> bool {
       const double v = sAt( c );
       return v > 0.0 && v < 1.0;
@@ -1651,23 +1686,165 @@ void FSPICE::computeSurfaceGeometry( const ProcessorGroup *,
     //__________________________________
     //  ELVIRA planes of the cut cells of the patch plus one layer
     CCVariable<Vector> nrm;
-    CCVariable<double> pln;
-    new_dw->allocateTemporary( nrm, patch, Ghost::AroundCells, 1 );
-    new_dw->allocateTemporary( pln, patch, Ghost::AroundCells, 1 );
+    CCVariable<double> pln, pln2;
+    CCVariable<int>    kind;             // plane: gas below pln; gapLayer: gas, sheetLayer: solid, between pln and pln2
+    enum { plane = 0, gapLayer = 1, sheetLayer = 2 };
+    new_dw->allocateTemporary( nrm,  patch, Ghost::AroundCells, 1 );
+    new_dw->allocateTemporary( pln,  patch, Ghost::AroundCells, 1 );
+    new_dw->allocateTemporary( pln2, patch, Ghost::AroundCells, 1 );
+    new_dw->allocateTemporary( kind, patch, Ghost::AroundCells, 1 );
     nrm.initialize( Vector( 0.0, 0.0, 0.0 ) );
     pln.initialize( 0.0 );
+    pln2.initialize( 0.0 );
+    kind.initialize( plane );
 
     auto blockError = [&]( const IntVector & c, const double n[3], double & cOut ) -> double {
       const double cc = plicOffset( n, L, 1.0 - sAt( c ) );
       cOut = cc;
       double err = 0.0;
       for( const IntVector & o : block ){
+        if( outside( c + o ) && !outside( c ) ){
+          continue;
+        }
         const double shift = n[0]*o.x()*L[0] + n[1]*o.y()*L[1] + n[2]*o.z()*L[2];
         const double sPred = 1.0 - boxFractionBelow( n, L, cc - shift );
         const double e     = sPred - sAt( c + o );
         err += e*e;
       }
       return err;
+    };
+
+    auto len2 = []( const double n[3] ) -> double { return n[0]*n[0] + n[1]*n[1] + n[2]*n[2]; };
+
+    //  A layer of gas (or of solid) between the planes n.u = c1 and n.u = c2.  It holds the
+    //  cell's own gas (solid) exactly; what is left free, how far it reaches into the
+    //  next cells, is fitted to the block.  One parameter t: 0..1 the layer enters from
+    //  below (c1 outside the cell), 1..2 both planes cut the cell, 2..3 it leaves above
+    //  (coarse: a first look, to choose between directions; the best one is then fitted)
+    auto fitLayer = [&]( const IntVector & c, const double n[3], const bool gas, const bool coarse,
+                         double & c1, double & c2 ) -> double {
+      double R = 0.0;
+      for( int k = 0; k < 3; k++ ){
+        R += 0.5*std::fabs( n[k] )*L[k];
+      }
+      const double part = gas ? 1.0 - sAt( c ) : sAt( c );
+      const double top  = plicOffset( n, L, part );          // the upper plane of a layer from below
+      const double low  = plicOffset( n, L, 1.0 - part );    // the lower plane of a layer that leaves above
+      auto planes = [&]( const double t, double & a, double & b ){
+        if( t <= 1.0 ){
+          a = -R - 2.0*R*( 1.0 - t );
+          b = top;
+        } else if( t < 2.0 ){
+          a = -R + ( t - 1.0 )*( low + R );
+          b = plicOffset( n, L, std::min( 1.0, boxFractionBelow( n, L, a ) + part ) );
+        } else {
+          a = low;
+          b = R + 2.0*R*( t - 2.0 );
+        }
+      };
+      auto error = [&]( const double t ) -> double {
+        double a, b;
+        planes( t, a, b );
+        double err = 0.0;
+        for( const IntVector & o : block ){
+          if( outside( c + o ) && !outside( c ) ){
+            continue;
+          }
+          const double shift  = n[0]*o.x()*L[0] + n[1]*o.y()*L[1] + n[2]*o.z()*L[2];
+          const double inside = boxFractionBelow( n, L, b - shift ) - boxFractionBelow( n, L, a - shift );
+          const double e      = ( gas ? 1.0 - inside : inside ) - sAt( c + o );
+          err += e*e;
+        }
+        return err;
+      };
+      const int nT = coarse ? 9 : 24;
+      int    tBest = 0;
+      double least = 1.0e300;
+      for( int i = 0; i <= nT; i++ ){
+        const double e = error( 3.0*i/nT );
+        if( e < least ){
+          least = e;
+          tBest = i;
+        }
+      }
+      if( coarse ){
+        return least;
+      }
+      double a = 3.0*std::max( 0, tBest - 1 )/nT, b = 3.0*std::min( nT, tBest + 1 )/nT;
+      const double gr = 0.5*( std::sqrt( 5.0 ) - 1.0 );
+      double p = b - gr*( b - a ), q = a + gr*( b - a );
+      double fp = error( p ), fq = error( q );
+      for( int i = 0; i < 40; i++ ){
+        if( fp < fq ){
+          b = q; q = p; fq = fp;
+          p = b - gr*( b - a ); fp = error( p );
+        } else {
+          a = p; p = q; fp = fq;
+          q = a + gr*( b - a ); fq = error( q );
+        }
+      }
+      const double t = ( error( 0.5*( a + b ) ) < least ) ? 0.5*( a + b ) : 3.0*tBest/nT;
+      planes( t, c1, c2 );
+      return error( t );
+    };
+    //  the direction across a layer: the one along which the block's gas (solid) is spread
+    //  least, the smallest axis of its inertia (Jacobi rotations)
+    auto layerNormal = [&]( const IntVector & c, const bool gas ) -> std::array<double,3> {
+      double sum = 0.0, mean[3] = { 0.0, 0.0, 0.0 };
+      for( const IntVector & o : block ){
+        const double w = gas ? 1.0 - sAt( c + o ) : sAt( c + o );
+        sum += w;
+        for( int k = 0; k < 3; k++ ){
+          mean[k] += w*o[k]*L[k];
+        }
+      }
+      std::array<double,3> none = { { 0.0, 0.0, 0.0 } };
+      if( !( sum > 0.0 ) ){
+        return none;
+      }
+      double M[3][3] = { { 0.0 } }, V[3][3] = { { 1.0, 0.0, 0.0 }, { 0.0, 1.0, 0.0 }, { 0.0, 0.0, 1.0 } };
+      for( const IntVector & o : block ){
+        const double w = gas ? 1.0 - sAt( c + o ) : sAt( c + o );
+        for( int i = 0; i < 3; i++ ){
+          for( int j = 0; j < 3; j++ ){
+            M[i][j] += w*( o[i]*L[i] - mean[i]/sum )*( o[j]*L[j] - mean[j]/sum )/sum;
+          }
+        }
+      }
+      for( int sweep = 0; sweep < 8; sweep++ ){
+        for( int i = 0; i < 2; i++ ){
+          for( int j = i + 1; j < 3; j++ ){
+            if( M[i][j] == 0.0 ){
+              continue;
+            }
+            const double th = 0.5*std::atan2( 2.0*M[i][j], M[j][j] - M[i][i] );
+            const double co = std::cos( th ), si = std::sin( th );
+            for( int k = 0; k < 3; k++ ){
+              const double a = M[k][i], b = M[k][j];
+              M[k][i] = co*a - si*b;
+              M[k][j] = si*a + co*b;
+            }
+            for( int k = 0; k < 3; k++ ){
+              const double a = M[i][k], b = M[j][k];
+              M[i][k] = co*a - si*b;
+              M[j][k] = si*a + co*b;
+            }
+            for( int k = 0; k < 3; k++ ){
+              const double a = V[k][i], b = V[k][j];
+              V[k][i] = co*a - si*b;
+              V[k][j] = si*a + co*b;
+            }
+          }
+        }
+      }
+      int kMin = -1;
+      for( int k = 0; k < 3; k++ ){
+        if( active[k] && ( kMin < 0 || M[k][k] < M[kMin][kMin] ) ){
+          kMin = k;                      // (an inactive direction has no spread and stays its own axis)
+        }
+      }
+      std::array<double,3> n = { { V[0][kMin], V[1][kMin], V[2][kMin] } };
+      return n;
     };
 
     for( CellIterator it( nrm.getLowIndex(), nrm.getHighIndex() ); !it.done(); it++ ){
@@ -1719,7 +1896,10 @@ void FSPICE::computeSurfaceGeometry( const ProcessorGroup *,
           IntVector base = c;
           if( nt > 0 ){ base = base + unit[t[0]]*a; }
           if( nt > 1 ){ base = base + unit[t[1]]*b; }
-          return L[k]*( sAt( base - unit[k] ) + sAt( base ) + sAt( base + unit[k] ) );
+          double sum = sAt( base );                    // (of the domain's own cells)
+          if( outside( c ) || !outside( base - unit[k] ) ){ sum += sAt( base - unit[k] ); }
+          if( outside( c ) || !outside( base + unit[k] ) ){ sum += sAt( base + unit[k] ); }
+          return L[k]*sum;
         };
         //  slopes dH/dt: backward, central, forward
         auto slopes = [&]( int which, double out[3] ){
@@ -1730,6 +1910,11 @@ void FSPICE::computeSurfaceGeometry( const ProcessorGroup *,
           out[0] = ( h0 - hm )/Lt;
           out[1] = 0.5*( hp - hm )/Lt;
           out[2] = ( hp - h0 )/Lt;
+          if( !outside( c ) && outside( c - unit[t[which]] ) ){
+            out[0] = out[1] = out[2];
+          } else if( !outside( c ) && outside( c + unit[t[which]] ) ){
+            out[1] = out[2] = out[0];
+          }
         };
         if( nt == 0 ){
           double n[3] = { 0.0, 0.0, 0.0 };
@@ -1791,6 +1976,9 @@ void FSPICE::computeSurfaceGeometry( const ProcessorGroup *,
       auto fitError = [&]( double cc ) -> double {
         double err = 0.0;
         for( const IntVector & o : block ){
+          if( outside( c + o ) && !outside( c ) ){
+            continue;
+          }
           const double shift = bestN[0]*o.x()*L[0] + bestN[1]*o.y()*L[1] + bestN[2]*o.z()*L[2];
           const double e = ( 1.0 - boxFractionBelow( bestN, L, cc - shift ) ) - sAt( c + o );
           err += e*e;
@@ -1822,6 +2010,48 @@ void FSPICE::computeSurfaceGeometry( const ProcessorGroup *,
       const double cLow    = plicOffset( bestN, L, 0.5*gasPart );
       const double cHigh   = plicOffset( bestN, L, 0.5*( 1.0 + gasPart ) );
       pln[c] = ( fitError( cFit ) <= fitError( bestC ) ) ? std::min( cHigh, std::max( cLow, cFit ) ) : bestC;
+
+      //  is the plane a picture of the block?  Not where it takes a cell for gas that is
+      //  solid, or the other way round
+      //  (The copies beyond the domain's edge count in this question, not in the fit: of a
+      //  sheet standing on the edge a plane lying in it explained the inner cells half, and
+      //  was not doubted: the sheet leaked along the edge; G9/drift1)
+      double worst = 0.0;
+      for( const IntVector & o : block ){
+        const double shift = bestN[0]*o.x()*L[0] + bestN[1]*o.y()*L[1] + bestN[2]*o.z()*L[2];
+        worst = std::max( worst, std::fabs( 1.0 - boxFractionBelow( bestN, L, pln[c] - shift ) - sAt( c + o ) ) );
+      }
+      if( len2( bestN ) > 0.0 && worst > 0.5 ){
+        double first = 1.0e300;
+        int    typeL = gapLayer;
+        double nL[3] = { 0.0, 0.0, 0.0 };
+        double c1, c2;
+        for( int type = gapLayer; type <= sheetLayer; type++ ){
+          std::vector< std::array<double,3> > dirs( cand );
+          dirs.push_back( layerNormal( c, type == gapLayer ) );
+          for( auto & v : dirs ){
+            const double len = std::sqrt( v[0]*v[0] + v[1]*v[1] + v[2]*v[2] );
+            if( !( len > 0.0 ) ){
+              continue;
+            }
+            const double n[3] = { v[0]/len, v[1]/len, v[2]/len };
+            const double e    = fitLayer( c, n, type == gapLayer, true, c1, c2 );
+            if( e < first ){
+              first = e;
+              typeL = type;
+              for( int k = 0; k < 3; k++ ){
+                nL[k] = n[k];
+              }
+            }
+          }
+        }
+        if( first < 1.0e300 && fitLayer( c, nL, typeL == gapLayer, false, c1, c2 ) < fitError( pln[c] ) ){
+          nrm[c]  = Vector( nL[0], nL[1], nL[2] );
+          pln[c]  = c1;
+          pln2[c] = c2;
+          kind[c] = typeL;
+        }
+      }
     }
 
     //__________________________________
@@ -1840,9 +2070,14 @@ void FSPICE::computeSurfaceGeometry( const ProcessorGroup *,
     auto planeFaceGas = [&]( const IntVector & c, int k, int side ) -> double {
       const Vector nv = nrm[c];
       double a[3] = { nv.x(), nv.y(), nv.z() };
-      const double d = pln[c] - a[k]*side*0.5*L[k];
+      const double d  = pln[c]  - a[k]*side*0.5*L[k];
+      const double d2 = pln2[c] - a[k]*side*0.5*L[k];
       a[k] = 0.0;
-      return boxFractionBelow( a, L, d );
+      if( kind[c] == plane ){
+        return boxFractionBelow( a, L, d );
+      }
+      const double inside = boxFractionBelow( a, L, d2 ) - boxFractionBelow( a, L, d );
+      return ( kind[c] == gapLayer ) ? inside : 1.0 - inside;
     };
     //  face k with index f: between cells f - e_k (low) and f (high)
     auto faceAperture = [&]( int k, const IntVector & f ) -> double {
@@ -1897,9 +2132,23 @@ void FSPICE::computeSurfaceGeometry( const ProcessorGroup *,
     auto planeFaceCentroid = [&]( const IntVector & c, int k, int side, double cen[3] ) -> double {
       const Vector nv = nrm[c];
       double a[3] = { nv.x(), nv.y(), nv.z() };
-      const double d = pln[c] - a[k]*side*0.5*L[k];
+      const double d  = pln[c]  - a[k]*side*0.5*L[k];
+      const double d2 = pln2[c] - a[k]*side*0.5*L[k];
       a[k] = 0.0;
-      return faceOpenCentroid( a, L, k, d, cen );
+      if( kind[c] == plane ){
+        return faceOpenCentroid( a, L, k, d, cen );
+      }
+      //  between the two planes: the part below the upper less that below the lower
+      //  (the whole face is centred at 0)
+      double cen1[3], cen2[3];
+      const double w1     = faceOpenCentroid( a, L, k, d,  cen1 );
+      const double w2     = faceOpenCentroid( a, L, k, d2, cen2 );
+      const double sign   = ( kind[c] == gapLayer ) ? 1.0 : -1.0;
+      const double open   = ( kind[c] == gapLayer ) ? w2 - w1 : 1.0 - ( w2 - w1 );
+      for( int i = 0; i < 3; i++ ){
+        cen[i] = ( open > 1.0e-12 ) ? sign*( w2*cen2[i] - w1*cen1[i] )/open : 0.0;
+      }
+      return std::max( 0.0, open );
     };
     auto faceCentroid = [&]( int k, const IntVector & f ) -> Vector {
       const IntVector lc = f - unit[k];
@@ -2672,8 +2921,8 @@ void FSPICE::scheduleComputePressure(SchedulerP& sched,
                               // I C E
   Ghost::GhostType  gn  = Ghost::None;
 
-  t->requiresVar(Task::OldDW,Ilb->temp_CCLabel,       ice_matls, gn);
-  t->requiresVar(Task::OldDW,Ilb->rho_CCLabel,        ice_matls, gn);
+  t->requiresVar(Task::OldDW,Ilb->temp_CCLabel,       ice_matls, Ghost::AroundCells, 1);    // 1: the gas a cut cell fills from
+  t->requiresVar(Task::OldDW,Ilb->rho_CCLabel,        ice_matls, Ghost::AroundCells, 1);
   t->requiresVar(Task::OldDW,Ilb->sp_vol_CCLabel,     ice_matls, gn);
   t->requiresVar(Task::NewDW,Ilb->specific_heatLabel, ice_matls, gn);
   t->requiresVar(Task::NewDW,Ilb->gammaLabel,         ice_matls, gn);
@@ -3120,6 +3369,8 @@ void FSPICE::interpolatePAndGradP(const ProcessorGroup*,
     constNCVariable<double>   pressNC;
     Ghost::GhostType  gac = Ghost::AroundCells;
     new_dw->get(pressNC, MIlb->press_NCLabel,  0, patch, gac, NGN);
+    const IntVector nodeLow  = pressNC.getLowIndex();
+    const IntVector nodeHigh = pressNC.getHighIndex() - IntVector( 1, 1, 1 );
 
     for(unsigned int m = 0; m < m_materialManager->getNumMatls( "MPM" ); m++){
       MPMMaterial* mpm_matl = (MPMMaterial*) m_materialManager->getMaterial( "MPM",  m );
@@ -3144,8 +3395,12 @@ void FSPICE::interpolatePAndGradP(const ProcessorGroup*,
         // Get the node indices that surround the cell
         int NN = interpolator->findCellAndWeights(px[idx], ni, S,psize[idx]);
 
+        //  (a corner of a stretched CPDI particle can stand beyond the domain, further than the
+        //  nodes reach: it takes the nearest node's pressure.  Read as it stood, out of the
+        //  array, it was a segmentation fault when a body landed on a domain wall)
         for (int k = 0; k < NN; k++) {
-          press += pressNC[ni[k]] * S[k];
+          const IntVector node = Min( Max( ni[k], nodeLow ), nodeHigh );
+          press += pressNC[node] * S[k];
         }
         pPressure[idx] = press-p_ref;
       }
@@ -3720,6 +3975,7 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
     std::vector<constCCVariable<double> > rho_CC_old(numALLMatls);
     std::vector<constCCVariable<double> > mass_CC(numALLMatls);
     std::vector<constCCVariable<double> > vol_frac_old(numALLMatls);   // ICE matls, previous step
+    std::vector<constCCVariable<double> > tempAround(numALLMatls), rhoAround(numALLMatls);   // ICE matls, one layer more
 
     constCCVariable<double> press;
     CCVariable<double> press_new, sumKappa, TMV_CC;
@@ -3752,6 +4008,8 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
       if(ice_matl[m]){                    // I C E
         old_dw->get( Temp[m],      Ilb->temp_CCLabel,      indx, patch, gn,0 );
         old_dw->get( rho_CC_old[m],Ilb->rho_CCLabel,       indx, patch, gn,0 );
+        old_dw->get( tempAround[m],Ilb->temp_CCLabel,      indx, patch, Ghost::AroundCells,1 );
+        old_dw->get( rhoAround[m], Ilb->rho_CCLabel,       indx, patch, Ghost::AroundCells,1 );
         old_dw->get( sp_vol_CC[m], Ilb->sp_vol_CCLabel,    indx, patch, gn,0 );
         if( !d_spice->d_ktInterfaceDA ){        // enclosedTrace (upwind transport) only
           old_dw->get( vol_frac_old[m], Ilb->vol_frac_CCLabel, indx, patch, Ghost::AroundCells,1 );
@@ -3892,7 +4150,13 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
       const bool   inner = interiorCell( c );
       //  ... and its content at the pressure of the gas around it: the mean over the
       //  cells of its 3x3x3 block that are at least half gas (those a cell being
-      //  uncovered fills from) and held real gas; where there is none, the pressure above.
+      //  uncovered fills from) and held real gas; where there is none, over all that held
+      //  real gas (it then fills from these: feedArea, SPICE::computeCentralFluxes); where
+      //  there is none of these either, the pressure above.
+      //  (In a crack narrower than half a cell no cell is half gas.  Against 1 atm the gas
+      //  running in, at 1 % of that, read as a trace in part, was given 26 to 74 % of its
+      //  room, and pushed with up to 4 times its pressure: heat below zero at 12 of 24
+      //  opening speeds; 2026-12-25)
       //  (A gap that opens faster than gas can reach its middle is empty there, 1e-12 Pa.
       //  Counted as gas around, it made real gas of a cell's trace, and the forces on it
       //  left the trace at -1e18 J/kg; M4/v100, 2026-12-23)
@@ -3928,6 +4192,31 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
           if( k != c && interiorCell( k ) && solidAround[k] <= 0.5 && heldGas[k] >= 10.0*traceVolFrac ){
             pAround += pressAround[k];
             nAround++;
+          }
+        }
+        if( nAround == 0 ){
+          for( CellIterator it( c - IntVector(1,1,1), c + IntVector(2,2,2) ); !it.done(); it++ ){
+            const IntVector k = *it;
+            //  (The larger of the pressure it had and the one its gas makes now, in the room it
+            //  has.  A neighbour the surface closed gave its gas away: by the millionth it kept,
+            //  what a second closing cell kept read as gas and took the full push, -4e-13 J on
+            //  4e-20 kg.  And a cut cell's stored pressure can be none after a step that took
+            //  more than all of it: a trace beside it read as gas, 6e11 m/s in a crack opening
+            //  at 3000 m/s)
+            //  (Not one the solid leaves no room: its pressure is the solid's)
+            if( k != c && interiorCell( k ) && heldGas[k] >= 10.0*traceVolFrac && 1.0 - solidAround[k] > 0.25*phiMin ){
+              double pNow = 0.0;
+              for (unsigned int m = 0; m < numALLMatls; m++) {
+                if( ice_matl[m] ){
+                  double pEOS, dpdrho, dpde;
+                  ice_matl[m]->getEOS()->computePressEOS( rhoAround[m][k]/( 1.0 - solidAround[k] ), gamma[m][c], cv[m][c],
+                                                          tempAround[m][k], pEOS, dpdrho, dpde );
+                  pNow += pEOS;
+                }
+              }
+              pAround += std::max( pressAround[k], pNow );
+              nAround++;
+            }
           }
         }
       }
@@ -4118,8 +4407,14 @@ void FSPICE::computeEquilibrationPressure(const ProcessorGroup*,
       //  root is the pressure of the gas in its room, whatever the weight.  Real gas is no placeholder however
       //  little of the cell it fills (thin gas in a 1% room, frozen by half beside
       //  a held solid, had no pressure that filled the cell: movingWedge, 81 us).
+      //  The same in a cut cell the gas has not reached yet: at the pressure of a void,
+      //  5e-6 Pa, its trace filled the cell's 9 % room, counted as gas and took the push of
+      //  the gas at 1 atm beside it (2e12 m/s; f03192, 2026-12-25).
+      //  (Not in the cells beyond the domain's edge: wReal_CC is not known there, and the gas
+      //  of an outflow, held as a trace, sent the cut cell beside it half its mass a step.)
       for (unsigned int m = 0; m < numALLMatls; m++) {
-        placeholder[m] = ( usePlaceholder && ice_matl[m] && solidInterior[c] > 0.5 ) ?
+        placeholder[m] = ( usePlaceholder && ice_matl[m] &&
+                           ( solidInterior[c] > 0.5 || ( solidFracP[c] > 0.0 && interiorCell( c ) ) ) ) ?
                          placeholderWeight( vol_frac[m][c] )*( 1.0 - wReal_CC[c] ) : 0.0;
         rhoFrozen[m]   = rho_micro[m][c];
       }

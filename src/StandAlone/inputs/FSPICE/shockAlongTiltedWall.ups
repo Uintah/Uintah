@@ -118,7 +118,7 @@ ______________________________________________________________________-->
     <save label="vel_CC"/>
     <save label="vol_frac_CC"/>
     <save label="solidVolFracP_CC"/>
-    <checkpoint cycle="2" interval="1"/>
+    <checkpoint cycle="2" interval="1.5847e-06"/>
   </DataArchiver>
   <CFD>
     <cfl> 0.25 </cfl>

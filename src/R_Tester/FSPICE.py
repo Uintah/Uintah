@@ -117,9 +117,20 @@ ONE_RULE_MOVING  = [ ("recedingTiltedWall",     "recedingTiltedWall.ups",     1,
                      ("ringUncoversCells",      "ringUncoversCells.ups",     1, "ALL", ["exactComparison"])
                    ]
 
+#  one rule each for gaps with two walls in a cell, bodies that land, and outflows: 1-5 s in
+#  the optimized build, 5-40 s in debug.  (At the end: localRT stops at the first test without
+#  a gold standard)
+ONE_RULE_GAPS    = [ ("viscousWallSplitInZ",     "viscousWallSplitInZ.ups",     1, "ALL", ["exactComparison"]),
+                     ("narrowCrackOpens",        "narrowCrackOpens.ups",        1, "ALL", ["exactComparison"]),
+                     ("softBlockLandsOnWall",    "softBlockLandsOnWall.ups",    1, "ALL", ["exactComparison"]),
+                     ("softBlockLandsAtOutflow", "softBlockLandsAtOutflow.ups", 1, "ALL", ["exactComparison"]),
+                     ("tiltedBlockLands",        "tiltedBlockLands.ups",        1, "ALL", ["exactComparison"]),
+                     ("wallRecedesAtOutflow",    "wallRecedesAtOutflow.ups",    1, "ALL", ["exactComparison"])
+                   ]
+
 DEBUGTESTS   = []
 
-NIGHTLYTESTS = ALIGNED_WALLS + CUT_WALLS + DEFORMABLE + SMALL_CUT_CELLS + ONE_RULE_STATIC + ONE_RULE_MOVING
+NIGHTLYTESTS = ALIGNED_WALLS + CUT_WALLS + DEFORMABLE + SMALL_CUT_CELLS + ONE_RULE_STATIC + ONE_RULE_MOVING + ONE_RULE_GAPS
 
 #__________________________________
 #__________________________________

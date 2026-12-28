@@ -65,7 +65,7 @@ ______________________________________________________________________-->
     <save label="p.mass"/>
     <save label="p.volume"/>
     <save label="p.velocity"/>
-    <checkpoint cycle="1" interval="1.0"/>
+    <checkpoint cycle="2" interval="7.5e-06"/>
     <save label="solidVolFracP_CC"/>
   </DataArchiver>
   <CFD>

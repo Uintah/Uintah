@@ -76,7 +76,7 @@ ______________________________________________________________________-->
     <save label="p.temperature"/>
     <save label="p.particleID"/>
     <save label="p.stress"/>
-    <checkpoint cycle="2" timestepInterval="200"/>
+    <checkpoint cycle="2" interval="9e-07"/>
   </DataArchiver>
   <CFD>
     <cfl> 0.5 </cfl>

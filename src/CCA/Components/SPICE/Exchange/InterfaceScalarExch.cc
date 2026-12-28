@@ -47,12 +47,14 @@
 #include <Core/Grid/Task.h>
 #include <Core/Grid/Variables/ComputeSet.h>
 #include <Core/Grid/Variables/SFCXVariable.h>
+#include <Core/Exceptions/ProblemSetupException.h>
 #include <Core/Grid/Variables/SFCYVariable.h>
 #include <Core/Grid/Variables/SFCZVariable.h>
 #include <Core/Grid/Variables/VarTypes.h>
 #include <Core/Util/DebugStream.h>
 
 #include <cmath>
+#include <sstream>
 #include <vector>
 
 using Uintah::ICE_Tasks::TaskName;
@@ -85,6 +87,15 @@ InterfaceScalarExch::~InterfaceScalarExch()
 void InterfaceScalarExch::problemSetup( const ProblemSpecP & prob_spec )
 {
   ScalarExch::problemSetup( prob_spec );
+
+  //  the exchange works in arrays of this size (ScalarExch's too): one material more
+  //  wrote past their end and the gas left the first step at 1e100 m/s
+  if( d_numMatls > MAX_MATLS ){
+    std::ostringstream msg;
+    msg << "FSPICE: " << d_numMatls << " materials, the exchange model handles at most "
+        << MAX_MATLS << " (gas and solids together).";
+    throw ProblemSetupException( msg.str(), __FILE__, __LINE__ );
+  }
 
   ProblemSpecP notUsed;
   d_ifExchCoeff->problemSetup( prob_spec, d_numMatls, notUsed );

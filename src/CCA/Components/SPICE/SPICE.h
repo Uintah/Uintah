@@ -504,7 +504,10 @@ ______________________________________________________________________*/
 
     Ghost::GhostType  m_gn  = Ghost::None;
     Ghost::GhostType  m_gac = Ghost::AroundCells;
-    const int         m_nRedistGhost = 6;   // ghost layers of redistributeCutCells: a cell's trades, their neighbours' trades and bounds, what is asked of these
+    //  ghost layers of redistributeCutCells: a cell's trades, their neighbours' trades and bounds, the
+    //  mass these hold after their own trades, what an emptied one is handed to pass on, what is
+    //  asked of the cells there
+    const int         m_nRedistGhost = 9;
     //  FSPICE: how much a cut cell's gas belongs to its neighbours' rather than being a
     //  cell of its own: 1 below 5% room, 0 from 10% on, linear between.  An explicit step
     //  cannot carry the forces and the work of a few percent of a cell on that gas alone,
