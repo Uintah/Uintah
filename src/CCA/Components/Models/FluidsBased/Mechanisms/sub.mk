@@ -38,5 +38,6 @@ SRCS += \
        $(SRCDIR)/Burke2012Modified_register.cc \
        $(SRCDIR)/gri30_register.cc \
        $(SRCDIR)/h2o2_register.cc \
+       $(SRCDIR)/idealAirHighTemp_register.cc \
        $(SRCDIR)/idealAir_register.cc \
        $(SRCDIR)/MechanismList.cc

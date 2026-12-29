@@ -6,10 +6,11 @@ const MechanismEntry& mechanismEntry_Burke2012Argon();
 const MechanismEntry& mechanismEntry_Burke2012Modified();
 const MechanismEntry& mechanismEntry_gri30();
 const MechanismEntry& mechanismEntry_h2o2();
+const MechanismEntry& mechanismEntry_idealAirHighTemp();
 const MechanismEntry& mechanismEntry_idealAir();
 const std::vector<const MechanismEntry*>& MechanismFactory::table()
 {
-  static const std::vector<const MechanismEntry*> t{ &mechanismEntry_air(), &mechanismEntry_Burke2012Argon(), &mechanismEntry_Burke2012Modified(), &mechanismEntry_gri30(), &mechanismEntry_h2o2(), &mechanismEntry_idealAir() };
+  static const std::vector<const MechanismEntry*> t{ &mechanismEntry_air(), &mechanismEntry_Burke2012Argon(), &mechanismEntry_Burke2012Modified(), &mechanismEntry_gri30(), &mechanismEntry_h2o2(), &mechanismEntry_idealAirHighTemp(), &mechanismEntry_idealAir() };
   return t;
 }
 }

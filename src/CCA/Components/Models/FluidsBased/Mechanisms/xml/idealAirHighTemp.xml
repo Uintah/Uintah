@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<mechanism name="idealAirHighTemp">
+  <units length="cm" time="s" quantity="mol" activation-energy="cal/mol" />
+  <phase name="air" id="air">
+    <thermo model="ideal-gas" />
+    <kinetics model="gas" />
+    <transport model="mixture-averaged" />
+    <elementArray>O N Ar</elementArray>
+    <speciesArray>O2 N2 AR</speciesArray>
+    <state>
+      <temperature units="K">300</temperature>
+      <pressure units="Pa">1 atm</pressure>
+    </state>
+  </phase>
+  <speciesData id="species_data">
+    <species name="O2">
+      <atomArray>O:2</atomArray>
+      <note>NASA TM-4513 (McBride, Gordon and Reno 1993), TPIS89, 200-6000 K</note>
+      <thermo>
+        <NASA7 Tmin="200" Tmax="1000">
+          <floatArray size="7">3.78245636, -0.00299673415, 9.847302e-06, -9.68129508e-09, 3.24372836e-12, -1063.94356, 3.65767573</floatArray>
+        </NASA7>
+        <NASA7 Tmin="1000" Tmax="6000">
+          <floatArray size="7">3.66096083, 0.000656365523, -1.41149485e-07, 2.05797658e-11, -1.29913248e-15, -1215.97725, 3.41536184</floatArray>
+        </NASA7>
+      </thermo>
+      <transport model="gas">
+        <geometry>linear</geometry>
+        <diameter units="A">3.458</diameter>
+        <well_depth units="K">107.4</well_depth>
+        <polarizability units="A3">1.6</polarizability>
+        <rotational_relaxation>3.8</rotational_relaxation>
+      </transport>
+      <viscosityFit form="sqrt(mu)=T^0.25*poly(lnT)">-5.5599676035084479e-03 3.2523551699277027e-03 -6.0625772258743305e-04 5.1452925041220626e-05 -1.6278456525829026e-06</viscosityFit>
+      <conductivityFit form="lambda=sqrt(T)*poly(lnT)">2.4153537333114160e-02 -1.4672964467564312e-02 3.3566440421933840e-03 -3.2902734676199192e-04 1.2210518859244193e-05</conductivityFit>
+    </species>
+    <species name="N2">
+      <atomArray>N:2</atomArray>
+      <note>NASA TM-4513 (McBride, Gordon and Reno 1993), TPIS78, 200-6000 K</note>
+      <thermo>
+        <NASA7 Tmin="200" Tmax="1000">
+          <floatArray size="7">3.53100528, -0.000123660987, -5.02999437e-07, 2.43530612e-09, -1.40881235e-12, -1046.97628, 2.96747468</floatArray>
+        </NASA7>
+        <NASA7 Tmin="1000" Tmax="6000">
+          <floatArray size="7">2.95257626, 0.00139690057, -4.92631691e-07, 7.86010367e-11, -4.60755321e-15, -923.948645, 5.87189252</floatArray>
+        </NASA7>
+      </thermo>
+      <transport model="gas">
+        <geometry>linear</geometry>
+        <diameter units="A">3.621</diameter>
+        <well_depth units="K">97.53</well_depth>
+        <polarizability units="A3">1.76</polarizability>
+        <rotational_relaxation>4</rotational_relaxation>
+      </transport>
+      <viscosityFit form="sqrt(mu)=T^0.25*poly(lnT)">-4.7877325264581291e-03 2.8571832284742761e-03 -5.3689997815646584e-04 4.5982587418680106e-05 -1.4672113081123579e-06</viscosityFit>
+      <conductivityFit form="lambda=sqrt(T)*poly(lnT)">9.8299408841676129e-03 -4.4848063243911902e-03 7.3953589057594669e-04 -3.8723535332622661e-05 3.5197631067853736e-07</conductivityFit>
+    </species>
+    <species name="AR">
+      <atomArray>Ar:1</atomArray>
+      <note>NASA TM-4513 (McBride, Gordon and Reno 1993), L 6/88, 200-6000 K</note>
+      <thermo>
+        <NASA7 Tmin="200" Tmax="1000">
+          <floatArray size="7">2.5, 0, 0, 0, 0, -745.375, 4.37967491</floatArray>
+        </NASA7>
+        <NASA7 Tmin="1000" Tmax="6000">
+          <floatArray size="7">2.5, 0, 0, 0, 0, -745.375, 4.37967491</floatArray>
+        </NASA7>
+      </thermo>
+      <transport model="gas">
+        <geometry>atom</geometry>
+        <diameter units="A">3.33</diameter>
+        <well_depth units="K">136.5</well_depth>
+      </transport>
+      <viscosityFit form="sqrt(mu)=T^0.25*poly(lnT)">-6.5153888395639258e-03 3.6366928087886276e-03 -6.5366768207518087e-04 5.3457923829949314e-05 -1.6294598781532219e-06</viscosityFit>
+      <conductivityFit form="lambda=sqrt(T)*poly(lnT)">-9.3645668730103701e-03 4.6633594763704853e-03 -7.9048089938689361e-04 6.1160436009180465e-05 -1.7207336000980464e-06</conductivityFit>
+    </species>
+  </speciesData>
+  <reactionData id="reaction_data" />
+  <binaryDiffusionFits form="P*D=T^1.5*poly(lnT)" units="Pa-m2/s">
+    <pair s1="O2" s2="O2" coeffs="-2.7119381029146127e-03 1.4046115805075483e-03 -2.4337850082887033e-04 1.9556968764295581e-05 -5.7078202342648227e-07" />
+    <pair s1="O2" s2="N2" coeffs="-2.6711349782348234e-03 1.3977124609967722e-03 -2.4466277508371746e-04 1.9867258951903169e-05 -5.8671259702557085e-07" />
+    <pair s1="O2" s2="AR" coeffs="-2.5490964842681228e-03 1.2772590984324651e-03 -2.1211043307804863e-04 1.6324765008423866e-05 -4.5138055546864635e-07" />
+    <pair s1="N2" s2="N2" coeffs="-2.6386395479886309e-03 1.3949624847613242e-03 -2.4678320747015741e-04 2.0252962854496643e-05 -6.0525114547268840e-07" />
+    <pair s1="N2" s2="AR" coeffs="-2.5867467794610625e-03 1.3148134377898627e-03 -2.2259399623065552e-04 1.7473705712718406e-05 -4.9563715933943276e-07" />
+    <pair s1="AR" s2="AR" coeffs="-2.2419006229623603e-03 1.0700154006567559e-03 -1.6461183183644727e-04 1.1637982481726513e-05 -2.8357730350318062e-07" />
+  </binaryDiffusionFits>
+</mechanism>
