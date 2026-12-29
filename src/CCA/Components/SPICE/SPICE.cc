@@ -5800,7 +5800,10 @@ void SPICE::accumulateEnergySourceSinks(const ProcessorGroup  *,
         auto face = [&]( int k, double nu, double alpha, double alphaGas, double gf, double uf, double pf, double A ){
           const double g = ( gf >= 0.0 ) ? gf : alpha;
           fluxIso  += nu*A*pc*( g*uf - alpha*uS[k] );
-          fluxFace += nu*A*( pf - pc )*( g*uf - alphaGas*uG[k] );
+          //  the gas's part of the opening, as in the force: a closed sliver behind the face
+          //  holds the solid's pressure, and its work heated the gas beside it to 8400 K
+          const double gGas = ( alpha > 0.0 ) ? g*( alphaGas/alpha ) : g;
+          fluxFace += nu*A*( pf - pc )*( gGas*uf - alphaGas*uG[k] );
           force[k] -= nu*A*alphaGas*( pf - pc );
           openAN[k] += nu*A*alpha;
           gasAN[k]  += nu*A*alphaGas;
