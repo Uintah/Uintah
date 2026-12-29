@@ -631,7 +631,9 @@ void gasCombustion::initialize(const ProcessorGroup *,
           speedSound[c]   = std::sqrt(gamma_cc[c] * pres_eos / rho_SI) / d_velConv;
 
           if (d_doDiffusion && (!multiMatl || volFrac >= traceVolFrac)) {
-            computeCellDiffCoefs(c, T_SI, d_rhoConv * rho_CC[c], Yall, w, Dk, diffCoef);
+            // the gas's own density, see modifyThermoTransportProperties
+            double rhoGas = multiMatl ? rho_SI : d_rhoConv * rho_CC[c];
+            computeCellDiffCoefs(c, T_SI, rhoGas, Yall, w, Dk, diffCoef);
           }
         }
 
@@ -682,7 +684,9 @@ void gasCombustion::initialize(const ProcessorGroup *,
           gamma_cc[c]   = cp_mix / cv_tmp;
 
           if (d_doDiffusion && (!multiMatl || vol_frac[c] >= traceVolFrac)) {
-            computeCellDiffCoefs(c, T, d_rhoConv * rho_CC[c], Yall, w, Dk, diffCoef);
+            // the gas's own density, see modifyThermoTransportProperties
+            double rhoGas = d_rhoConv * (multiMatl ? rho_CC[c]/vol_frac[c] : rho_CC[c]);
+            computeCellDiffCoefs(c, T, rhoGas, Yall, w, Dk, diffCoef);
           }
         }
       }
@@ -1685,7 +1689,11 @@ void gasCombustion::modifyThermoTransportProperties( const ProcessorGroup*,
         // (left at 0 in trace cells)
         //-------------------------------------------------------------------------
         if (!multiMatl || rho[c]*sp_vol[c] >= traceVolFrac) {
-          computeCellDiffCoefs(c, T, d_rhoConv * rho[c], Y, w, Dk, diffCoef);
+          // D ~ 1/density: the gas's own, 1/sp_vol, as the diffusive fluxes use.  With
+          // the cell averaged rho_CC a cut cell with 1% gas read as 100 times more
+          // diffusive, and its explicit limit set the time step
+          double rhoGas = multiMatl ? d_rhoConv / sp_vol[c] : d_rhoConv * rho[c];
+          computeCellDiffCoefs(c, T, rhoGas, Y, w, Dk, diffCoef);
         }
       } // cell iterator
 
