@@ -5,13 +5,10 @@
  Nightly regression test tubeClosesFully.ups
  Checks: A cell that the surface leaves no room closes in that step and trades with
    no one.
- Without it: It stayed in the exchange with a millionth of its gas and came out with
-   a negative energy; the run stopped at step 311 (13.95 us).
  Look at: that it runs to the end (324 steps), and the gas squeezed at the tube's
    centre.
  Case: closingTube.ups on a slightly larger box, run until the tube has nearly
    closed.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a metal tube driven inwards by 1000 atm   </title>

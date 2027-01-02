@@ -3,30 +3,18 @@
 <Uintah_specification>
   <!--______________________________________________________________________
  Nightly regression test ridingPiston.ups
- Moving, deformable MPM material (fspice).  The test is cut to 0.3 ms
- (the full run is 1.2 ms) and run on 4 patches instead of 7.
+ Checks: a deformable piston that enters through an inflow boundary.
 
- Original description: PIMPLE suite T1: riding piston entering from an inflow boundary
-
- 1D, x in [0, 0.7] m, dx 0.5 mm.  A soft piston (0 <= x <= 0.01, touching x-)
- starts at u_p = 200 m/s and drives a shock into air at rest (1 atm, 300 K).
- Gas behind the piston enters through x- at the exact post-shock state, moving
- with the piston, so the piston has p2 on both faces: it must keep u_p exactly.
- Exact (idealAir thermo, exact_gas.py):
+ 1D, x in [0, 0.7] m, dx 0.5 mm.  A soft piston (0 <= x <= 0.01) starts at 200 m/s
+ and drives a shock into air at rest (1 atm, 300 K).  The gas behind it enters
+ through x- at the post-shock state, so the piston must keep its velocity.
+ Exact:
    shock 487.443 m/s; state 2: p 215580.0 Pa, T 376.392 K, rho 1.98744 kg/m3
-   piston static stretch 0.8008 under p2 - p_ref; 1D reference (lag1d.py):
-   mean strain 0.191, peak 0.342, breathing period 0.338 ms, R = 0.855 per
-   reflection at each gas face.
- The piston and its trace gas are at T2, so the thermal exchange cannot
- contaminate the momentum check.
+   piston: mean strain 0.191, peak 0.342, period 0.338 ms
  BC notes:
-   * x- : gas fully Dirichlet at state 2 (u = u_p; p, T, rho consistent), so the
-     piston's rear face is pushed with p2 from step 1.  MPM entries are Neumann:
-     MPM ignores them, so the piston's rear nodes are free to leave the face
-     (a Symmetric or Dirichlet MPM BC would hold them back).  x- is not
-     Symmetric, so NC_CCweight is not doubled there: the piston's first cell has
-     a mass deficit until it leaves.
-   * x+ : Symmetric (closed end); the shock reaches x = 0.595 m by 1.2 ms.
+   * x- : gas Dirichlet at state 2.  The MPM entries are Neumann, so the piston's
+     rear nodes can leave the face.
+   * x+ : Symmetric (closed end)
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: soft piston riding on an inflow (PIMPLE suite T1)   </title>
@@ -151,8 +139,7 @@ ______________________________________________________________________-->
 
   <MPM>
     <time_integrator>   explicit   </time_integrator>
-    <!-- GIMP: with linear shape functions (the default) particles crossing cells open gaps in a
-         deforming wall (T5 2nd compression -47%, T2 mean compression +9.5% at 0.25 mm) -->
+    <!-- GIMP: with linear shape functions particles crossing cells open gaps in a deforming wall -->
     <interpolator>   gimp   </interpolator>
   </MPM>
 

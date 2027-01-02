@@ -5,14 +5,10 @@
  Nightly regression test shockOverCutRow.ups
  Checks: The heat that gas makes when it slows down is counted in every gas cell,
    full or cut.
- Without it: It was counted in cut cells only, and full cells beside them were
-   charged for the rest: 62 K, 35 m/s and 36 kPa different beside the wall behind
-   the shock.
  Look at: temperature in the cut row and the row above it behind the shock: no cell
    should be colder than the 300 K ahead of the shock.
  Case: Mach 3 shock in air along a row of cut cells with 19 % room, 40 x 12 cells of
    0.2 mm.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a shock running along a row of cut cells   </title>

@@ -3,12 +3,10 @@
 <Uintah_specification>
   <!--______________________________________________________________________
  Nightly regression test movingWedge.ups
- Moving, non-grid-aligned rigid body (rfspice): a 20 degree copper wedge (tri
- geometry wedge40) moving at 696 m/s (Mach 2) into air at rest, 300 K, 1 atm.
- Grid 480 x 75.  Its oblique shock is exact at p2/p1 2.84 and beta 53.4 degrees.
- Tests the cut cells on the moving inclined faces and the base corner.
- The test is cut to 30 us (the full run is 0.3 ms) and run on 8 patches
- instead of 72.
+ Checks: the cut cells on a fast moving, inclined body and at its base corner.
+ A 20 degree rigid copper wedge (tri geometry wedge40) moves at 696 m/s (Mach 2)
+ into air at rest, 300 K, 1 atm.  480 x 75 cells, 8 patches.
+ Exact oblique shock: p2/p1 2.84, beta 53.4 degrees.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: 20 degree rigid wedge moving at Mach 2 through still air   </title>

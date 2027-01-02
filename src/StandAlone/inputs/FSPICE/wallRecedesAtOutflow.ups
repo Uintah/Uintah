@@ -4,12 +4,9 @@
   <!--______________________________________________________________________
  Nightly regression test wallRecedesAtOutflow.ups
  Checks: Gas in a cut cell at an outflow is gas in the cell beyond the domain's edge, too.
- Without it: There it was held as a trace, and the cut cell at the outflow gained half its
-   gas a step: 2.6 bar and 241 K where .90 bar and 291 K are right.  It runs all the same.
  Look at: pressure and temperature along the row the wall uncovers: the same at the
    outflow as in the middle (8.96e4 and 8.98e4 Pa).
  Case: Steel wall, air at 1 atm, 12 x 12 cells of 0.1 mm, 61 steps.
- Numbers of 2026-12-25; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title> FSPICE: a wall that recedes along an outflow at 30 m/s </title>

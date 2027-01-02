@@ -5,14 +5,11 @@
  Nightly regression test coldWallClosesCells.ups
  Checks: A cut cell that the wall has closed, or that holds no real gas, exchanges
    no heat or friction with the wall.
- Without it: Closed cells were charged for the wall's heat: 1.1 K different in the
-   cells beside them. Small, but far above round-off.
  Look at: temperature beside the cells the wall has just closed. Known error, not
    this rule's: gas squeezed by the moving wall gets up to 2783 K hot where 2400 K
    is right, because the gas layer is far thinner than a cell.
  Case: Steel wall at 300 K, tilted 20 degrees, moving at 40 m/s into conducting air
    at 2400 K, 16 x 16 cells of 0.1 mm.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a cold wall that closes cells of hot gas   </title>

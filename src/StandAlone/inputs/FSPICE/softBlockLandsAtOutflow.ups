@@ -4,10 +4,8 @@
   <!--______________________________________________________________________
  Nightly regression test softBlockLandsAtOutflow.ups
  Checks: Gas that leaves the domain takes the push that waited with it.
- Without it: The push stayed in the closed cell, on what little gas was left there.
  Look at: that it runs through the closing (step 60 to 75).
  Case: As softBlockLandsOnWall, slower, the wall an outflow.
- Numbers of 2026-12-25; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title> FSPICE: a soft block that closes on an outflow at 120 m/s </title>

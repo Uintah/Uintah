@@ -30,13 +30,8 @@
 namespace Uintah {
 
 /*______________________________________________________________________
- InterfaceSecondOrderAdvector: ICE's SecondOrderAdvector plus a per-face
- override of the slab value used by the vol_frac advectQ (through ICE's
- SecondOrderAdvector::adjustSlabs hook).  FSPICE + <interfaceTransport>
- donorAcceptor: the MPM materials' vol_frac in the pressure equation
- (SPICE::computeDelPressAndUpdatePressCC, SPICE::d_mpmAdvector) carries the
- complementary part of the gas share of each gas/solid face, so the face
- partition sums to 1.
+InterfaceSecondOrderAdvector: SecondOrderAdvector with a per-face override
+of the slab value used by the vol_frac advectQ.
 ______________________________________________________________________*/
 
   class InterfaceSecondOrderAdvector : public SecondOrderAdvector {
@@ -53,8 +48,7 @@ ______________________________________________________________________*/
                                                  const Patch   * patch,
                                                  const bool      isNewGrid ) override;
 
-    //  Face value >= 0 replaces the slab value on both sides of that face;
-    //  < 0 leaves it alone.  nullptr (the default) = stock SecondOrder.
+    //  Face value >= 0 replaces the slab value on both sides of that face.
     //  Arrays must cover the patch's faces plus one ghost layer.
     void setFaceFractions( const SFCXVariable<double> * faceFracX,
                            const SFCYVariable<double> * faceFracY,

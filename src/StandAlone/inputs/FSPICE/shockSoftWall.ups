@@ -3,32 +3,21 @@
 <Uintah_specification>
   <!--______________________________________________________________________
  Nightly regression test shockSoftWall.ups
- Non-rigid wall (fspice): a shock hits a soft comp_neo_hook wall at 38.5 us.
- The test is cut to 0.15 ms (the full run is 1.4 ms) and run on 4 patches
- instead of 5.
-
- Original description: PIMPLE suite T2: shock on a soft end wall (exact gas-solid Riemann problem)
+ Checks: a shock that hits a deformable wall (exact gas-solid Riemann problem).
 
  1D, x in [0, 0.5] m, dx 0.5 mm:
-   0     <= x < 0.47   post-shock air, state 2 (u2 = 240 m/s), fed through x- as a
-                       Dirichlet inflow, so there is no driver, contact or rarefaction
-   0.47  <= x < 0.49   air at rest, 1 atm, 300 K (state 1)
-   0.49  <= x <= 0.50  soft comp_neo_hook wall, back face on the x+ Symmetric face
- Exact (idealAir thermo, gas_solid_riemann.py):
-   incident shock 519.79 m/s; hits the wall at t = 38.5 us
+   0     <= x < 0.47   post-shock air, state 2 (240 m/s), fed through x-
+   0.47  <= x < 0.49   air at rest, 1 atm, 300 K
+   0.49  <= x <= 0.50  soft comp_neo_hook wall, back face on x+
+ Exact:
+   incident shock 519.79 m/s, hits the wall at 38.5 us
    interface p 522865 Pa (rigid wall 543178), u 12.511 m/s, gas T 492.28 K
-   reflected shock -315.89 m/s; transmitted wall shock 67.39 m/s (Lagrangian),
-   wall stretch 0.8143 (static under the same load); ~0.68 after the back-face
-   reflection.  Wall period 4L/c_L = 0.641 ms (small strain), gas/wall
-   reflection coefficient R = 0.90 per round trip.
- The reflected shock is at x ~ 0.06 m at t = 1.4 ms: it never reaches x-.
+   reflected shock -315.89 m/s; wall shock 67.39 m/s (Lagrangian), stretch 0.8143
  BC notes:
-   * x+ is Symmetric for all materials: MPM nodes get zero normal velocity (fixed
-     back face) and NC_CCweight is doubled there (correct wall cell mass).
-   * x- : gas Dirichlet inflow at state 2; MPM entries are Neumann (the wall
-     never reaches x-).
-   * trace gas in the wall has its own geom_object at the wall temperature and
-     the surrounding pressure; reference_pressure = that pressure.
+   * x+ : Symmetric for all materials (fixed back face)
+   * x- : gas Dirichlet inflow at state 2, MPM entries are Neumann
+   * the trace gas in the wall has its own geom_object at the wall temperature and
+     the surrounding pressure; reference_pressure = that pressure
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: shock on a soft end wall (PIMPLE suite T2)   </title>
@@ -154,8 +143,7 @@ ______________________________________________________________________-->
 
   <MPM>
     <time_integrator>   explicit   </time_integrator>
-    <!-- GIMP: with linear shape functions (the default) particles crossing cells open gaps in a
-         deforming wall (T5 2nd compression -47%, T2 mean compression +9.5% at 0.25 mm) -->
+    <!-- GIMP: with linear shape functions particles crossing cells open gaps in a deforming wall -->
     <interpolator>   gimp   </interpolator>
   </MPM>
 

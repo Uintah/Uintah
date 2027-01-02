@@ -5,14 +5,10 @@
  Nightly regression test speciesOverWall45.ups
  Checks: What a small cell sends out of a species may not leave the rest outside the
    range of its neighbours.
- Without it: Along a 45 degree wall the O2 fraction left the range it starts in,
-   0.050 to 0.233, and reached 0.033 and 0.250.
  Look at: scalar-YO2 in the cut cells. T, p and velocity are uniform and should stay
-   so. Known error: with the later, bounded redistribution the range is 0.046 to
-   0.241, better than without any limit but not zero.
+   so. Known error: the range is 0.046 to 0.241.
  Case: Two mixtures of air at the same T and p pass at 300 m/s along a 45 degree
    band of steel, periodic in x and y, 24 x 24 cells of 0.1 mm.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: air of two compositions passing along a 45 degree wall   </title>

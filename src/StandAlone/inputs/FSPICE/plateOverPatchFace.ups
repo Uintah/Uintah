@@ -5,14 +5,10 @@
  Nightly regression test plateOverPatchFace.ups
  Checks: The room at the end of the step counts particles that have crossed a patch
    face in the step.
- Without it: With the linear interpolation, particles that left through the low face
-   of a patch were counted by no one: 7.7 m/s, 8.4 K and 1.7 kPa beside the plate at
-   the patch face.
  Look at: velocity at x = 1.5 mm, where the two patches meet: ideally 50 m/s
-   everywhere, up to 54.5 before and 51.3 now.
+   everywhere, 51.3 at most.
  Case: Tilted steel plate and air, both moving at -50 m/s, periodic in x, 30 x 18
    cells on 2 patches.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a plate moving over a patch face   </title>

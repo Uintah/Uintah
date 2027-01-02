@@ -4,13 +4,10 @@
   <!--______________________________________________________________________
  Nightly regression test closingTube.ups
  Checks: A cell that the solid has closed is a wall to the gas beside it.
- Without it: The solid's own pressure pushed on the gas next to a closed cell, and
-   the run stopped at step 22 (0.95 us).
  Look at: that it runs to the end (46 steps), and that the gas inside the tube stays
    near 300 K and 1 atm this early.
  Case: One quarter of a plastic metal tube with air at 1 atm inside and gas at 3000
    K and 1000 atm outside, 22 x 22 cells.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a metal tube driven inwards by 1000 atm   </title>

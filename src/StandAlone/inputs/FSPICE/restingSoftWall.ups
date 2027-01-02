@@ -5,14 +5,10 @@
  Nightly regression test restingSoftWall.ups
  Checks: The wall's surface is placed by its distance, not by summing particle
    volumes at the nodes.
- Without it: On a shallow slope the summed volume made the surface wavy, and it
-   trembled as the particles did: gas at rest reached 2.8 m/s and 296 to 308 K.
- Look at: velocity, which should be zero. It was exactly zero when the rule was new;
-   known error since the moving-wall rules: 0.33 m/s, 299.9 to 302.5 K and 97 kPa in
-   the smallest cells.
+ Look at: velocity, which should be zero. Known error: 0.33 m/s, 299.9 to
+   302.5 K and 97 kPa in the smallest cells.
  Case: Soft foam wall tilted 10 degrees and air, both at rest at 300 K and 1 atm, 24
    x 24 cells of 0.25 mm, PITCH.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: gas at rest beside a soft wall at rest   </title>

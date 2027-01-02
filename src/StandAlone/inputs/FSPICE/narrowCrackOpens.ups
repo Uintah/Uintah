@@ -6,11 +6,8 @@
  Checks: Two rules. A gap with two walls in one cell is a layer between two planes, so the
    openings along it are those of the gap; and thin gas in it is judged by the gas it
    comes from, not by 1 atm.
- Without them: The gas got 26 to 74 % of its room and up to 4 times its pressure; its heat
-   fell below zero at step 46 (12 of 24 opening speeds from 1 to 3000 m/s stopped).
  Look at: pressure in the crack: it falls steadily from the mouths to the tips of the gas.
  Case: Two steel-like blocks pulled apart at 30 m/s in air at 1 atm, 72 x 48 cells.
- Numbers of 2026-12-25; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title> FSPICE: gas running into a crack a third of a cell wide </title>

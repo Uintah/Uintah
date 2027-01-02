@@ -5,13 +5,10 @@
  Nightly regression test flowStoppedOverCutRow.ups
  Checks: Mass, momentum and energy are shared between small cells in one common
    proportion, so no cell ends up colder than the gas it took from.
- Without it: Each had its own limit: a cut cell kept its mass and lost its heat, and
-   the run stopped at step 28 (1.6 us) with negative internal energy.
  Look at: that it runs to the end (86 steps), then the coldest gas at the left wall,
-   where the gas is pulled away (162 K now, 122 K when the rule was new).
+   where the gas is pulled away (162 K).
  Case: Air at 500 m/s in a closed box is stopped by the right wall and torn from the
    left one, over a row of cut cells with 30 % room.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: fast gas stopped over a row of cut cells   </title>

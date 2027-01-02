@@ -4,14 +4,10 @@
   <!--______________________________________________________________________
  Nightly regression test crackOpensFast.ups
  Checks: A cell that holds neither gas nor half its volume of solid is empty.
- Without it: In a crack that opens faster than gas can follow, a trace of gas was
-   given the whole cell and the full pressure beside it; the run stopped at step 9
-   (0.55 us).
  Look at: that it runs to the end (15 steps) with the middle of the crack still
    empty.
  Case: Two steel blocks 16 cells tall that touch and part at 1000 m/s in air at
    rest, 24 x 24 cells.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a crack that opens faster than gas can follow   </title>

@@ -5,14 +5,10 @@
  Nightly regression test fastRecedingWall.ups
  Checks: Beside a partly held solid the pressure solve blends volumes, not
    densities.
- Without it: With densities the gas could not expand past a fixed multiple of its
-   old volume, so no pressure filled the cell; the solve failed at step 104 (2.9
-   us).
  Look at: that it runs to the end, then the near-vacuum behind the wall. Run to 12
    us the case still stops (at 9 us), so do not lengthen it.
  Case: One row of 100 cells: a steel wall that starts abruptly at three times the
    speed of sound, away from air at rest.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a wall receding at three sound speeds   </title>

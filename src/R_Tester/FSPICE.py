@@ -8,10 +8,9 @@ from helpers.runSusTests_git import runSusTests, ignorePerformanceTests, getInpu
 the_dir = "%s/%s" % ( getInputsDir(),"FSPICE" )
 
 #______________________________________________________________________
-#  FSPICE: SPICE gas coupled to MPM solids.  The inputs are short versions of
-#  the FSPICE verification runs: each header gives the full run and its exact
-#  or reference solution.  "fspice" tests have a deformable MPM solid,
-#  "rfspice" tests a rigid one.  Opt run times are 5-60 s each, 1-8 s for ONE_RULE_*.
+#  FSPICE: SPICE gas coupled to MPM solids.  "fspice" tests have a deformable
+#  solid, "rfspice" tests a rigid one.  Each input's header says what it checks,
+#  CCA/Components/FSPICE/CLAUDE.md what goes wrong when it breaks.
 
 #______________________________________________________________________
 #  Test syntax: ( "folder name", "input file", # processors, "OS", ["flags1","flag2",...])
@@ -65,17 +64,14 @@ DEFORMABLE     = [ ("ridingPiston",            "ridingPiston.ups",            4,
                    ("autoignitionSoftWall",    "autoignitionSoftWall.ups",    1, "ALL", ["exactComparison"])
                  ]
 
-#  the verticalPanel's small-cut-cell failure modes (2026-12-14/15): a crash and a tip
-#  momentum runaway in the code before that round, and two bounded moving-wall errors
-#  kept on purpose (see each input's header before replacing its gold standard)
+#  small cut cells in a fast flow and at moving walls
 SMALL_CUT_CELLS = [ ("cutCellFloorFastFlow",  "cutCellFloorFastFlow.ups",  6, "ALL", ["exactComparison", "no_dbg"]),
                     ("cutCellPlateTip",       "cutCellPlateTip.ups",       6, "ALL", ["exactComparison", "no_dbg"]),
                     ("coMovingTiltedPlate",   "coMovingTiltedPlate.ups",   2, "ALL", ["exactComparison", "no_dbg"]),
                     ("openingSliver",         "openingSliver.ups",         4, "ALL", ["exactComparison", "no_dbg"])
                   ]
 
-#  one rule of the cut cells each, on walls that do not move: 1-4 s in the optimized build,
-#  3-35 s in debug.  Each header says what the rule is, what went wrong without it and where to look
+#  one rule of the cut cells each, static walls
 ONE_RULE_STATIC  = [ ("restingCutRow",          "restingCutRow.ups",          1, "ALL", ["exactComparison"]),
                      ("flowPastSlivers",        "flowPastSlivers.ups",        1, "ALL", ["exactComparison"]),
                      ("speciesOverCutRow",      "speciesOverCutRow.ups",      1, "ALL", ["exactComparison"]),
@@ -94,8 +90,7 @@ ONE_RULE_STATIC  = [ ("restingCutRow",          "restingCutRow.ups",          1,
                      ("gasBehindATiltedSheet",  "gasBehindATiltedSheet.ups", 1, "ALL", ["exactComparison"])
                    ]
 
-#  one rule each for walls that move, open and close cells, or deform: 1-8 s in the optimized
-#  build, 5-85 s in debug
+#  one rule each, walls that move, open and close cells, or deform
 ONE_RULE_MOVING  = [ ("recedingTiltedWall",     "recedingTiltedWall.ups",     1, "ALL", ["exactComparison"]),
                      ("fastRecedingWall",       "fastRecedingWall.ups",       1, "ALL", ["exactComparison"]),
                      ("coldWallClosesCells",    "coldWallClosesCells.ups",    1, "ALL", ["exactComparison"]),
@@ -117,9 +112,7 @@ ONE_RULE_MOVING  = [ ("recedingTiltedWall",     "recedingTiltedWall.ups",     1,
                      ("ringUncoversCells",      "ringUncoversCells.ups",     1, "ALL", ["exactComparison"])
                    ]
 
-#  one rule each for gaps with two walls in a cell, bodies that land, and outflows: 1-5 s in
-#  the optimized build, 5-40 s in debug.  (At the end: localRT stops at the first test without
-#  a gold standard)
+#  one rule each, gaps with two walls in a cell, bodies that land, and outflows
 ONE_RULE_GAPS    = [ ("viscousWallSplitInZ",     "viscousWallSplitInZ.ups",     1, "ALL", ["exactComparison"]),
                      ("narrowCrackOpens",        "narrowCrackOpens.ups",        1, "ALL", ["exactComparison"]),
                      ("softBlockLandsOnWall",    "softBlockLandsOnWall.ups",    1, "ALL", ["exactComparison"]),

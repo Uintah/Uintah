@@ -5,13 +5,10 @@
  Nightly regression test fourCellGrain.ups
  Checks: A sliver always hands on what flowed into it, also when its room ends the
    step just above the limit.
- Without it: It kept that gas: up to 27 K, 49 m/s and 37 kPa different beside the
-   grain, and a larger run of the same case stopped at 31.5 us.
  Look at: temperature and velocity in the smallest cells around the grain as it
    moves.
  Case: Light grain four cells across, picked up by a Mach 2 shock in air, 48 x 12
    cells of 0.25 mm, PITCH, 692 steps.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a grain four cells across, carried off by a shock   </title>

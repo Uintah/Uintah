@@ -30,22 +30,19 @@ namespace Uintah {
   class VarLabel;
 
   //______________________________________________________________________
-  //  Labels owned by FSPICE.  FSPICE uses ICE's, MPM's and MPMICE's labels
-  //  (ICELabel, MPMLabel, MPMICELabel) and SPICE's (SPICELabel) for
-  //  everything else.
+  //  Labels owned by FSPICE.  Everything else is in ICELabel, MPMLabel,
+  //  MPMICELabel and SPICELabel.
   class FSPICELabel {
   public:
     FSPICELabel();
     ~FSPICELabel();
 
-    //  PITCH outer loop: the MPM solid's time-n CC state, frozen for the
-    //  gas-only sub-graph (see FSPICE::pitchCaptureSolid0)
+    //  solid's CC state at time n, used by the outer loop
     const VarLabel* pitchSolidVel0Label;
     const VarLabel* pitchSolidTemp0Label;
     const VarLabel* pitchSolidSpVol0Label;
 
-    //  MPM's gVelocityStar with the grid velocity BCs applied, for the
-    //  solid's CC momentum (see FSPICE::computeGridVelocityStarBC)
+    //  gVelocityStar with the grid velocity BCs applied
     const VarLabel* gVelocityStarBCLabel;
   };
 

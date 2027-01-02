@@ -3,16 +3,13 @@
 <Uintah_specification>
   <!--______________________________________________________________________
  Nightly regression test heatIntoSteelWall.ups
- Non-rigid wall (fspice) heated by the gas: conduction across the interface into
- the MPM.  The test is cut to 50 us (the full run is 0.5 ms).
+ Checks: conduction from hot gas at rest into a cold, deformable steel wall.
 
- Original description: Hot gas at rest against a cold steel wall.
- 1D, dx 0.1 mm: gas x in [0, 15) mm at 1500.0 K, 101325.0 Pa; steel x in [15, 20] mm
- at 300.0 K, back face on the x+ Symmetric face.  All faces closed and adiabatic.
- Wall: rho 7850.0, cv 470.0, k 16.0, K 1.6e+11, G 7.9e+10 (c_L 5814 m/s, alpha 4.337e-06).
- Gas: ideal, k 0.1, cv 717.5, gamma 1.4 (alpha 4.230e-04).
+ 1D, dx 0.1 mm, all faces closed and adiabatic:
+   0  <= x < 15 mm    gas at 1500 K, 101325 Pa, k 0.1, cv 717.5, gamma 1.4
+   15 <= x <= 20 mm   steel at 300 K, rho 7850, cv 470, k 16
  Exact (two semi-infinite bodies): e_g 4.862, e_s 7683.2, T_i 300.7589 K,
- Q(t) = 2 e_g e_s/(e_g + e_s) (T_g - T_s) sqrt(t/pi).
+   Q(t) = 2 e_g e_s/(e_g + e_s) (T_g - T_s) sqrt(t/pi)
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: hot gas at rest against a cold steel wall   </title>

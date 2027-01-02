@@ -5,14 +5,10 @@
  Nightly regression test hotGasColdWall45.ups
  Checks: Gas that leaves a cell next to a cold wall may not carry a density that
    leaves the rest lighter or denser than its neighbours and the wall allow.
- Without it: Its heat was limited but its density was not. Cells lost too much gas,
-   their neighbours squeezed in, and the gas reached 2470 K and 531 m/s from a start
-   of 2400 K and 472 m/s.
  Look at: the hottest gas, which must stay at 2400 K, and the fastest, which must
    stay at 472 to 473 m/s.
  Case: Viscous, conducting air at 2400 K and 472 m/s along a 300 K wall at 45
    degrees, periodic, 24 x 24 cells.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: hot gas starting along a cold 45 degree wall   </title>

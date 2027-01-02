@@ -5,13 +5,9 @@
  Nightly regression test coolGasWall45.ups
  Checks: The wall's heat is taken from the gas model's own internal energy, not from
    cv times T.
- Without it: The two differ by a constant and by the composition. Gas and wall both
-   start at 290 K, yet the exchange heated the gas to 292.6 K; now 290.8 K, from
-   friction only.
  Look at: the hottest gas along the wall: only friction may heat it.
  Case: Air (gasCombustion, idealAir) at 290 K and 472 m/s along a 45 degree wall at
    290 K, periodic, 24 x 24 cells.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: hot gas starting along a cold 45 degree wall   </title>

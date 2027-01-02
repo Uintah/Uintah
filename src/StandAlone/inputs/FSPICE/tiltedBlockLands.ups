@@ -4,11 +4,8 @@
   <!--______________________________________________________________________
  Nightly regression test tiltedBlockLands.ups
  Checks: The surface in a cell at the domain's edge is fitted to the domain's own cells.
- Without it: The gas in the wedge under the block was seen with its copy outside, as two
-   surfaces: openings of 50 % where 1 % is left. Heat below zero at step 35.
  Look at: that it runs; the gas leaves the wedge towards its open end.
  Case: As softBlockLandsOnWall, tilted.
- Numbers of 2026-12-25; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title> FSPICE: a soft block tilted by 3 degrees that lands on a wall at 700 m/s </title>

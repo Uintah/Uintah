@@ -3,27 +3,16 @@
 <Uintah_specification>
   <!--______________________________________________________________________
  Nightly regression test cutCellPlateTip.ups
- Static rigid plate (rfspice) standing across the flow; its top face (the tip)
- is tilted 2.1 degrees to the grid and crosses a row of cells, so the tip's
- cut cells have gas room 0.095 (upstream corner) to 0.28 (downstream corner).
-
- This is the tip of the verticalPanel plate, where the small-cut-cell crash
- started: the code before the 2026-12-14/15 small-cut-cell round (GitHub master
- 93d67b4fe9) lets the tip cells' momentum run away from about 25 us on.  At
- 40 us its tip cut cells hold gas at -274 m/s against a +110 m/s flow, up to
- 479 K (-460 m/s, 515 K by 100 us).  With the redistributed Lagrangian part of
- the cut-cell update: -125 m/s and 341 K at 40 us.
- Full run: the small-cut-cell suite case R3_tipP2 (fsiTests/smallcell,
- makeSmallCell.py), 100 us.
+ Checks: the momentum of the small cut cells at a plate's tip stays bounded.
+ Static rigid plate standing across the flow.  Its tip is tilted 2.1 degrees to
+ the grid, its cut cells have 9.5 % to 28 % room.
 
  2D channel, 12 x 8 mm, dx = dy = 0.2 mm, 6 patches:
-   plate    steel, x in [3, 4] mm, from below the domain up to the tip at
-            y = 4.181 mm (x = 3 mm) - 4.144 mm (x = 4 mm)
-   gas      inviscid, non-conducting ideal gas (gamma 1.4) at the post-shock
-            state of the panel case (109.63 m/s, 332.34 K, 154.1 kPa), fed
-            through x-
+   plate    steel, x in [3, 4] mm, tip at y = 4.181 mm (x = 3 mm) to 4.144 mm
+            (x = 4 mm)
+   gas      inviscid, non-conducting ideal gas (109.63 m/s, 332.34 K, 154.1 kPa),
+            fed through x-
    x+       outflow (Neumann)
- The time step is capped at the panel's (delt_max, MPM-limited there).
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: flow over the small cut cells of a plate tip   </title>

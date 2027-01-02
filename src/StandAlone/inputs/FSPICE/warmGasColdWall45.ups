@@ -5,15 +5,11 @@
  Nightly regression test warmGasColdWall45.ups
  Checks: Next to a tilted wall the face values come from a curve fitted in the
    distance from the wall, with the wall's own velocity and temperature.
- Without it: They were extrapolated from cell to cell. The first version of the fit
-   moved the gas at the wall by 188 K; today's differs from the extrapolation by 3.8
-   K.
  Look at: temperature in the cells along the wall: smooth along the wall and nowhere
    above the 1000 K the gas starts with. Wall shear and heat of the fit are checked
    by rayleighColdWall_45deg.ups.
  Case: Viscous, conducting air at 1000 K and 100 m/s along a 300 K wall at 45
    degrees, periodic, 24 x 24 cells.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: hot gas starting along a cold 45 degree wall   </title>

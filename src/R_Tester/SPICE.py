@@ -30,11 +30,8 @@ riemann_gc_x_Tadmor_ups      = modUPS( the_dir, "riemann_gc_x.ups",
                                         "<kappaFunction>  one    </kappaFunction>",
                                         "<filebase>riemann_gc_x_Tadmor.uda</filebase>"] )
 
-#  PITCH with 3 passes (the only test that carries one outer iterate into the
-#  next) and an outerTolerance that ends about a third of the timesteps after
-#  the 2nd pass (the only test of the early exit).  theta = 1 is not used: it
-#  diverges on this shock tube in the first timestep, in SPICE and in the
-#  original in-ICE PIMPLE code alike.
+#  PITCH with 3 passes and an outerTolerance that ends some timesteps early.
+#  theta = 1 diverges on this shock tube.
 riemann_gc_x_PITCH_ups       = modUPS( the_dir, "riemann_gc_x.ups",
                                        ["<nOuterCorrectors> 3    </nOuterCorrectors>",
                                         "<theta>            0.5  </theta>",

@@ -23,12 +23,8 @@
  */
 
 //______________________________________________________________________
-//  InterfaceScalarExch: ScalarExch plus the gas-solid interface options of
-//  FSPICE (SPICE + MPM).  See InterfaceScalarExch.h.
-//
-//  The four exchange tasks below are copied from ScalarExch (Scalar.cc) and
-//  modified; keep them diffable against the originals so ScalarExch fixes
-//  can be ported.  Everything else is ScalarExch's.
+//  The exchange tasks below are copied from ScalarExch (Scalar.cc) and
+//  modified.  Port ScalarExch fixes here too.
 
 #include <CCA/Components/SPICE/Exchange/InterfaceScalarExch.h>
 
@@ -82,14 +78,12 @@ InterfaceScalarExch::~InterfaceScalarExch()
 }
 
 //______________________________________________________________________
-//  ScalarExch reads the coefficients into its own (private) object; this
-//  class reads the same <exchange_properties> into one it can use.
+//  ScalarExch's coefficients are private, read <exchange_properties> again
 void InterfaceScalarExch::problemSetup( const ProblemSpecP & prob_spec )
 {
   ScalarExch::problemSetup( prob_spec );
 
-  //  the exchange works in arrays of this size (ScalarExch's too): one material more
-  //  wrote past their end and the gas left the first step at 1e100 m/s
+  //  the exchange arrays have a fixed size
   if( d_numMatls > MAX_MATLS ){
     std::ostringstream msg;
     msg << "FSPICE: " << d_numMatls << " materials, the exchange model handles at most "
@@ -103,25 +97,9 @@ void InterfaceScalarExch::problemSetup( const ProblemSpecP & prob_spec )
 
 //______________________________________________________________________
 //  ScalarExch's face exchange, then on the faces at a solid:
-//   1) the mixture lock is released toward real gas: a face with no cell that
-//      holds the solid with only trace gas (lockWeight, header) takes the
-//      unlocked face velocities (the ICE materials exchange among themselves,
-//      the MPM materials keep theirs), blended by the larger lock weight of its
-//      two cells;
-//   2) the kinematic condition at the surface: where exactly one side holds the
-//      solid with only trace gas, every material takes the solid's own face
-//      velocity (before the exchange; theta-weighted over the MPM materials),
-//      weighted by |lockWeight_L - lockWeight_R|.  The solid's value is the
-//      pre-exchange one because the face lock would otherwise pull it toward
-//      the gas's pressure-driven face velocity, a volume flux into the pure
-//      solid cell.
-//  A face between two cells with no solid is ScalarExch's.
-//  (review.md item 5, weighting 2) by the face's closed part 1 - alpha_f, was
-//  tried 2026-12-08 and reverted: at near-aligned walls (9.5 and 5.7 deg) it let
-//  gas into 95%-solid cells at full speed through their partly open faces, which
-//  over-compressed them (V1b n4: 4993 K at step 16).  Retried 2026-12-09 on top
-//  of the redistribution (review.md D), only between cells with room >= 1/2: no
-//  measurable gain at n8, and with B a late crash of the C6 wedge; dropped.)
+//   1) release the exchange where the cells hold real gas
+//   2) kinematic condition: on the solid's surface every material takes the
+//      solid's face velocity from before the exchange
 void InterfaceScalarExch::addExch_VelFC( const ProcessorGroup * pg,
                                          const PatchSubset    * patches,
                                          const MaterialSubset * matls,
@@ -154,7 +132,7 @@ void InterfaceScalarExch::addExch_VelFC( const ProcessorGroup * pg,
     std::vector< SFCYVariable<double> > vvel(d_numMatls);
     std::vector< SFCZVariable<double> > wvel(d_numMatls);
     std::vector<bool> isMPM(d_numMatls, false);
-    std::vector<int>  iceM;                       // the ICE materials, in matl order
+    std::vector<int>  iceM;                       // ICE materials
     for (int m = 0; m < d_numMatls; m++) {
       Material* matl = d_matlManager->getMaterial( m );
       const int indx = matl->getDWIndex();
@@ -203,8 +181,7 @@ void InterfaceScalarExch::addExch_VelFC( const ProcessorGroup * pg,
       return lockWeight( fg, solidFrac( c ) );
     };
 
-    //  the unlocked face velocities: ScalarExch::vel_FC_exchange among the ICE
-    //  materials only; the MPM materials keep their face velocities
+    //  exchange among the ICE materials only
     auto freeFaceVel = [&]( const IntVector & L, const IntVector & R, const auto & vel0, double * out ){
       for (int m = 0; m < d_numMatls; m++) {
         out[m] = vel0[m][R];
@@ -253,7 +230,7 @@ void InterfaceScalarExch::addExch_VelFC( const ProcessorGroup * pg,
         const double wL = lockW( L );
         const double wR = lockW( R );
 
-        //  1) mixture lock released toward real gas
+        //  1) release the exchange
         const double w = std::max( wL, wR );
         if( w < 1.0 ){
           double vFree[MAX_MATLS];
@@ -263,7 +240,7 @@ void InterfaceScalarExch::addExch_VelFC( const ProcessorGroup * pg,
           }
         }
 
-        //  2) the kinematic condition at the surface
+        //  2) kinematic condition at the surface
         const double k = std::fabs( wL - wR );
         if( !( k > 0.0 ) ){
           continue;
@@ -292,8 +269,7 @@ void InterfaceScalarExch::addExch_VelFC( const ProcessorGroup * pg,
 }
 
 //______________________________________________________________________
-//  ScalarExch::addExch_Vel_Temp_CC with the per-mass factor v_ex (header).
-//  Copied from ScalarExch::addExch_Vel_Temp_CC; keep it diffable.
+//  Copied from ScalarExch::addExch_Vel_Temp_CC, with the exchange specific volume v_ex
 void InterfaceScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
                                       const PatchSubset    * patches,
                                       const MaterialSubset * matls,
@@ -401,8 +377,7 @@ void InterfaceScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
     }
 
     //__________________________________
-    //  InterfaceScalarExch: each material's exchange specific volume (see the
-    //  header), v_ex = theta V/M for MPM materials, sp_vol for ICE materials
+    //  exchange specific volume: theta V/M for MPM materials, sp_vol for ICE materials
     const Vector dxCell  = patch->dCell();
     const double cellVol = dxCell.x()*dxCell.y()*dxCell.z();
     std::vector<CCVariable<double> > spVolEx(numALLMatls);
@@ -445,7 +420,7 @@ void InterfaceScalarExch::addExch_Vel_Temp_CC( const ProcessorGroup * pg,
     }
 
     //__________________________________
-    //  gas-solid coupling only where the solid holds trace gas (lockWeight)
+    //  gas-solid exchange only where the solid holds trace gas
     std::vector<bool> isMPMc( numALLMatls, false );
     for(int m = 0; m < numALLMatls; m++) {
       isMPMc[m] = ( dynamic_cast<MPMMaterial*>( d_matlManager->getMaterial( m ) ) != nullptr );

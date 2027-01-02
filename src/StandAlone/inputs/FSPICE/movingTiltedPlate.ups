@@ -3,11 +3,10 @@
 <Uintah_specification>
   <!--______________________________________________________________________
  Nightly regression test movingTiltedPlate.ups
- Moving, non-grid-aligned rigid wall (rfspice).
- A rigid piston moving at 1 m/s with its face tilted by atan(1/2) = 26.6 degrees,
- in an inviscid, non-conducting ideal gas (isentropic: entropy change is numerical).
- Grid 32 x 100, dx 0.1 mm.  Cut cells open and close as the face sweeps over them.
- The full development run goes to 0.2 ms.
+ Checks: cut cells that open and close as a tilted face sweeps over them.
+ A rigid piston moves at 1 m/s, its face tilted 26.6 degrees, in an inviscid,
+ non-conducting ideal gas.  Isentropic: any entropy change is numerical.
+ 32 x 100 cells of 0.1 mm.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: slow rigid piston with its face tilted 26.6 degrees to the grid   </title>

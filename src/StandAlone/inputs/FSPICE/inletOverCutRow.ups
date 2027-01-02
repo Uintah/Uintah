@@ -4,14 +4,11 @@
   <!--______________________________________________________________________
  Nightly regression test inletOverCutRow.ups
  Checks: An inlet blows only through the open part of a cut cell's face.
- Without it: A cut cell at the inlet was given a full cell's gas: 58 K and 90 kPa
-   different, with gas at 242 K in a flow that should have none below 300 K.
  Look at: temperature and pressure in the cut row at the inlet. The gas enters at
    the state it starts with, so ideally nothing changes; now 300 to 416 K and up to
    255 kPa.
  Case: Air at 700 m/s enters over a wall whose top row of cells has 40 % room, 16 x
    10 cells of 0.2 mm.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: an inlet that blows on the edge of a wall   </title>

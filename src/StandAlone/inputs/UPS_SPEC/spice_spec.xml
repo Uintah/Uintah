@@ -17,9 +17,7 @@
         <faceVelocity                   spec="OPTIONAL BOOLEAN" />
         <facePressure                   spec="OPTIONAL BOOLEAN" />
         <ktPressureFlux                 spec="OPTIONAL BOOLEAN" />
-        <!-- gas-solid interface (FSPICE, MPM materials only).  With MPM materials
-             the defaults are donorAcceptor, conduction and model; without them
-             upwind, stock and stock.  See CCA/Components/FSPICE/FSPICE.h -->
+        <!-- gas-solid interface (FSPICE, MPM materials only) -->
         <solidCellFrac                  spec="OPTIONAL DOUBLE 'positive'" />
         <interfaceTransport             spec="OPTIONAL STRING 'upwind, donorAcceptor'" />
         <interfaceExchange              spec="OPTIONAL STRING 'stock, particles, conduction'" />

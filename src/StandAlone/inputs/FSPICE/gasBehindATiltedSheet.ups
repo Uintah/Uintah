@@ -4,13 +4,9 @@
   <!--______________________________________________________________________
  Nightly regression test gasBehindATiltedSheet.ups
  Checks: A cut cell trades gas only with cells it is joined to by open faces.
- Without it: It traded with every cell of its 3 x 3 block, and the shock's gas passed
-   through the sheet: 1 % more mass and 15 % more pressure behind it by 14 us (5.6 % by
-   30 us).
  Look at: pressure behind the sheet stays at 101325 Pa.
  Case: Shock against a steel sheet two cells thick, tilted 20 degrees, 80 x 20 cells of
    0.25 mm.
- Numbers of 2026-12-24; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title> FSPICE: a shock against a thin tilted sheet </title>

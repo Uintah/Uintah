@@ -4,13 +4,10 @@
   <!--______________________________________________________________________
  Nightly regression test inletOverOpeningCell.ups
  Checks: An inlet cannot blow into a cell that the wall still closes.
- Without it: As the wall's edge at the inlet cracked open, its cell was filled as if
-   it were a full one and its pressure shot up; the run stopped at step 4 (0.14 us).
  Look at: that it runs to the end, then the pressure in the first cells at the inlet
    beside the wall.
  Case: Air enters at 700 m/s over a steel wall that sinks at 20 m/s, so that the
    closed row of cells beside it opens, 16 x 10 cells.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: an inlet that blows on the edge of a wall   </title>

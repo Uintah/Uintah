@@ -5,12 +5,9 @@
  Nightly regression test viscousWallSplitInZ.ups
  Checks: The wall's heat and friction read their sums two cells beyond a patch, and the
    sums reach there.
- Without it: Segmentation fault in the first step wherever a wall crosses a patch edge
-   in z (3D), or in any plane in a debug build.
  Look at: that it runs; one patch gives the same bits.
  Case: 3D, a hollow plastic ball of 3 mm at rest in air at 1.7 bar, struck by the wave
    of a burst ball at 5 bar; 32 x 28 x 20 cells in 4 patches along z.
- Numbers of 2026-12-25; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title> FSPICE: a round wall in viscous gas, patches split in z </title>

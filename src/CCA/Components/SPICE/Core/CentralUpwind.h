@@ -26,24 +26,13 @@
 #define UINTAH_SPICE_CORE_CENTRALUPWIND_H
 
 //______________________________________________________________________
-//  Kurganov-Tadmor central-upwind building blocks.
+//  Kurganov-Tadmor central-upwind building blocks.  Pure math, no Patch or DataWarehouse.
 //
-//  Pure math: no Patch, no DataWarehouse.  The formulas follow
-//  reactingPimpleCentralFoam (Kraposhin's hybrid KT / PIMPLE solver):
+//  The face lies between cell P (low side) and cell N (high side).
+//  own: reconstructed from the P side,  nei: reconstructed from the N side
+//  qm1 = q[P-1], qP = q[P], qN = q[N], qp2 = q[N+1]
 //
-//    own/nei reconstruction   fvc::interpolate(q, own|nei, "reconstruct(q)")
-//                             with the vanAlbada limitedScheme
-//    wave speeds              ap = max(u_own + c_own, u_nei + c_nei, 0)
-//                             am = min(u_own - c_own, u_nei - c_nei, 0)
-//    weights (Kurganov)       alpha_own = ap/(ap - am),  aSf = am*alpha_own
-//    weights (Tadmor)         alpha_own = 1/2,           aSf = -amax/2
-//    blending                 kappa = min( Ma_f / Co_ac, 1 )
-//                             (standardMachToAcCourantRatio)
-//
-//  Face convention: the face lies between cell P (low side) and cell N
-//  (high side) along the face normal.  "own" is the value reconstructed
-//  from the P side, "nei" the value reconstructed from the N side.
-//  qm1 = q[P-1], qP = q[P], qN = q[N], qp2 = q[N+1].
+//  Method: SPICE/Docs/PIMPLE_KT_method.pdf
 //______________________________________________________________________
 
 #include <Core/Geometry/IntVector.h>
@@ -61,8 +50,7 @@ namespace centralUpwind {
   enum class KappaMode { MachToAcCourant, one };
 
   //______________________________________________________________________
-  //  string -> enum.  Return false for an unknown name so the caller can
-  //  throw a ProblemSetupException with its own context.
+  //  string -> enum.  Returns false for an unknown name.
   inline bool limiterFromString( const std::string & name, Limiter & lim )
   {
     if( name == "vanAlbada" ){ lim = Limiter::vanAlbada; return true; }
@@ -88,28 +76,24 @@ namespace centralUpwind {
   }
 
   //______________________________________________________________________
-  //  TVD limiter psi(r).  psi = 0 for r <= 0 (local extremum -> first order).
-  //  vanAlbada is OpenFOAM's definition: r(r+1)/(r^2+1).
+  //  TVD limiter psi(r), psi = 0 for r <= 0
   inline double limiter( const double r, const Limiter lim )
   {
     if( r <= 0.0 ){
       return 0.0;
     }
-    //  r can be huge (or +inf) when the jump across the face is tiny next
-    //  to a finite upwind jump -- routine for trace species at a front.
-    //  The textbook forms then evaluate inf/inf = NaN, so for r > 1 use the
-    //  algebraically identical forms written in 1/r.
+    // for r > 1 use the forms in 1/r, they avoid inf/inf
     switch( lim ){
       case Limiter::vanAlbada:
         if( r <= 1.0 ){
           return r*(r + 1.0)/(r*r + 1.0);
         }
-        return (1.0 + 1.0/r)/(1.0 + 1.0/(r*r));        // -> 1 as r -> inf
+        return (1.0 + 1.0/r)/(1.0 + 1.0/(r*r));
       case Limiter::vanLeer:
         if( r <= 1.0 ){
-          return 2.0*r/(1.0 + r);                       // (r+|r|)/(1+|r|), r > 0
+          return 2.0*r/(1.0 + r);
         }
-        return 2.0/(1.0 + 1.0/r);                       // -> 2 as r -> inf
+        return 2.0/(1.0 + 1.0/r);
       case Limiter::minmod:
         return std::min( r, 1.0 );
       case Limiter::MC:
@@ -124,12 +108,7 @@ namespace centralUpwind {
   //  Limited own/nei reconstruction of a scalar at the face between P and N.
   //    own = qP + 1/2 psi(rP) (qN - qP),   rP = (qP  - qm1)/(qN - qP)
   //    nei = qN - 1/2 psi(rN) (qN - qP),   rN = (qp2 - qN )/(qN - qP)
-  //  On a uniform mesh this is identical to OpenFOAM's gradient-based
-  //  r = 2 (d . grad(q)_P)/(qN - qP) - 1 with a central cell gradient.
-  //
-  //  firstOrderOwn / firstOrderNei force psi = 0 on that side; the caller
-  //  sets them when qm1 (resp. qp2) lies outside the domain's extra-cell
-  //  layer, i.e. the stencil is not available.
+  //  firstOrderOwn / firstOrderNei: the stencil is not available on that side
   inline void ownNei( const double qm1,
                       const double qP,
                       const double qN,
@@ -143,7 +122,6 @@ namespace centralUpwind {
     const double dq = qN - qP;
     const double scale = std::max( std::fabs(qP), std::fabs(qN) );
 
-    // no jump across the face -> nothing to limit
     if( std::fabs(dq) <= 1.0e-14*scale || dq == 0.0 ){
       own = qP;
       nei = qN;
@@ -164,10 +142,7 @@ namespace centralUpwind {
   }
 
   //______________________________________________________________________
-  //  Vector overload: each component is limited independently.
-  //  (OpenFOAM's vanAlbadaV uses a single limiter from the projection on
-  //  the jump direction; componentwise is the standard structured-grid
-  //  equivalent and reduces to it in 1D.)
+  //  Vector overload: each component is limited independently
   inline void ownNei( const Vector & qm1,
                       const Vector & qP,
                       const Vector & qN,
@@ -188,8 +163,7 @@ namespace centralUpwind {
   }
 
   //______________________________________________________________________
-  //  Upwind selection of an own/nei pair by the sign of a face flux.
-  //  flux >= 0 flows P -> N, so the donor is the own (P-side) value.
+  //  Upwind selection of an own/nei pair by the sign of the face flux
   template<class T>
   inline T upwindValue( const double flux, const T & own, const T & nei )
   {
@@ -202,9 +176,8 @@ namespace centralUpwind {
   //    cOwn, cNei : sound speed reconstructed from each side
   //  Outputs
   //    alphaOwn   : weight of the own side (alphaNei = 1 - alphaOwn)
-  //    aSf        : KT dissipation coefficient, <= 0.  The numerical flux is
-  //                 F = alphaOwn*F_own + alphaNei*F_nei + aSf*(U_nei - U_own)
-  //    amax       : max(ap, -am), the largest local wave speed
+  //    aSf        : dissipation coefficient, <= 0
+  //    amax       : largest local wave speed
   inline void weights( const double uOwn,
                        const double uNei,
                        const double cOwn,
@@ -226,7 +199,7 @@ namespace centralUpwind {
     }
 
     // Kurganov
-    const double denom = ap - am;               // >= 0
+    const double denom = ap - am;
     if( denom <= 1.0e-300 ){
       alphaOwn = 0.5;
       aSf      = 0.0;
@@ -237,11 +210,7 @@ namespace centralUpwind {
   }
 
   //______________________________________________________________________
-  //  Hybrid blending coefficient (standardMachToAcCourantRatio):
-  //    kappa = min( Ma_f / Co_ac, 1 )
-  //  kappa -> 1 : full compressible KT flux (shocks, detonation fronts)
-  //  kappa -> 0 : pressure-based, upwind-limited flux (low Mach / large
-  //               acoustic Courant number)
+  //  Hybrid blending coefficient, 1: compressible KT flux, 0: pressure-based upwind flux
   inline double kappa( const double maFace,
                        const double coAc,
                        const KappaMode mode )
@@ -254,12 +223,8 @@ namespace centralUpwind {
   }
 
   //______________________________________________________________________
-  //  Own/nei stencil validity.  Sets firstOrderOwn (Nei) when Pm1 (Np1)
-  //  lies outside the level at a non-periodic boundary, so ownNei() drops
-  //  that side to first order.  Uses the LEVEL's cell range, not the
-  //  patch's.  hi is exclusive; lo/hi include the extra cells
-  //  (Level::findCellIndexRange).  Shared by SPICE.cc and
-  //  CentralUpwindAdvector.cc.
+  //  Drop a side to first order where its stencil leaves the level at a non-periodic
+  //  boundary.  hi is exclusive; lo/hi include the extra cells.
   inline void ktStencilFlags( const IntVector & Pm1,
                               const IntVector & Np1,
                               const int          dir,

@@ -53,9 +53,7 @@ InterfaceSecondOrderAdvector::clone( DataWarehouse * new_dw,
 }
 
 //______________________________________________________________________
-//  FSPICE no-penetration face partition (SPICE::computeDelPressAndUpdatePressCC):
-//  a face value >= 0 replaces the slab value on both sides of that face;
-//  only the donor's slab carries volume, so that is the value transported.
+//  A face value >= 0 replaces the slab value on both sides of that face
 void
 InterfaceSecondOrderAdvector::adjustSlabs( CCVariable<facedata<double> > & q_OAFS,
                                            const Patch * patch )

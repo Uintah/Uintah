@@ -3,27 +3,15 @@
 <Uintah_specification>
   <!--______________________________________________________________________
  Nightly regression test cutCellFloorFastFlow.ups
- Static, grid-aligned rigid floor (rfspice) whose face is NOT on a cell face:
- the row of cells it crosses is 93% solid (cut cells with gas room 0.07),
- under a fast post-shock flow.
-
- This is the small-cut-cell crash of the verticalPanel runs (gas temperature
- collapsing in cut cells of room 0.1-0.2 on a nearly static face), reduced to
- a floor.  The code before the 2026-12-14/15 small-cut-cell round (GitHub
- master 93d67b4fe9) stops at 35 us with a negative temp_CC in the cut row at
- the inflow; with the redistributed Lagrangian part of the cut-cell update and
- the redistributed cut-cell work it runs through.  A crash here means the
- small-cut-cell stabilization is broken again, whatever the gold standard says.
- Full run: the small-cut-cell suite case R4_floorFast (fsiTests/smallcell,
- makeSmallCell.py), 60 us.
+ Checks: small cut cells stay stable under a fast flow.
+ Static, grid-aligned rigid floor whose face is not on a cell face: the row of
+ cells it crosses has 7 % room.
 
  2D channel, 12 x 8 mm, dx = dy = 0.2 mm, 6 patches:
-   floor    steel, top face at y = 4.186 mm (cut row 4.0-4.2 mm, room 0.07)
-   gas      inviscid, non-conducting ideal gas (gamma 1.4), the post-shock
-            state of the panel case (332.34 K, 154.1 kPa), started at 250 m/s
-            and fed through x- at 109.63 m/s: an unsteady flow along the floor
+   floor    steel, top face at y = 4.186 mm
+   gas      inviscid, non-conducting ideal gas (332.34 K, 154.1 kPa), started at
+            250 m/s and fed through x- at 109.63 m/s
    x+       outflow (Neumann)
- The time step is capped at the panel's (delt_max, MPM-limited there).
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: fast flow over a row of small static cut cells   </title>

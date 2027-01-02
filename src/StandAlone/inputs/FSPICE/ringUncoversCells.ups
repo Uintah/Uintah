@@ -5,12 +5,9 @@
  Nightly regression test ringUncoversCells.ups
  Checks: What the open neighbours of a cell the surface uncovers cannot give comes from
    all the gas around it, at one density.
- Without it: A cell beside one that was itself just uncovered got a tenth of its gas;
-   its heat fell below zero and the run stopped at step 21 (1.4 us).
  Look at: that it runs to the end; density in the cells behind the arms.
  Case: Steel cross with arms of 8 mm turning at 25000 rad/s (200 m/s at the tips) in still
    air, 88 x 88 cells of 0.25 mm.
- Numbers of 2026-12-24; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title> FSPICE: a rotor whose arms uncover cells </title>

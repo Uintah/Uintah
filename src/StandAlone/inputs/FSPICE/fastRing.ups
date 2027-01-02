@@ -5,13 +5,10 @@
  Nightly regression test fastRing.ups
  Checks: A cell closes when the surface will cover it within the next step, not at a
    fixed amount of room.
- Without it: Closed at 1 % room, a cell in front of a fast wall was still open when
-   the wall went over it; the run stopped at step 11 (1.7 us).
  Look at: that it runs to the end, and that the gas inside the ring keeps its
    pressure and moves with it.
  Case: Closed steel ring at 300 m/s with air at 10 atm inside, air at 1 atm at rest
    outside, half of it, 36 x 14 cells of 0.25 mm, PITCH.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a closed ring flying at 300 m/s   </title>

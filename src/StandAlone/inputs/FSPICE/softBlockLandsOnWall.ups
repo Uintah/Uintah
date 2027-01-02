@@ -5,11 +5,8 @@
  Nightly regression test softBlockLandsOnWall.ups
  Checks: The push and the heat a small cell cannot take alone wait until the gas is
    exchanged, and then go to the gas, by mass.
- Without it: A row of cells closes in one step; what waited fell on the millionth of gas
-   left behind: 4e8 m/s, heat below zero at step 32.
  Look at: that it runs; no gas faster than the block and the jets beside it.
  Case: Soft block (K = 100 MPa), 24 x 16 cells of 0.1 mm.
- Numbers of 2026-12-25; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title> FSPICE: a soft block that lands flat on a wall at 600 m/s </title>

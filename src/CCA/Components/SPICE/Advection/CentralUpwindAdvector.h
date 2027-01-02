@@ -34,14 +34,10 @@
 namespace Uintah {
 
   //______________________________________________________________________
-  //  Kurganov-Tadmor central-upwind advection operator.  The per-face
-  //  weights (alphaOwn, aSf, kappa) and mass fluxes (phiOwn, phiNei) are
-  //  precomputed once per timestep by SPICE::computeCentralWeights and
-  //  SPICE::computeCentralFluxes.  SPICE::advectAndAdvanceInTime hands the
-  //  six phiOwn/phiNei face fluxes to the per-patch clone through
-  //  setCentralFluxes() before the first advectMass/advectQ call.
-  //  Method: SPICE/Docs/PIMPLE_KT_method.pdf, Section 6.
-  //  Math:   SPICE/Core/CentralUpwind.h.
+  //  Kurganov-Tadmor central-upwind advection operator.  The face weights
+  //  and mass fluxes come from SPICE::computeCentralWeights and
+  //  SPICE::computeCentralFluxes.
+  //  Method: SPICE/Docs/PIMPLE_KT_method.pdf, Section 6
   class CentralUpwindAdvector : public Advector {
 
   public:
@@ -91,10 +87,8 @@ namespace Uintah {
                             CCVariable<double>& q_advected,
                             advectVarBasket* vb);
 
-    //  The KT face mass fluxes from SPICE::computeCentralFluxes.  The
-    //  pointers refer to the caller's DW-fetched face variables and are
-    //  valid only for the task that set them.  advectMass and the
-    //  mass-specific advectQ overloads throw if they were never set.
+    //  Must be called before advectMass and the mass-specific advectQ.
+    //  The pointers are only valid for the task that set them.
     void setCentralFluxes( const SFCXVariable<double>* phiOwnX,
                            const SFCYVariable<double>* phiOwnY,
                            const SFCZVariable<double>* phiOwnZ,
@@ -102,16 +96,9 @@ namespace Uintah {
                            const SFCYVariable<double>* phiNeiY,
                            const SFCZVariable<double>* phiNeiZ );
 
-    //  FSPICE + <interfaceTransport> donorAcceptor (MPM materials).  Same
-    //  lifetime rules as setCentralFluxes; unset (the default) = stock KT.
-    //  setFaceFractions: per-face override of the face value used by the
-    //  intensive (vol_frac) advectQ; a value >= 0 replaces the advector's
-    //  own face value, < 0 leaves it alone (SPICE::computeDelPressAndUpdatePressCC).
-    //  setInterfaceFaces: gasFaceFrac_FC from SPICE::computeCentralFluxes,
-    //  used as a marker by the mass-specific advectQ: a value >= 0 marks a
-    //  no-penetration face, which transports the donor cell's own specific
-    //  value (first order) unless setWallStencil's daReconFace marks it
-    //  (SPICE::advectAndAdvanceInTime).
+    //  FSPICE interface faces.
+    //  setFaceFractions:  face value used by the vol_frac advectQ, < 0: not set
+    //  setInterfaceFaces: >= 0 marks a no-penetration face, which carries the donor's value
     void setFaceFractions( const SFCXVariable<double>* faceFracX,
                            const SFCYVariable<double>* faceFracY,
                            const SFCZVariable<double>* faceFracZ )
@@ -130,11 +117,8 @@ namespace Uintah {
       d_interfaceFaceZ = interfaceFaceZ;
     };
 
-    //  setWallStencil (cause F): daReconFace_FC from SPICE::computeCentralFluxes
-    //  (1: an interface face between two regular gas cells, which keeps its
-    //  reconstructed face values; 0: the donor's own value) and the sharp
-    //  solid fraction solidVolFracP_CC, which marks the wall-side stencil cells
-    //  (s > 1/2) that are replaced by the gas profile's linear continuation.
+    //  reconFace: interface faces that keep their reconstructed values.
+    //  The solid fraction marks the wall-side stencil cells.
     void setWallStencil( const SFCXVariable<double>* reconFaceX,
                          const SFCYVariable<double>* reconFaceY,
                          const SFCZVariable<double>* reconFaceZ,
@@ -146,15 +130,11 @@ namespace Uintah {
       d_solidFrac  = solidFrac;
     };
 
-    //  FSPICE: the following advectQ calls are for species: what a cell beside the
-    //  surface keeps of them stays within the range of its neighbours
+    //  the following advectQ calls are for species: keep them within the range of the neighbours
     void setKeepSpeciesInRange( const bool on ){ d_keepSpeciesInRange = on; };
 
-    //  setWallFit: the quadratic wall fit (CutWallFit.h) of the gas's Lagrangian state
-    //  on the faces daReconFace_FC marks 2 or 3, after setCentralFluxes, setWallStencil
-    //  and inFluxOutFluxVolume.  setFitQuantity, before each advectQ: what it carries.
-    //  'none' (the species) keeps the donor's own value on a face marked 2 and the
-    //  reconstructed one on a 3.
+    //  setWallFit: wall fit of the Lagrangian state (CutWallFit.h), call it after the other set
+    //  functions and inFluxOutFluxVolume.  setFitQuantity: what the next advectQ carries.
     enum class FitQuantity { none, velocity, totalEnergy, scalar };
     void setWallFit( const CutWallFit*                fit,
                      const constSFCXVariable<Vector>* faceCentroidX,
@@ -177,17 +157,13 @@ namespace Uintah {
 
     centralUpwind::Limiter d_limiter{ centralUpwind::Limiter::vanAlbada };
 
-    // Set by clone(): the patch this instance advects on, plus the level
-    // cell-index range/periodicity used by the own/nei stencil-validity
-    // test (ktStencilFlags in the .cc).  hi is exclusive; lo/hi already
-    // include the extra-cell layer (Level::findCellIndexRange).
+    // Set by clone().  hi is exclusive; lo/hi include the extra cells.
     const Patch* d_patch{ nullptr };
     IntVector    d_levelLo{ IntVector(0,0,0) };
     IntVector    d_levelHi{ IntVector(0,0,0) };
     IntVector    d_periodic{ IntVector(0,0,0) };
 
-    // Set by inFluxOutFluxVolume().  The pointers refer to the caller's
-    // face velocities and are valid only for the task that set them.
+    // Set by inFluxOutFluxVolume()
     double d_delT{ 0.0 };
     Vector d_dx{ Vector(0,0,0) };
     const SFCXVariable<double>* d_uvel_FC{ nullptr };
@@ -227,9 +203,9 @@ namespace Uintah {
     const CCVariable<double>*        d_heatWall{ nullptr };
     const CCVariable<double>*        d_scalarWall{ nullptr };
     FitQuantity                      d_fitQuantity{ FitQuantity::none };
-    CCVariable<Vector>               d_fitVel;       // the gas's velocity and heat per unit mass
+    CCVariable<Vector>               d_fitVel;       // gas velocity and internal energy
     CCVariable<double>               d_fitHeat;
-    CCVariable<double>               d_fitShare;     // the share of the fit a cell sends out
+    CCVariable<double>               d_fitShare;     // share of the fit a cell sends out
 
     template<class T>
       T fitSide( const CCVariable<T>& q, const CCVariable<T>& wall, const double out, const IntVector& c, const IntVector& other,

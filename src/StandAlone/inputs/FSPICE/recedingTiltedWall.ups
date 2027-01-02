@@ -5,14 +5,11 @@
  Nightly regression test recedingTiltedWall.ups
  Checks: Gas that fills a cell the wall uncovers is counted at both ends: as outflow
    of the cell that gives it and as inflow of the new cell.
- Without it: It was counted in the giving cell only. Cells at the wall came out up
-   to 4.8 K, 5 m/s and 1.1 kPa different.
  Look at: temperature, velocity and pressure in the row of cells the wall has just
    left. The gas is only expanding, so nothing should be hotter than the 300 K it
    starts with (now: 286 to 300 K).
  Case: Steel wall tilted 10 degrees that recedes at 20 m/s from air at rest, 24 x 24
    cells of 0.2 mm.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a tilted wall that recedes and uncovers cells   </title>

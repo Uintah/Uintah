@@ -5,14 +5,11 @@
  Nightly regression test detonationOverCutRow.ups
  Checks: The same bounded sharing with reacting gas: products and fresh gas may not
    mix through the cut cells ahead of the front.
- Without it: Fresh gas ahead of the front cooled to 275 K, and H2O, temperature and
-   speed were off by up to 0.11, 237 K and 184 m/s at the wall.
  Look at: scalar-YH2O and temperature in the cut row against the rows above it: the
    front should be as far along in both, and no gas below 300 K.
  Case: Detonation products at 2950 K and 15.5 atm run at 880 m/s into H2-air along a
    wall whose top row of cells has 27 % room; Burke2012Modified with reactions, 30 x
    9 cells.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a detonation running along a row of cut cells   </title>

@@ -5,12 +5,9 @@
  Nightly regression test burningCutSurface.ups
  Checks: Gas made at a burning surface keeps its mass, momentum, species and heat
    together when small cut cells share it.
- Without it: Only its heat was shared, so mass and heat parted: 186 K and 23 m/s
-   different in the cut row (hottest gas 726 K, now 820 K).
  Look at: temperature in the cut row against the row above it.
  Case: Flat grain with 40 % room in its top row of cells that burns into air at rest
    (Simple_Burn), 4 x 12 cells.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: gas made by a burning surface in a row of cut cells   </title>

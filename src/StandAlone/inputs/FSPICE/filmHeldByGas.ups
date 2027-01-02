@@ -4,13 +4,9 @@
   <!--______________________________________________________________________
  Nightly regression test filmHeldByGas.ups
  Checks: Only the gas is checked for a negative specific volume.
- Without it: The check also read the solid's placeholder, which means nothing, and
-   rejected steps or made them tiny for ever: 3890 steps for 3.1 of the 10 us,
-   against 141 steps for all of it.
  Look at: the number of steps, and that no step is rejected.
  Case: Soft film (bulk modulus 1 kPa) four cells thick, struck by a Mach 2 shock in
    air at 1 bar, 20 x 4 cells.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a soft film struck by a shock in thin gas   </title>

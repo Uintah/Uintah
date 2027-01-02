@@ -5,12 +5,8 @@
  Nightly regression test blocksPulledFast.ups
  Checks: In the pressure solve only cells that held gas count as the gas around a
    cell.
- Without it: Empty neighbours at nearly zero pressure counted too, so a trace of gas
-   passed for real gas and lost more heat than it had; the run stopped at step 5
-   (0.3 us).
  Look at: that it runs to the end (14 steps), then the pressure in the gap.
  Case: blocksPulledApart.ups at 1000 m/s.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: two touching blocks pulled apart   </title>

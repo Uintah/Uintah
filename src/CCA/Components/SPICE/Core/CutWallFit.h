@@ -28,41 +28,12 @@
 //______________________________________________________________________
 //  The gas's face values beside a solid surface that cuts the grid (FSPICE).
 //
-//  The gas along a no-slip, conducting wall varies with the distance n to the
-//  wall.  Read cell by cell along x, y and z, its profile looks jagged at a tilted
-//  wall (the cells of one row lie at different distances), the limiter clips it,
-//  and the stream that crosses the grid at an angle is smeared across the layer.
-//  So in a gas cell c next to a cut cell a quantity q is taken as a quadratic in n,
+//  In a gas cell c next to a cut cell a quantity q is a quadratic in the distance n
+//  to the wall,
 //      q(n) = q_c + a ( n - n_c ) + b ( n^2 - n_c^2 ),
-//  n_c the distance of c's gas centroid, a and b by least squares over
-//    - the cells of c's 3x3x3 block that hold gas, at their gas centroids
-//      (weight: room x share, share 1/2 for each step away along x, y and z), and
-//    - the wall's own value at n = 0 (weight S/max(n_c, 1/4)^2, n in cell widths
-//      along the normal, S the share of the whole block: the wall runs through it).
-//  A share is a product over the three directions.  So a wall that does not vary along
-//  one of them gets the same fit in a grid 1 cell deep, 4 cells deep, and beside a
-//  domain face.  With 1/offset^2 and a fixed 4 for the wall, the same numbers in 2D, it
-//  did not: 125 K at a 45 degree wall 4 cells deep (g3D, 2026-12-22).
-//  The face value is q at the distance of the centroid of the face's open part, held
-//    - within the range of the two cells, and of the wall where the face lies nearer to
-//      it than both cells, and
-//    - to a step from q_c no larger than twice the one the slope on c's other side makes
-//      (Sweby's bound for a limiter on a grid line), and none where the profile turns at
-//      c, a peak or a dip in n.  Without this a layer thinner than a cell zigzagged: a
-//      cold cell sent hot gas on to the hot cell at the wall, whose heat of friction then
-//      stayed in it (R5_faceV: 545 K in gas that comes in at 332 K, 2026-12-22).  The
-//      bound goes to zero with that slope.  A switch at the turn alone flickered: 41 K
-//      and 10 kPa along a 45 degree wall whose cells are all alike.
-//  The values from a face's two sides may cross, the lower cell's above the higher one's,
-//  where the layer is thinner than a few cells.  The upwinding then carries q up its
-//  gradient: 493 m/s in gas that starts at 472 m/s, beside a wall at rest.  So the two
-//  steps together are no larger than the profile's jump from cell to cell (the sign
-//  property, Fjordholm, Mishra & Tadmor, Found. Comput. Math. 13 (2013)), taken as the
-//  mean over the pairs beside this one at the same distance from the wall (meanJump).
-//  With the pair's own jump the face had no upwinding left, and waves along the wall grew
-//  to 311 K; against the mean a pair that differs from its neighbours is still upwinded.
-//  (Berger & Aftosmis, AIAA 2012-1301, fit a quadratic along the wall normal for the
-//  same reason.)
+//  a and b by weighted least squares over the gas cells of c's 3x3x3 block and the
+//  wall's own value at n = 0.  The face value is then limited.
+//  See "Wall fit" in SPICE/CLAUDE.md.
 //______________________________________________________________________
 
 #include <Core/Geometry/IntVector.h>
@@ -78,9 +49,8 @@
 
 namespace Uintah {
 
-  //  the value qf that a cell of value q sends out with the share out of its gas:
-  //  drawn toward q until the rest of the cell, q - out/(1 - out) ( qf - q ), stays
-  //  within [qMin, qMax]
+  //  Limit the value qf that a cell sends out, so the gas left behind stays within [qMin, qMax].
+  //  out: the share of the cell's gas that leaves
   inline void limitToRest( double & qf, const double q, const double qMin, const double qMax, const double out )
   {
     const double room = ( qf > q ) ? q - qMin : qMax - q;
@@ -106,7 +76,6 @@ namespace Uintah {
     double    realGas;                              // smallest vol_frac of real gas
     IntVector loI, hiI, periodic;                   // the level's interior cells
 
-    //__________________________________
     bool holdsGas( const IntVector & c ) const
     {
       for( int k = 0; k < 3; k++ ){
@@ -117,14 +86,14 @@ namespace Uintah {
       return solidFrac[c] < 1.0 && gasFrac[c] >= realGas;
     }
 
-    //  the share of a block's cell, d steps from its middle, in units of a neighbour's
+    //  weight of a block's cell, d steps from its middle
     static double share( const IntVector & d )
     {
       const int steps = std::abs( d.x() ) + std::abs( d.y() ) + std::abs( d.z() );
       return 2.0/(double)( 1 << steps );
     }
 
-    //  the share of the part of c's block that lies in the grid: 4 in a 2D grid
+    //  sum of the weights of the part of c's block that lies in the grid
     double blockShare( const IntVector & c ) const
     {
       double S = 1.0;
@@ -138,7 +107,7 @@ namespace Uintah {
 
     bool nearWall( const IntVector & c ) const { return wallNormal[c].length2() > 0.0; }
 
-    //  the face between lo and hi, open over the share alpha of its area
+    //  does the fit apply at the face between lo and hi, open over alpha of its area
     bool applies( const IntVector & lo, const IntVector & hi, const double alpha ) const
     {
       return alpha > 0.0 && holdsGas( lo ) && holdsGas( hi ) && ( nearWall( lo ) || nearWall( hi ) );
@@ -150,7 +119,7 @@ namespace Uintah {
       return nearWall( c ) ? c : other;
     }
 
-    //  the range of q over c, the cells around it that hold gas, and the wall
+    //  the range of q over c, the gas cells around it and the wall
     template< class Q, class T >
     void range( const Q & q, const T & qWall, const IntVector & c, T & qMin, T & qMax ) const
     {
@@ -164,8 +133,7 @@ namespace Uintah {
       }
     }
 
-    //  step: from the cell's value to the face's; slopeStep: the step the slope over the
-    //  points on the cell's other side makes over the same distance
+    //  limit the step to the face by the slope on the cell's other side
     static void limitStep( double & step, const double slopeStep )
     {
       if( step*slopeStep <= 0.0 ){
@@ -192,7 +160,7 @@ namespace Uintah {
       }
     }
 
-    //  the part of step that a jump of total can hold, the two sides asking for ask
+    //  share a jump of total between the two sides of a face
     static void limitToJump( double & step, const double ask, const double total )
     {
       if( ask*total <= 0.0 ){
@@ -208,8 +176,7 @@ namespace Uintah {
       }
     }
 
-    //  q[other] - q[c], the mean over this pair and the pairs of gas cells beside it
-    //  (weight: share x how near they lie to the same distance from the wall)
+    //  q[other] - q[c], averaged over this pair and the gas cell pairs beside it
     template< class Q >
     auto meanJump( const Q & q, const IntVector & c, const IntVector & other ) const -> std::decay_t< decltype( q[c] ) >
     {
@@ -231,13 +198,13 @@ namespace Uintah {
           }
         }
       }
-      return sum*( 1.0/wSum );                     // d = 0 is always in: applies()
+      return sum*( 1.0/wSum );
     }
 
     //__________________________________
-    //  q at the face, from cell c's side.  other: the face's second cell; wall: the wall's
-    //  value of q in each cell near it; faceOff: the centroid of the face's open part minus
-    //  c's centre
+    //  q at the face, from cell c's side.
+    //  other: the face's second cell,  wall: the wall's value of q,
+    //  faceOff: centroid of the face's open part minus c's centre
     template< class Q, class W >
     auto faceValue( const Q & q, const W & wall, const IntVector & c, const IntVector & other,
                     const Vector & faceOff ) const -> std::decay_t< decltype( q[c] ) >
@@ -245,8 +212,7 @@ namespace Uintah {
       if( !holdsGas( c ) ){
         return q[c];
       }
-      //  a sliver on the other side, which only passes the gas on (SPICE::computeCentralFluxes,
-      //  passes): c's own fit, between c and the wall
+      //  the other cell is a sliver: use c's own fit
       if( !holdsGas( other ) ){
         return oneSide( q, wall[planeCell( c, other )], c, c, planeCell( c, other ), faceOff );
       }
@@ -259,7 +225,7 @@ namespace Uintah {
       return q[c] + step;
     }
 
-    //  one side's fit at the face; w = planeCell( c, other ), qWall the wall's value there
+    //  one side's fit at the face
     template< class Q, class T >
     T oneSide( const Q & q, const T & qWall, const IntVector & c, const IntVector & other,
                const IntVector & w, const Vector & faceOff ) const
@@ -283,8 +249,8 @@ namespace Uintah {
       double A11 = 0.0, A12 = 0.0, A22 = 0.0;
       T B1 = qc*0.0;
       T B2 = qc*0.0;
-      const bool faceIn = nf < nc;                 // the face lies nearer to the wall than c
-      double AS = 0.0;                             // the slope over the points on c's other side
+      const bool faceIn = nf < nc;
+      double AS = 0.0;                             // slope over the points on c's other side
       T BS = qc*0.0;
       auto add = [&]( const double nk, const double wt, const T & dq ){
         const double x1 = nk - nc;
@@ -320,11 +286,11 @@ namespace Uintah {
       if( det > 1.0e-10*A11*A22 ){
         a = ( B1*A22 - B2*A12 )*( 1.0/det );
         b = ( B2*A11 - B1*A12 )*( 1.0/det );
-      } else if( A11 > 0.0 ){                      // all points at two distances: linear
+      } else if( A11 > 0.0 ){                      // two distances only: linear
         a = B1*( 1.0/A11 );
       }
       T step = a*( nf - nc ) + b*( nf*nf - nc*nc );
-      if( AS > 1.0e-10*A11 ){                      // no point there: nothing to compare with
+      if( AS > 1.0e-10*A11 ){
         limitStep( step, BS*( ( nf - nc )/AS ) );
       }
       T qf = qc + step;

@@ -5,15 +5,12 @@
  Nightly regression test contactOverCutRow.ups
  Checks: All fields of small cut cells are shared in one bounded step, so no cell
    can be drained or driven past its neighbours.
- Without it: At the edge between hot and cold gas a cut cell was drained, and the
-   run stopped at step 3; the code before that rejected steps without end.
  Look at: that it runs to the end. T moves with the gas and p and velocity are
    uniform, so ideally they stay at 101.3 kPa and 1000 m/s. Known error, kept in
    view here: 95 to 123 kPa and up to 1079 m/s in the cut row.
  Case: Slab of gas at 3000 K with steam in it, in 300 K air, both at 1 atm and 1000
    m/s, over cut cells with 12.5 % room; Burke2012Modified without reactions,
    periodic in x.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a hot and a cold gas passing over a row of cut cells   </title>

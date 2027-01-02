@@ -3,11 +3,10 @@
 <Uintah_specification>
   <!--______________________________________________________________________
  Nightly regression test movingDisk.ups
- Moving, curved rigid body (rfspice): cut cells at every angle.
- A 4 mm rigid copper disk moving at (1, 0.4) m/s through an inviscid, non-conducting
- ideal gas at rest (isentropic: entropy change is numerical).  Grid 100 x 100,
- dx 0.1 mm, 4 patches, so the disk's cut cells cross patch boundaries.
- The full development run goes to 0.2 ms.
+ Checks: cut cells at every angle that cross patch boundaries.
+ A 4 mm rigid copper disk moves at (1, 0.4) m/s through an inviscid, non-conducting
+ ideal gas at rest.  Isentropic: any entropy change is numerical.
+ 100 x 100 cells of 0.1 mm, 4 patches.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: slowly translating rigid disk   </title>

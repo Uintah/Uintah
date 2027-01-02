@@ -4,13 +4,10 @@
   <!--______________________________________________________________________
  Nightly regression test viscousWall45.ups
  Checks: Cells whose weight in the wall stencil is only round-off do not count.
- Without it: A weight of 4e-12 sent the stencil at a 45 degree wall one layer
-   further out, and the friction with it: 18 m/s and 8.6 K different at the wall.
  Look at: velocity and temperature in the first cells along the wall; all cells
    along it should look alike.
  Case: Air with viscosity but no conductivity (this leaves the wall fit out) at 300
    K and 472 m/s along a 45 degree wall, periodic, 24 x 24 cells.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: wall friction on a 45 degree wall   </title>

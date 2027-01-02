@@ -5,14 +5,10 @@
  Nightly regression test plateCarriedByTheGas.ups
  Checks: A moving wall leaves the gas the room that its particles really leave at
    the end of the step.
- Without it: The room was predicted instead, and the difference squeezed or
-   stretched the gas: up to 54.2 m/s and 296.6 to 305.6 K around a plate that moves
-   with the gas.
  Look at: the velocity, which should be 50 m/s everywhere, and the temperature,
    which should be 300 K; now up to 51.2 m/s and 297.3 to 302.8 K.
  Case: Tilted steel plate and air, both moving at 50 m/s, periodic in x, 30 x 22
    cells of 0.1 mm, short time steps.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a tilted plate carried along by the gas   </title>

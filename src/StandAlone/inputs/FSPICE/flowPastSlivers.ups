@@ -4,13 +4,10 @@
   <!--______________________________________________________________________
  Nightly regression test flowPastSlivers.ups
  Checks: Gas passes through slivers, cells with less room than real gas needs (1 %).
- Without it: They stood in the flow as steps although part of their faces is open:
-   96.7 to 106.1 kPa and 203 m/s along a wall where the flow should not change.
  Look at: pressure before and behind each sliver. The flow is parallel to the wall,
    so ideally 101.3 kPa and 200 m/s; now 101.1 to 101.7 kPa and up to 200.6 m/s.
  Case: Air at 200 m/s along a steel wall of slope 1:3 placed so that every third cut
    cell has 1 % room, periodic, 36 x 12 cells.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: gas sliding along a wall that leaves slivers of 1 %   </title>

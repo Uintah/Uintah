@@ -5,12 +5,9 @@
  Nightly regression test plateCarriedAlongALine.ups
  Checks: The room a surface sweeps beyond its cell's end goes on into the next cell, and
    a limit on the gas it displaces holds back the change handed on with it.
- Without it: Gas and plate at one speed, where nothing should change: 17 K, 19 % in
-   pressure and 31 m/s off at the plate's faces.
  Look at: temperature 300 K, pressure 101325 Pa and velocity 200 m/s in all gas:
    0.3 K, 0.6 % and 0.7 m/s at most.
  Case: Steel plate and air at 200 m/s, 40 cells along x.
- Numbers of 2026-12-24; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title> FSPICE: a plate and the gas around it moving together </title>

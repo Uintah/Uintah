@@ -3,25 +3,17 @@
 <Uintah_specification>
   <!--______________________________________________________________________
  Nightly regression test autoignitionSoftWall.ups
- Reacting gas (gasCombustion, Burke2012Modified) on a non-rigid wall (fspice).
- The test is cut to 40 us, past ignition at 14 us (the full run is 0.5 ms).
-
- Original description: PIMPLE suite T3: H2-air homogeneous autoignition against a compliant wall
-
- Not a detonation or a deflagration: the whole column starts at one T and p, so
- it ignites everywhere at once (constant-volume thermal explosion); no reaction
- front travels.
+ H2-air homogeneous autoignition (gasCombustion, Burke2012Modified) against a
+ deformable wall.  The whole column ignites at once, there is no front.
 
  1D closed box (all faces Symmetric), x in [0, 0.007] m, dx 0.2 mm:
    0     <= x < 0.005   stoichiometric H2-air, 1500 K, 1 atm, at rest
-   0.005 <= x <= 0.007  soft comp_neo_hook wall at 1500 K (its trace gas too),
-                        back face on the x+ Symmetric face
- Reference (cv_wall_ref.py: Cantera reactor whose
- volume follows the front face of a 1D UCNH bar loaded by the reactor pressure;
- valid because the gas transit time ~4 us << wall period):
-   ignition (max dT/dt) 14.02 us; wall mean compression 0.129, peak 0.212,
-   period 0.119 ms; gas at 0.5 ms 179.4 kPa, 2997 K.
- Gas: mu = k = 0 and doDiffusion false (adiabatic, so it compares with Cantera).
+   0.005 <= x <= 0.007  soft comp_neo_hook wall at 1500 K, back face on x+
+ Gas: inviscid, adiabatic.
+
+ Reference (constant volume reactor coupled to a 1D elastic bar):
+   ignition (max dT/dt) at 14.02 us; gas at 0.5 ms 179.4 kPa, 2997 K;
+   wall mean compression 0.129, period 0.119 ms
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: H2-air autoignition against a compliant wall (PIMPLE suite T3)   </title>
@@ -117,8 +109,7 @@ ______________________________________________________________________-->
 
   <MPM>
     <time_integrator>   explicit   </time_integrator>
-    <!-- GIMP: with linear shape functions (the default) particles crossing cells open gaps in a
-         deforming wall (T5 2nd compression -47%, T2 mean compression +9.5% at 0.25 mm) -->
+    <!-- GIMP: with linear shape functions particles crossing cells open gaps in a deforming wall -->
     <interpolator>   gimp   </interpolator>
   </MPM>
 
@@ -189,9 +180,7 @@ ______________________________________________________________________-->
     <exchange_properties>
       <exchange_coefficients>
         <momentum>   [1e15]   </momentum>
-        <!-- 0, not the usual 1e15: 1e15 is unlimited gas-solid heat transfer inside
-             mixed cells, which locks the burned gas there to the 1500 K wall and cost
-             9-13% of the gas pressure; the reference is an adiabatic wall -->
+        <!-- 0: the reference is an adiabatic wall -->
         <heat>   [0.0]   </heat>
       </exchange_coefficients>
     </exchange_properties>

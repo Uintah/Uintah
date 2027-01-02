@@ -4,15 +4,11 @@
   <!--______________________________________________________________________
  Nightly regression test plateOverPatchCorner.ups
  Checks: The gas does not depend on how the grid is cut into patches.
- Without it: The pressure on a cut face left out its neighbours at every patch edge,
-   and a solid's part of a cut face could come from round-off: 0.055 K and 0.023 m/s
-   between this layout and one patch; now 1e-6.
  Look at: the cells beside the patch edges. To check the rule itself, run once with
    patches [1, 1, 1] and compare. Kept short on purpose: later on round-off grows to
    0.07 K.
  Case: Tilted steel plate and air, both moving at 50 m/s, 24 x 18 cells on 2 x 2
    patches that meet in the plate.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: a plate where four patches meet   </title>

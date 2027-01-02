@@ -4,12 +4,9 @@
   <!--______________________________________________________________________
  Nightly regression test blocksPulledApart.ups
  Checks: A cell that opens is filled whatever its room and its neighbours' room.
- Without it: A gap that opened between cells under half open was never filled; it
-   stayed empty beside gas at 1 atm until the run stopped at step 35 (5 us).
  Look at: vol_frac_CC and pressure of the gas in the gap: it fills from both ends.
  Case: Two steel blocks that touch and part at 100 m/s in air at rest, 24 x 14 cells
    of 0.25 mm.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: two touching blocks pulled apart   </title>

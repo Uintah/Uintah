@@ -5,14 +5,10 @@
  Nightly regression test speciesOverCutRow.ups
  Checks: When small cut cells share gas with their neighbours, the species move with
    the gas, at the giving cell's composition.
- Without it: Species were shared by the amount of gas, whatever its composition: the
-   O2 fraction left the range it starts in, 0.050 to 0.233, and reached 0.026 and
-   0.266.
  Look at: scalar-YO2 in the cut row. T, p and velocity are uniform and should stay
    so. Known small error: the largest O2 fraction is now 0.2365.
  Case: Two mixtures of air at the same T and p pass at 300 m/s over a row of cut
    cells with 19 % room; no diffusion, no viscosity, periodic in x.
- Numbers of 2026-12-23; "without it" is the code just before the rule went in.
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: air of two compositions passing over a row of cut cells   </title>

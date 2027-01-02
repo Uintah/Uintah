@@ -3,29 +3,14 @@
 <Uintah_specification>
   <!--______________________________________________________________________
  Nightly regression test coMovingTiltedPlate.ups
- Moving, non-grid-aligned rigid plate (rfspice) carried by a uniform flow at
- the flow's own velocity (Day et al. 2022, sec. 2.1; Bennett, Nikiforakis &
- Klein 2018, sec. 2.3.1).  The exact solution is the initial state for all
- time: every pressure, temperature or velocity fluctuation is the moving-wall
- discretization's error (the swept volume of the cut cells against the change
- of their sampled solid fraction: geometric conservation).
-
- Known error (2026-12-15), at the plate's corners: pressure fluctuations up to
- 27% and gas temperatures within -42/+49 K of the initial 300 K in this test,
- bounded over the 60 us full run (|dT| <= 49 K).  A cut-cell change that booked
- the sampled room's jumps as compression work heated the gas riding the plate's
- front corner without bound (+57 K by 4 us, +229 K by 60 us), so a large
- change in this test's temperatures needs a look before its gold standard is
- replaced.
- Full run: the small-cut-cell suite case G3_coMove (fsiTests/smallcell,
- makeSmallCell.py), 60 us; G3_coMove_r2 at half the cell size.
+ Checks: geometric conservation at a moving, tilted wall.
+   A rigid plate is carried by a uniform flow at the flow's own velocity, so the
+   exact solution is the initial state.
+ Known error: at the plate's corners up to 27 % in pressure and 49 K in temperature.
 
  12 x 5 mm, periodic in x, dx = dy = 0.1 mm, 2 patches:
-   plate    steel, 2.4 x 0.6 mm, its long faces tilted atan(1/2) = 26.6 degrees
-            to the grid, moving at 50 m/s in x
-   gas      inviscid, non-conducting ideal gas (gamma 1.4), 300 K, 1 atm,
-            moving at 50 m/s in x
- The plate crosses about 5 cells in the test (25 in the full run).
+   plate    steel, 2.4 x 0.6 mm, tilted 26.6 degrees, moving at 50 m/s in x
+   gas      inviscid, non-conducting ideal gas, 300 K, 1 atm, 50 m/s in x
 ______________________________________________________________________-->
   <Meta>
     <title>   FSPICE: tilted plate carried by a uniform flow (exact: no change)   </title>
