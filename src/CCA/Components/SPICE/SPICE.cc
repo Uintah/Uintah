@@ -2770,6 +2770,16 @@ void SPICE::computeCentralFluxes(const ProcessorGroup  *,
             sliverOut[c] = out;
           } else if( closing( c ) ){
             redistClass[c] = 0.25;               // covered: it empties into its neighbours this step
+            //  With no gas behind its open faces the gas leaves through shut ones (closeShare).
+            //  What waits of its forces and heat goes the same way: these faces count as open
+            //  to it.  (Else it found no gas to go to and stayed, -5.7e-9 J on the millionth of
+            //  the gas a closed cell keeps: heat below zero, V4/soft, S3/q2, S5/q2, 2026-12-29)
+            if( !( openArea( c, openNb ) > tiny ) ){
+              for( int k = 0; k < 3; k++ ){
+                openFaces[c] |= ( openNb( c - unit[k] ) ? 1 << ( 2*k ) : 0 ) |
+                                ( openNb( c + unit[k] ) ? 2 << ( 2*k ) : 0 );
+              }
+            }
           }
         }
       }

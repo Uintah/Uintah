@@ -2016,12 +2016,22 @@ void FSPICE::computeSurfaceGeometry( const ProcessorGroup *,
       //  (The copies beyond the domain's edge count in this question, not in the fit: of a
       //  sheet standing on the edge a plane lying in it explained the inner cells half, and
       //  was not doubted: the sheet leaked along the edge; G9/drift1)
+      //  But a copy alone is no evidence: beyond an edge that runs along the wall it repeats the
+      //  wall's own cell where the plane rightly says gas or solid.  The plane must also mistake
+      //  the domain's own cells by half a cell in all (the root of the squares' sum, counted for
+      //  a full block; inside the domain one cell mistaken by half is that already).  Without
+      //  this a flat plate leaving the edge was doubted in every cell, and round-off chose a gap
+      //  floating in some of them, shut to the gas below: they opened late, at 10 times their
+      //  neighbours' pressure (coldWallClosesCells, 2026-12-29).  To ask for more than round-off
+      //  is not enough: a wall uneven by 1e-6 of a cell went wrong as often
       double worst = 0.0;
+      double own   = 0.0;                              // the block's cells that are the domain's
       for( const IntVector & o : block ){
         const double shift = bestN[0]*o.x()*L[0] + bestN[1]*o.y()*L[1] + bestN[2]*o.z()*L[2];
         worst = std::max( worst, std::fabs( 1.0 - boxFractionBelow( bestN, L, pln[c] - shift ) - sAt( c + o ) ) );
+        own  += ( outside( c + o ) && !outside( c ) ) ? 0.0 : 1.0;
       }
-      if( len2( bestN ) > 0.0 && worst > 0.5 ){
+      if( len2( bestN ) > 0.0 && worst > 0.5 && fitError( pln[c] )*block.size() > 0.25*own ){
         double first = 1.0e300;
         int    typeL = gapLayer;
         double nL[3] = { 0.0, 0.0, 0.0 };
